@@ -134,12 +134,22 @@ public sealed class MerchantOwnershipLifecycleTests
                 SessionTicket.Create("temp-cust-ticket", tempCustId, tempStoreId, [2], now.AddHours(1), now, now, now.AddHours(4)),
                 SessionTicket.Create("sec-cust-ticket", secCustId, secStoreId, [3], now.AddHours(1), now, now, now.AddHours(4)));
             await db.SaveChangesAsync();
+        }
 
-            // 1. Temporary suspension preserves pending invitation + customer ticket.
-            Assert.True(await storeService.SuspendStoreAsync(tempStoreId, actor, "Temporary maintenance window", StoreSuspensionKind.Temporary, CancellationToken.None));
+        var suspActor = new PlatformAuditActor(adminId, "admin@rf11.test", "corr-susp", "127.0.0.1");
 
-            // 2. Security suspension revokes pending invitation + deletes customer ticket (preserves platform ticket).
-            Assert.True(await storeService.SuspendStoreAsync(secStoreId, actor, "Suspected account compromise", StoreSuspensionKind.Security, CancellationToken.None));
+        // 1. Temporary suspension (fresh scope, matching HTTP request lifetime so background outbox writes never leave stale tracked invitations).
+        await using (var tempScope = factory.Services.CreateAsyncScope())
+        {
+            var svc = tempScope.ServiceProvider.GetRequiredService<IPlatformStoreService>();
+            Assert.True(await svc.SuspendStoreAsync(tempStoreId, suspActor, "Temporary maintenance window", StoreSuspensionKind.Temporary, CancellationToken.None));
+        }
+
+        // 2. Security suspension (fresh scope) revokes pending invitation + deletes customer ticket (preserves platform ticket).
+        await using (var secScope = factory.Services.CreateAsyncScope())
+        {
+            var svc = secScope.ServiceProvider.GetRequiredService<IPlatformStoreService>();
+            Assert.True(await svc.SuspendStoreAsync(secStoreId, suspActor, "Suspected account compromise", StoreSuspensionKind.Security, CancellationToken.None));
         }
 
         await using var verifyDb = CreateDbContext(testDb.TargetConnectionString);

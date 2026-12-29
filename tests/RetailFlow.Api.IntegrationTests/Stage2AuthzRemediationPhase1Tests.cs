@@ -300,4 +300,120 @@ public sealed class Stage2AuthzRemediationPhase1Tests
             new { MerchantAccountMembershipId = targetMemberAmId, Role = StoreMembershipRole.StoreManager, TwoFactorCode = "000000" });
         Assert.Equal(HttpStatusCode.Forbidden, a008Escalate.StatusCode);
     }
+
+    [Fact]
+    public async Task Invitation_Covers_Suspended_WrongAccount_ParentLost_ResendRevokeScope_Duplicate_And_ConcurrentAccept()
+    {
+        await using var database = await DisposableSqlTestDatabase.CreateAsync();
+        await using var db = CreateDbContext(database.TargetConnectionString);
+        await db.Database.MigrateAsync();
+
+        var (account1Id, store1Id, store2Id) = await SeedAccountAndTwoStoresAsync(db, "p1-edge-a");
+        var (_, otherAccountStoreId, _) = await SeedAccountAndTwoStoresAsync(db, "p1-edge-b");
+
+        var owner1Id = await SeedUserAsync(db, store1Id, "owner1@p1edge.test");
+        var ownerNoStoreId = await SeedUserAsync(db, store1Id, "owner2@p1edge.test");
+        var suspendedInviteeId = await SeedUserAsync(db, store1Id, "suspended@p1edge.test");
+        var dupInviteeId = await SeedUserAsync(db, store1Id, "dup@p1edge.test");
+        var parentLostInviteeId = await SeedUserAsync(db, store1Id, "plost@p1edge.test");
+        var concInviteeId = await SeedUserAsync(db, store1Id, "conc@p1edge.test");
+
+        var acctSvc = new MerchantMembershipService(db, TimeProvider.System);
+        var storeSvc = new StoreMembershipService(db, TimeProvider.System);
+        var dp = new EphemeralDataProtectionProvider();
+        var invSvc = new MerchantAccountInvitationService(db, dp, TimeProvider.System, storeSvc);
+
+        var owner1Am = (await acctSvc.CreateAsync(account1Id, owner1Id, MerchantAccountMembershipRole.Owner, owner1Id, "Seed", CancellationToken.None)).Value!;
+        var ownerNoStoreAm = (await acctSvc.CreateAsync(account1Id, ownerNoStoreId, MerchantAccountMembershipRole.Owner, owner1Id, "Seed", CancellationToken.None)).Value!;
+        Assert.True((await storeSvc.AssignAsync(account1Id, store1Id, owner1Am.Id, StoreMembershipRole.StoreManager, owner1Id, "Seed", CancellationToken.None)).Succeeded);
+
+        // 1. Cross-MerchantAccount store invitation is rejected.
+        var wrongAcct = await invSvc.CreateAsync(
+            account1Id,
+            owner1Id,
+            new CreateMerchantAccountInvitationRequest("x@p1edge.test", MerchantInvitationScope.Store, MerchantAccountMembershipRole.Member, otherAccountStoreId, StoreMembershipRole.StoreStaff),
+            CancellationToken.None);
+        Assert.False(wrongAcct.Succeeded);
+        Assert.Equal("StoreNotFound", wrongAcct.ErrorCode);
+
+        // 2. Suspended StoreMembership must NOT be silently reactivated on acceptance.
+        var suspAm = (await acctSvc.CreateAsync(account1Id, suspendedInviteeId, MerchantAccountMembershipRole.Member, owner1Id, "Seed", CancellationToken.None)).Value!;
+        var suspSm = (await storeSvc.AssignAsync(account1Id, store1Id, suspAm.Id, StoreMembershipRole.StoreStaff, owner1Id, "Seed", CancellationToken.None)).Value!;
+        Assert.True((await storeSvc.SuspendAsync(suspSm.Id, owner1Id, "SuspendForTest", CancellationToken.None)).Succeeded);
+
+        var suspInv = await invSvc.CreateAsync(
+            account1Id,
+            owner1Id,
+            new CreateMerchantAccountInvitationRequest("suspended@p1edge.test", MerchantInvitationScope.Store, MerchantAccountMembershipRole.Member, store1Id, StoreMembershipRole.StoreStaff),
+            CancellationToken.None);
+        Assert.True(suspInv.Succeeded);
+
+        // 3. Resend / Revoke on Store-scoped invite require active StoreManager on target store.
+        var resendDenied = await invSvc.ResendAsync(account1Id, suspInv.Value!.Invitation.Id, ownerNoStoreId, CancellationToken.None);
+        Assert.False(resendDenied.Succeeded);
+        Assert.Equal("Forbidden", resendDenied.ErrorCode);
+
+        var revokeDenied = await invSvc.RevokeAsync(account1Id, suspInv.Value.Invitation.Id, ownerNoStoreId, CancellationToken.None);
+        Assert.False(revokeDenied.Succeeded);
+        Assert.Equal("Forbidden", revokeDenied.ErrorCode);
+
+        var suspAccept = await invSvc.AcceptForExistingUserAsync(suspInv.Value.RawToken, suspendedInviteeId, CancellationToken.None);
+        Assert.False(suspAccept.Succeeded);
+        Assert.Equal("StoreMembershipRevoked", suspAccept.ErrorCode);
+        Assert.Equal(MembershipStatus.Suspended, (await db.StoreMemberships.AsNoTracking().SingleAsync(s => s.Id == suspSm.Id)).Status);
+        Assert.Equal(MerchantInvitationStatus.Pending, (await db.MerchantInvitations.AsNoTracking().SingleAsync(i => i.Id == suspInv.Value.Invitation.Id)).Status);
+
+        // 4. Duplicate acceptance fails with ConcurrencyConflict.
+        var dupInv = await invSvc.CreateAsync(
+            account1Id,
+            owner1Id,
+            new CreateMerchantAccountInvitationRequest("dup@p1edge.test", MerchantInvitationScope.Store, MerchantAccountMembershipRole.Member, store1Id, StoreMembershipRole.StoreStaff),
+            CancellationToken.None);
+        Assert.True(dupInv.Succeeded);
+        Assert.True((await invSvc.AcceptForExistingUserAsync(dupInv.Value!.RawToken, dupInviteeId, CancellationToken.None)).Succeeded);
+        var dupAgain = await invSvc.AcceptForExistingUserAsync(dupInv.Value.RawToken, dupInviteeId, CancellationToken.None);
+        Assert.False(dupAgain.Succeeded);
+        Assert.Equal("ConcurrencyConflict", dupAgain.ErrorCode);
+
+        // 5. Concurrent acceptance by two parallel contexts succeeds exactly once.
+        var concInv = await invSvc.CreateAsync(
+            account1Id,
+            owner1Id,
+            new CreateMerchantAccountInvitationRequest("conc@p1edge.test", MerchantInvitationScope.Store, MerchantAccountMembershipRole.Member, store1Id, StoreMembershipRole.StoreStaff),
+            CancellationToken.None);
+        Assert.True(concInv.Succeeded);
+
+        var concTasks = Enumerable.Range(0, 2).Select(async _ =>
+        {
+            await using var cdb = CreateDbContext(database.TargetConnectionString);
+            var csvc = new MerchantAccountInvitationService(cdb, dp, TimeProvider.System, new StoreMembershipService(cdb, TimeProvider.System));
+            return await csvc.AcceptForExistingUserAsync(concInv.Value!.RawToken, concInviteeId, CancellationToken.None);
+        }).ToArray();
+        var concResults = await Task.WhenAll(concTasks);
+        Assert.Equal(1, concResults.Count(r => r.Succeeded));
+        Assert.Equal(1, concResults.Count(r => !r.Succeeded && r.ErrorCode == "ConcurrencyConflict"));
+        var concAm = await db.MerchantAccountMemberships.AsNoTracking().SingleAsync(m => m.MerchantAccountId == account1Id && m.UserId == concInviteeId);
+        Assert.Equal(1, await db.StoreMemberships.AsNoTracking().CountAsync(sm => sm.StoreId == store1Id && sm.MerchantAccountMembershipId == concAm.Id));
+
+        // 6. Inviter losing parent MerchantAccountMembership proactively auto-revokes pending invite
+        //    (MerchantMembershipService.SuspendAsync -> InvitationAutoRevoked), and acceptance fails closed.
+        var pLostInv = await invSvc.CreateAsync(
+            account1Id,
+            owner1Id,
+            new CreateMerchantAccountInvitationRequest("plost@p1edge.test", MerchantInvitationScope.Store, MerchantAccountMembershipRole.Member, store1Id, StoreMembershipRole.StoreStaff),
+            CancellationToken.None);
+        Assert.True(pLostInv.Succeeded);
+        Assert.True((await acctSvc.SuspendAsync(owner1Am.Id, ownerNoStoreId, "ParentSuspendedForTest", CancellationToken.None)).Succeeded);
+        Assert.Equal(MerchantInvitationStatus.Revoked, (await db.MerchantInvitations.AsNoTracking().SingleAsync(i => i.Id == pLostInv.Value!.Invitation.Id)).Status);
+        Assert.True(await db.MembershipAuditLogs.AsNoTracking().AnyAsync(a =>
+            a.MerchantAccountId == account1Id &&
+            a.MerchantAccountMembershipId == owner1Am.Id &&
+            a.Action == "InvitationAutoRevoked"));
+
+        var pLostAccept = await invSvc.AcceptForExistingUserAsync(pLostInv.Value!.RawToken, parentLostInviteeId, CancellationToken.None);
+        Assert.False(pLostAccept.Succeeded);
+        Assert.Equal("ConcurrencyConflict", pLostAccept.ErrorCode);
+        Assert.Equal(MerchantInvitationStatus.Revoked, (await db.MerchantInvitations.AsNoTracking().SingleAsync(i => i.Id == pLostInv.Value!.Invitation.Id)).Status);
+        Assert.False(await db.MerchantAccountMemberships.AsNoTracking().AnyAsync(m => m.MerchantAccountId == account1Id && m.UserId == parentLostInviteeId));
+    }
 }

@@ -3,7 +3,7 @@
 **Status:** `DRAFT — READY FOR PROJECT OWNER ARCHITECTURE REVIEW — NO IMPLEMENTATION AUTHORIZED`  
 **Date:** `2026-12-29`  
 **Branch:** `feature/model-c-stage-2-identity-tenant-isolation`  
-**Inspected HEAD:** `08ca2492e38f783db02d0c08d230ef89da2d4a7d`  
+**Inspected HEAD:** `b0372c16683ecbb174464951060f01531c044c1a` *(reconciled `2026-12-29` from initial `08ca249` draft)*
 **Governance States (Unchanged):** `M0 = HOLD` · `M1 = BLOCKED` · `PRODUCTION_READINESS = BLOCKED` · **Stage 3 = PROHIBITED**
 
 ---
@@ -40,11 +40,14 @@
 | **Schema & concurrency cost** | Lowest (single reference on `MerchantAccount`). | Low–Medium (single reference on `Store`). | Highest (two designations + interaction rules when they disagree). |
 | **Interaction with `ADR-022`** | Matches literal wording of `ADR-022` §1 (*"establishes a `MerchantAccount` and its initial `Store`"*). | Requires a short clarifying amendment to `ADR-022` separating account establishment from per-store Founding Owner. | Requires amending `ADR-022` to define both concepts and precedence. |
 
-### Architectural Impact of Approved `DEC-TRANSFER-01` (`2026-12-29`)
-- **Owner-approved `DEC-TRANSFER-01`:** `PlatformAdmin` can transfer an existing `Store` to an **existing `MerchantAccount`** or **create a new `MerchantAccount`** when the designated new founder does not already have one. The transferred `Store` becomes part of the destination `MerchantAccount` without affecting its other `Store`s or existing ownership relationships.
-- **Direct consequence on Options A / B / C:**
-  - **Option A (Account-level Founding Owner only) is eliminated** for the approved transfer-to-existing-account flow because the destination `MerchantAccount` may already have a distinct Founding Owner and unrelated `Store`s.
-  - **Option B (Store-level Founding Owner)** or **Option C (separate `MerchantAccount` Founding Owner & `Store` Founding Owner)** is now required for **`DEC-TRANSFER-03`** (remains **`OPEN`** pending Project Owner decision).
+### Resolved Governance Scope (`2026-12-29` Reconciliation)
+- **Correction recorded:** An earlier draft of this review assumed a transferred `Store` could bring a *separate* founder into an existing `MerchantAccount`, concluding that `Option A` (account-level Founding Owner) was eliminated. The Project Owner subsequently confirmed that **`Founding Owner` is strictly a `MerchantAccount`-level governance designation**:
+  - One Founding Owner per `MerchantAccount`, governing all `Store`s in that account.
+  - Transferring a `Store` into an **existing `MerchantAccount`** preserves the destination account's existing Founding Owner unchanged (no separate Store-level Founding Owner).
+  - If the designated new founder has **no** `MerchantAccount`, a new `MerchantAccount` is created and they become its Founding Owner.
+  - Operational equality among active `Owner` memberships is preserved; no `PrimaryOwner` / `SecondaryOwner` operational roles are introduced.
+  - **`Option A` (Account-level Founding Owner) is therefore the approved governance direction.** Options B and C (Store-level / dual-level Founding Owner) are **not selected** and retained above solely as historical analysis.
+  - Technical risks preserved: composite FKs on `(MerchantAccountId, StoreId)` and `TR_StoreMemberships_PreventIdentityUpdate` (`THROW 52101`), plus open `DEC-TRANSFER-02` / `DEC-TRANSFER-04` / `DEC-TRANSFER-05` and Phase 2 schema/backfill design.
 
 ---
 
@@ -69,10 +72,10 @@
 
 ## Deliverable 4 — Decision Register Review (`DEC-TRANSFER-01`..`05`)
 
-All 5 decisions remain **`OPEN`** pending Project Owner review:
+One decision (`DEC-TRANSFER-01`) is **`OWNER APPROVED`** and one decision's scope (`DEC-TRANSFER-03`) is resolved as `MerchantAccount`-level (`Option A`, schema pending Phase 2); technical design decisions `DEC-TRANSFER-02`, `DEC-TRANSFER-04`, and `DEC-TRANSFER-05` remain **`OPEN`**:
 - **`DEC-TRANSFER-01` (Destination `MerchantAccount`):** **`OWNER APPROVED (2026-12-29) — TECHNICAL DESIGN PENDING`** — `PlatformAdmin` may transfer to an existing `MerchantAccount` or create a new one when the new founder lacks one; destination account's other `Store`s and existing ownership relationships remain unaffected.
 - **`DEC-TRANSFER-02` (Resource Continuity):** Technical evidence captured above; future Stage 3 `Catalog` sharing rules require design before Stage 3.
-- **`DEC-TRANSFER-03` (Founding Owner Representation):** *Owner decision required* — choose **Option B** or **Option C** (Option A eliminated by `DEC-TRANSFER-01`), plus backfill policy (no oldest-membership auto-backfill).
+- **`DEC-TRANSFER-03` (Founding Owner Representation):** **Scope resolved (`2026-12-29`)** — **`MerchantAccount`-level** (`Option A`; no Store-level Founding Owner). Exact DB schema representation and backfill policy remain **OPEN** for Phase 2 (no oldest-membership auto-backfill).
 - **`DEC-TRANSFER-04` (Subscription & Billing Continuity):** *Owner business decision required* (not defined in current schema).
 - **`DEC-TRANSFER-05` (Transaction & Concurrency):** Technical design pending; must address `TR_StoreMemberships_PreventIdentityUpdate` (`52101`), composite FK re-parenting on `Stores.MerchantAccountId`, and canonical 7-level `AppLock` order (locking both old and new `MerchantAccount` IDs in deterministic sorted order to prevent deadlocks).
 
@@ -82,7 +85,7 @@ All 5 decisions remain **`OPEN`** pending Project Owner review:
 
 - **Do NOT modify `ADR-020` or `ADR-021`.**
 - **Keep `ADR-022` intact** until `DEC-TRANSFER-01` and `DEC-TRANSFER-03` are decided.
-- If the Owner approves **Option A + new `MerchantAccount` per transfer**, only a minimal clarifying note referencing `Store-Ownership-Transfer-Policy.md` is needed.
-- If the Owner approves **Option B or C**, author a small amendment ADR clarifying account-level vs. store-level Founding Owner.
+- **Consistent with approved `DEC-TRANSFER-01` and `DEC-TRANSFER-03` scope (`MerchantAccount`-level, `Option A`):** only a minimal clarifying cross-reference to `Store-Ownership-Transfer-Policy.md` is needed once the Phase 2 schema design is approved.
+- *(Historical note: Options B and C — Store-level or dual-level Founding Owner — were not selected and remain documented above solely as analysis history.)*
 
 **`READY FOR PROJECT OWNER ARCHITECTURE REVIEW — NO IMPLEMENTATION AUTHORIZED`**

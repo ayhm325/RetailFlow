@@ -337,6 +337,23 @@ public sealed class MerchantAccountInvitationService : IMerchantAccountInvitatio
             return MembershipOperationResult<CreatedMerchantAccountInvitation>.Failure("Forbidden", "Actor lacks authority to resend this invitation.");
         }
 
+        if (invitation.InvitationScope == MerchantInvitationScope.Store &&
+            invitation.StoreId.HasValue &&
+            !await _dbContext.StoreMemberships
+                .AsNoTracking()
+                .AnyAsync(sm =>
+                    sm.StoreId == invitation.StoreId.Value &&
+                    sm.MerchantAccountMembershipId == actorMembership.Id &&
+                    sm.Status == MembershipStatus.Active &&
+                    sm.Role == StoreMembershipRole.StoreManager,
+                    cancellationToken))
+        {
+            await tx.RollbackAsync(CancellationToken.None);
+            return MembershipOperationResult<CreatedMerchantAccountInvitation>.Failure(
+                "Forbidden",
+                "Actor must hold active StoreManager membership on the target store to resend this invitation.");
+        }
+
         if (invitation.Status != MerchantInvitationStatus.Pending)
         {
             await tx.RollbackAsync(CancellationToken.None);
@@ -419,6 +436,23 @@ public sealed class MerchantAccountInvitationService : IMerchantAccountInvitatio
             return MembershipOperationResult<MerchantAccountInvitationSummary>.Failure("Forbidden", "Actor lacks authority to revoke this invitation.");
         }
 
+        if (invitation.InvitationScope == MerchantInvitationScope.Store &&
+            invitation.StoreId.HasValue &&
+            !await _dbContext.StoreMemberships
+                .AsNoTracking()
+                .AnyAsync(sm =>
+                    sm.StoreId == invitation.StoreId.Value &&
+                    sm.MerchantAccountMembershipId == actorMembership.Id &&
+                    sm.Status == MembershipStatus.Active &&
+                    sm.Role == StoreMembershipRole.StoreManager,
+                    cancellationToken))
+        {
+            await tx.RollbackAsync(CancellationToken.None);
+            return MembershipOperationResult<MerchantAccountInvitationSummary>.Failure(
+                "Forbidden",
+                "Actor must hold active StoreManager membership on the target store to revoke this invitation.");
+        }
+
         if (invitation.Status != MerchantInvitationStatus.Pending)
         {
             await tx.RollbackAsync(CancellationToken.None);
@@ -488,9 +522,15 @@ public sealed class MerchantAccountInvitationService : IMerchantAccountInvitatio
             .Select(m => (Guid?)m.Id)
             .SingleOrDefaultAsync(cancellationToken);
 
+        var existingInviteeMembershipId = await _dbContext.MerchantAccountMemberships
+            .AsNoTracking()
+            .Where(m => m.MerchantAccountId == merchantAccountId && m.UserId == inviteeUserId)
+            .Select(m => (Guid?)m.Id)
+            .SingleOrDefaultAsync(cancellationToken);
+
         await using var tx = await _dbContext.Database.BeginTransactionAsync(IsolationLevel.ReadCommitted, cancellationToken);
 
-        // Canonical 7-level lock order: L2 -> L2b -> L3 -> L4 -> L6
+        // Canonical 7-level lock order: L2 -> L2b -> L3 (GUID-sorted) -> L4 -> L6
         if (invitedAccountRole == MerchantAccountMembershipRole.Owner)
         {
             await AppLockResourceFactory.AcquireAsync(
@@ -509,12 +549,20 @@ public sealed class MerchantAccountInvitationService : IMerchantAccountInvitatio
             AppLockMode.Exclusive,
             cancellationToken);
 
-        if (inviterMembershipId.HasValue)
+        // Pre-acquire L3 Shared for both inviter and existing invitee in sorted GUID order
+        // before acquiring L4 StoreLifecycle so StoreMembershipService.AssignAsync never introduces
+        // an L4 -> L3 inversion on an existing invitee membership.
+        var l3Ids = new[] { inviterMembershipId, existingInviteeMembershipId }
+            .Where(id => id.HasValue)
+            .Select(id => id!.Value)
+            .Distinct()
+            .OrderBy(id => id);
+        foreach (var l3Id in l3Ids)
         {
             await AppLockResourceFactory.AcquireAsync(
                 _dbContext,
                 tx,
-                AppLockResourceFactory.MerchantAccountMembership(inviterMembershipId.Value),
+                AppLockResourceFactory.MerchantAccountMembership(l3Id),
                 AppLockMode.Shared,
                 cancellationToken);
         }

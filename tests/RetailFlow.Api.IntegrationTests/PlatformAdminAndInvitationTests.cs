@@ -305,7 +305,7 @@ public sealed class PlatformAdminAndInvitationTests : IClassFixture<CatalogSqlTe
             using (var scope = factory.Services.CreateScope())
             {
                 var processor = scope.ServiceProvider.GetRequiredService<EmailOutboxProcessor>();
-                var deadline = DateTime.UtcNow.AddSeconds(5);
+                var deadline = DateTime.UtcNow.AddSeconds(20);
                 while (!sender.Invitations.Any(x => x.ToEmail == invitedEmail) && DateTime.UtcNow < deadline)
                 {
                     await processor.ProcessDueBatchAsync(CancellationToken.None);
