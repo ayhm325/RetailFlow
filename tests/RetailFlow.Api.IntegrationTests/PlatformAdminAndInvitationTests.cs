@@ -6,6 +6,7 @@ using System.Text.RegularExpressions;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.AspNetCore.TestHost;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -82,7 +83,7 @@ public sealed class PlatformAdminAndInvitationTests : IClassFixture<CatalogSqlTe
                     config.AddInMemoryCollection(values);
                 });
 
-                builder.ConfigureServices(services =>
+                builder.ConfigureTestServices(services =>
                 {
                     services.RemoveAll<IRetailFlowEmailSender>();
                     services.AddSingleton<IRetailFlowEmailSender>(sender);
@@ -244,6 +245,7 @@ public sealed class PlatformAdminAndInvitationTests : IClassFixture<CatalogSqlTe
         var suffix = Guid.NewGuid().ToString("N")[..8];
         var sender = new CapturingInvitationEmailSender();
         using var factory = CreateFactory(sender);
+        Assert.Same(sender, factory.Services.GetRequiredService<IRetailFlowEmailSender>());
         var clientOptions = new WebApplicationFactoryClientOptions
         {
             BaseAddress = new Uri("https://localhost"),

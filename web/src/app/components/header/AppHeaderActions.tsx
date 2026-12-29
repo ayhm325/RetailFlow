@@ -121,8 +121,7 @@ export function AppHeaderActions({
           <a href={comparePath} onClick={event => followLocalLink(event, comparePath, onNavigate, onCloseFloatingUi)} className={`rf-header-action rf-header-action--icon-only ${activePath.endsWith('/compare') ? 'is-active' : ''}`} aria-label={isAr ? `مقارنة ${compareCount}` : `Compare ${compareCount}`}>
             <span className="rf-header-action__icon rf-ruby-specular"><ArrowLeftRight size={20} strokeWidth={1.85} aria-hidden="true" /><span className="rf-header-count">{compareCount || ''}</span></span>
           </a>
-          <a href={cartPath} onClick={event => followLocalLink(event, cartPath, onNavigate, onCloseFloatingUi)} className={`rf-header-action rf-header-action--cart rf-ruby-specular ${activePath.endsWith('/cart') ? 'is-active' : ''}`}>
-            <span className="sr-only">{cartAccessibleLabel}</span>
+          <a href={cartPath} onClick={event => followLocalLink(event, cartPath, onNavigate, onCloseFloatingUi)} className={`rf-header-action rf-header-action--cart rf-ruby-specular ${activePath.endsWith('/cart') ? 'is-active' : ''}`} aria-label={cartAccessibleLabel}>
             <span className="rf-header-action__icon" aria-hidden="true"><ShoppingCart size={20} strokeWidth={1.85} aria-hidden="true" />{cartCount > 0 && <span className="rf-header-count">{cartCount}</span>}</span>
             <span className="rf-header-action__cart-label" aria-hidden="true"><b>{isAr ? 'السلة' : 'Cart'}</b><small><bdi dir="ltr">{cartFormattedSubtotal} {cartCurrencyCode}</bdi></small></span>
           </a>
