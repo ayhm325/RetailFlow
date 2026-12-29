@@ -149,7 +149,7 @@ var merchantUser = await EnsureStoreUserAsync(
     "E2E Merchant",
     IdentityRoleNames.MerchantOwner);
 
-await EnsureOwnerMembershipsAsync(db, storeA, merchantUser.Id, now);
+await EnsureOwnerMembershipsAsync(db, storeA, merchantUser.Id, now, designateAsFoundingOwner: true);
 await ConfigureTotpMfaAsync(userManager, db, merchantUser, merchantTotpSecret, "merchant");
 
 // Optional equal peer MerchantOwner on Store A for live ownership-lifecycle E2E (ADR-020 / ADR-021).
@@ -327,7 +327,8 @@ static async Task EnsureOwnerMembershipsAsync(
     RetailFlowDbContext db,
     Store store,
     Guid userId,
-    DateTimeOffset nowUtc)
+    DateTimeOffset nowUtc,
+    bool designateAsFoundingOwner = false)
 {
     var accountMembership = await db.MerchantAccountMemberships
         .AsNoTracking()
@@ -375,7 +376,30 @@ static async Task EnsureOwnerMembershipsAsync(
         }
     }
 
-    if (accountMembership is not null && storeMembership is not null)
+    var needsFoundingOwnerDesignation = false;
+    if (designateAsFoundingOwner)
+    {
+        var currentFoId = await db.MerchantAccounts
+            .AsNoTracking()
+            .Where(a => a.Id == store.MerchantAccountId)
+            .Select(a => a.FoundingOwnerMembershipId)
+            .SingleAsync();
+
+        if (currentFoId.HasValue)
+        {
+            if (accountMembership is null || currentFoId.Value != accountMembership.Id)
+            {
+                throw new InvalidOperationException(
+                    $"E2E seeder refused to overwrite existing FoundingOwnerMembershipId '{currentFoId.Value}' on account '{store.MerchantAccountId}'.");
+            }
+        }
+        else
+        {
+            needsFoundingOwnerDesignation = true;
+        }
+    }
+
+    if (accountMembership is not null && storeMembership is not null && !needsFoundingOwnerDesignation)
     {
         return;
     }
@@ -389,6 +413,16 @@ static async Task EnsureOwnerMembershipsAsync(
     var storeService = new StoreMembershipService(db, TimeProvider.System);
 
     await using var tx = await db.Database.BeginTransactionAsync();
+    if (needsFoundingOwnerDesignation)
+    {
+        await AppLockResourceFactory.AcquireAsync(
+            db,
+            tx,
+            AppLockResourceFactory.MerchantAccountOwnerSet(store.MerchantAccountId),
+            AppLockMode.Exclusive,
+            CancellationToken.None);
+    }
+
     if (accountMembership is null)
     {
         var acctResult = await accountService.CreateAsync(
@@ -423,6 +457,26 @@ static async Task EnsureOwnerMembershipsAsync(
             await tx.RollbackAsync();
             throw new InvalidOperationException(
                 $"E2E seeder failed to assign StoreMembership ({storeResult.ErrorCode}): {storeResult.ErrorMessage}");
+        }
+    }
+
+    if (needsFoundingOwnerDesignation)
+    {
+        var account = await db.MerchantAccounts
+            .SingleAsync(a => a.Id == store.MerchantAccountId);
+        if (account.FoundingOwnerMembershipId.HasValue)
+        {
+            if (account.FoundingOwnerMembershipId.Value != accountMembership.Id)
+            {
+                await tx.RollbackAsync();
+                throw new InvalidOperationException(
+                    $"E2E seeder refused to overwrite existing FoundingOwnerMembershipId '{account.FoundingOwnerMembershipId.Value}' on account '{store.MerchantAccountId}'.");
+            }
+        }
+        else
+        {
+            account.DesignateInitialFoundingOwner(accountMembership);
+            await db.SaveChangesAsync();
         }
     }
 
