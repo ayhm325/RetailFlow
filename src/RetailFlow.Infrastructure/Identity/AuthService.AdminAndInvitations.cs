@@ -704,39 +704,42 @@ public sealed partial class AuthService
                 throw new InvalidOperationException($"Store '{invitedStoreId}' was not found.");
             }
 
-            var accountMembership = MerchantAccountMembership.Create(
-                Guid.NewGuid(),
+            // P2: Never self-attribute invitation acceptance to the newly created invitee.
+            var (auditActorId, attributionReason) = await SystemProvisioningActor.ResolveAuditActorAsync(
+                _dbContext,
+                invitation.InvitedByUserId,
+                nowUtc,
+                cancellationToken);
+
+            // P1: Provision via canonical membership services to preserve AppLock order (L2 -> L2b -> L3 -> L4) & audit invariants.
+            var accountMembershipResult = await _merchantMembershipService.CreateAsync(
                 merchantAccountId.Value,
                 user.Id,
                 MerchantAccountMembershipRole.Owner,
-                nowUtc);
-            var storeMembership = StoreMembership.Create(
-                Guid.NewGuid(),
-                merchantAccountId.Value,
-                invitedStoreId,
-                accountMembership.Id,
-                StoreMembershipRole.StoreManager,
-                nowUtc);
-            var auditActorId = invitation.InvitedByUserId != Guid.Empty
-                ? invitation.InvitedByUserId
-                : user.Id;
-
-            _dbContext.MerchantAccountMemberships.Add(accountMembership);
-            _dbContext.StoreMemberships.Add(storeMembership);
-            _dbContext.MembershipAuditLogs.Add(MembershipAuditLog.Create(
-                Guid.NewGuid(),
-                merchantAccountId.Value,
-                invitedStoreId,
-                accountMembership.Id,
-                storeMembership.Id,
                 auditActorId,
-                "LegacyInvitationOwnerMembershipProvisioned",
-                previousRole: null,
-                newRole: (short)MerchantAccountMembershipRole.Owner,
-                previousStatus: null,
-                newStatus: MembershipStatus.Active,
-                reason: null,
-                nowUtc));
+                attributionReason,
+                cancellationToken);
+            if (!accountMembershipResult.Succeeded)
+            {
+                await tx.RollbackAsync(CancellationToken.None);
+                throw new InvalidOperationException(
+                    $"Failed to provision MerchantAccountMembership ({accountMembershipResult.ErrorCode}): {accountMembershipResult.ErrorMessage}");
+            }
+
+            var storeMembershipResult = await _storeMembershipService.AssignAsync(
+                merchantAccountId.Value,
+                invitedStoreId,
+                accountMembershipResult.Value!.Id,
+                StoreMembershipRole.StoreManager,
+                auditActorId,
+                attributionReason,
+                cancellationToken);
+            if (!storeMembershipResult.Succeeded)
+            {
+                await tx.RollbackAsync(CancellationToken.None);
+                throw new InvalidOperationException(
+                    $"Failed to provision StoreMembership ({storeMembershipResult.ErrorCode}): {storeMembershipResult.ErrorMessage}");
+            }
 
             invitation.Accept(user.Id, nowUtc);
             try

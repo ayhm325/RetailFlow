@@ -330,54 +330,103 @@ static async Task EnsureOwnerMembershipsAsync(
     DateTimeOffset nowUtc)
 {
     var accountMembership = await db.MerchantAccountMemberships
+        .AsNoTracking()
         .FirstOrDefaultAsync(m => m.MerchantAccountId == store.MerchantAccountId && m.UserId == userId);
-    var added = false;
 
+    if (accountMembership is not null)
+    {
+        if (accountMembership.Status != MembershipStatus.Active)
+        {
+            throw new InvalidOperationException(
+                $"E2E seeder refused to use non-active MerchantAccountMembership '{accountMembership.Id}' (Status={accountMembership.Status}) for user '{userId}'.");
+        }
+
+        if (accountMembership.Role != MerchantAccountMembershipRole.Owner)
+        {
+            throw new InvalidOperationException(
+                $"E2E seeder refused to use MerchantAccountMembership '{accountMembership.Id}' with unexpected role '{accountMembership.Role}' (expected Owner).");
+        }
+    }
+
+    var storeMembership = accountMembership is null
+        ? null
+        : await db.StoreMemberships
+            .AsNoTracking()
+            .FirstOrDefaultAsync(m => m.StoreId == store.Id && m.MerchantAccountMembershipId == accountMembership.Id);
+
+    if (storeMembership is not null)
+    {
+        if (storeMembership.MerchantAccountId != store.MerchantAccountId)
+        {
+            throw new InvalidOperationException(
+                $"E2E seeder detected inconsistent StoreMembership '{storeMembership.Id}' MerchantAccountId.");
+        }
+
+        if (storeMembership.Status != MembershipStatus.Active)
+        {
+            throw new InvalidOperationException(
+                $"E2E seeder refused to use non-active StoreMembership '{storeMembership.Id}' (Status={storeMembership.Status}) for user '{userId}'.");
+        }
+
+        if (storeMembership.Role != StoreMembershipRole.StoreManager)
+        {
+            throw new InvalidOperationException(
+                $"E2E seeder refused to use StoreMembership '{storeMembership.Id}' with unexpected role '{storeMembership.Role}' (expected StoreManager).");
+        }
+    }
+
+    if (accountMembership is not null && storeMembership is not null)
+    {
+        return;
+    }
+
+    var (auditActorId, reason) = await SystemProvisioningActor.ResolveAuditActorAsync(
+        db,
+        candidateActorUserId: null,
+        nowUtc,
+        CancellationToken.None);
+    var accountService = new MerchantMembershipService(db, TimeProvider.System);
+    var storeService = new StoreMembershipService(db, TimeProvider.System);
+
+    await using var tx = await db.Database.BeginTransactionAsync();
     if (accountMembership is null)
     {
-        accountMembership = MerchantAccountMembership.Create(
-            Guid.NewGuid(),
+        var acctResult = await accountService.CreateAsync(
             store.MerchantAccountId,
             userId,
             MerchantAccountMembershipRole.Owner,
-            nowUtc);
-        db.MerchantAccountMemberships.Add(accountMembership);
-        added = true;
+            auditActorId,
+            reason,
+            CancellationToken.None);
+        if (!acctResult.Succeeded)
+        {
+            await tx.RollbackAsync();
+            throw new InvalidOperationException(
+                $"E2E seeder failed to create MerchantAccountMembership ({acctResult.ErrorCode}): {acctResult.ErrorMessage}");
+        }
+
+        accountMembership = acctResult.Value!;
     }
 
-    var storeMembership = await db.StoreMemberships
-        .FirstOrDefaultAsync(m => m.StoreId == store.Id && m.MerchantAccountMembershipId == accountMembership.Id);
     if (storeMembership is null)
     {
-        storeMembership = StoreMembership.Create(
-            Guid.NewGuid(),
+        var storeResult = await storeService.AssignAsync(
             store.MerchantAccountId,
             store.Id,
             accountMembership.Id,
             StoreMembershipRole.StoreManager,
-            nowUtc);
-        db.StoreMemberships.Add(storeMembership);
-        added = true;
+            auditActorId,
+            reason,
+            CancellationToken.None);
+        if (!storeResult.Succeeded)
+        {
+            await tx.RollbackAsync();
+            throw new InvalidOperationException(
+                $"E2E seeder failed to assign StoreMembership ({storeResult.ErrorCode}): {storeResult.ErrorMessage}");
+        }
     }
 
-    if (added)
-    {
-        db.MembershipAuditLogs.Add(MembershipAuditLog.Create(
-            Guid.NewGuid(),
-            store.MerchantAccountId,
-            store.Id,
-            accountMembership.Id,
-            storeMembership.Id,
-            userId,
-            "E2ESeederOwnerMembershipProvisioned",
-            previousRole: null,
-            newRole: (short)MerchantAccountMembershipRole.Owner,
-            previousStatus: null,
-            newStatus: MembershipStatus.Active,
-            reason: null,
-            nowUtc));
-        await db.SaveChangesAsync();
-    }
+    await tx.CommitAsync();
 }
 
 static async Task<RetailFlowIdentityUser> EnsurePlatformAdminUserAsync(

@@ -207,41 +207,42 @@ public sealed partial class AuthService
                 .SingleOrDefaultAsync(cancellationToken)
                 ?? throw new InvalidOperationException($"Store '{storeId}' was not found.");
 
-            var accountMembership = MerchantAccountMembership.Create(
-                Guid.NewGuid(),
+            // P2: Never self-attribute provisioning to the target user; resolve a persisted actor or SystemProvisioningActor.
+            var (auditActorId, attributionReason) = await SystemProvisioningActor.ResolveAuditActorAsync(
+                _dbContext,
+                actor?.UserId,
+                createdAtUtc,
+                cancellationToken);
+
+            // P1: Provision via canonical membership services to preserve AppLock order (L2 -> L2b -> L3 -> L4) & audit invariants.
+            var accountMembershipResult = await _merchantMembershipService.CreateAsync(
                 merchantAccountId,
                 user.Id,
                 MerchantAccountMembershipRole.Owner,
-                createdAtUtc);
-            var storeMembership = StoreMembership.Create(
-                Guid.NewGuid(),
-                merchantAccountId,
-                storeId,
-                accountMembership.Id,
-                StoreMembershipRole.StoreManager,
-                createdAtUtc);
-            var auditActorId = actor?.UserId is { } actorId && actorId != Guid.Empty &&
-                               await _dbContext.Users.AsNoTracking().AnyAsync(u => u.Id == actorId, cancellationToken)
-                ? actorId
-                : user.Id;
-
-            _dbContext.MerchantAccountMemberships.Add(accountMembership);
-            _dbContext.StoreMemberships.Add(storeMembership);
-            _dbContext.MembershipAuditLogs.Add(MembershipAuditLog.Create(
-                Guid.NewGuid(),
-                merchantAccountId,
-                storeId,
-                accountMembership.Id,
-                storeMembership.Id,
                 auditActorId,
-                "LegacyMerchantOwnerMembershipProvisioned",
-                previousRole: null,
-                newRole: (short)MerchantAccountMembershipRole.Owner,
-                previousStatus: null,
-                newStatus: MembershipStatus.Active,
-                reason: null,
-                createdAtUtc));
-            await _dbContext.SaveChangesAsync(cancellationToken);
+                attributionReason,
+                cancellationToken);
+            if (!accountMembershipResult.Succeeded)
+            {
+                await tx.RollbackAsync(CancellationToken.None);
+                throw new InvalidOperationException(
+                    $"Failed to provision MerchantAccountMembership ({accountMembershipResult.ErrorCode}): {accountMembershipResult.ErrorMessage}");
+            }
+
+            var storeMembershipResult = await _storeMembershipService.AssignAsync(
+                merchantAccountId,
+                storeId,
+                accountMembershipResult.Value!.Id,
+                StoreMembershipRole.StoreManager,
+                auditActorId,
+                attributionReason,
+                cancellationToken);
+            if (!storeMembershipResult.Succeeded)
+            {
+                await tx.RollbackAsync(CancellationToken.None);
+                throw new InvalidOperationException(
+                    $"Failed to provision StoreMembership ({storeMembershipResult.ErrorCode}): {storeMembershipResult.ErrorMessage}");
+            }
 
             if (_auditLogService is not null)
             {

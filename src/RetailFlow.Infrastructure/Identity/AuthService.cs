@@ -55,6 +55,8 @@ public sealed partial class AuthService : IAuthService
     private readonly TimeProvider _timeProvider;
     private readonly ILogger<AuthService> _logger;
     private readonly IPlatformAuditLogService _auditLogService;
+    private readonly IMerchantMembershipService _merchantMembershipService;
+    private readonly IStoreMembershipService _storeMembershipService;
 
     public AuthService(
         RetailFlowDbContext dbContext,
@@ -72,7 +74,9 @@ public sealed partial class AuthService : IAuthService
         IHttpContextAccessor httpContextAccessor,
         TimeProvider timeProvider,
         ILogger<AuthService> logger,
-        IPlatformAuditLogService auditLogService)
+        IPlatformAuditLogService auditLogService,
+        IMerchantMembershipService? merchantMembershipService = null,
+        IStoreMembershipService? storeMembershipService = null)
     {
         _dbContext = dbContext;
         _userManager = userManager;
@@ -90,5 +94,7 @@ public sealed partial class AuthService : IAuthService
         _timeProvider = timeProvider;
         _logger = logger;
         _auditLogService = auditLogService;
+        _merchantMembershipService = merchantMembershipService ?? new MerchantMembershipService(dbContext, timeProvider);
+        _storeMembershipService = storeMembershipService ?? new StoreMembershipService(dbContext, timeProvider);
     }
 }
