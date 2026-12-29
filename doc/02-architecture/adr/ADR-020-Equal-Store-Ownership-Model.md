@@ -1,5 +1,7 @@
 # ADR-020: Equal Store Ownership Model
 
+> **Historical clarification note (`2026-12-29`):** Original accepted text below is preserved unchanged. For Model C Stage 2+, [ADR-022](./ADR-022-Founding-Owner-and-Merchant-Ownership-Governance.md) preserves equal **ordinary operational** `Owner` capabilities while assigning ownership-membership **governance** authority exclusively to the designated Founding Owner (and controlled `PlatformAdmin` operations). Implementation is not yet authorized.
+
 **Status:** Accepted — Owner Approved (`Option A`, `2026-12-26`)  
 **Date:** `2026-12-26`  
 **Owner / Approver:** Project Owner  

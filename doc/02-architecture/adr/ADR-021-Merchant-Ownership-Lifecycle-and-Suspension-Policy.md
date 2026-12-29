@@ -1,5 +1,7 @@
 # ADR-021: Merchant Ownership Lifecycle, Last-Owner Protection & Suspension Policy
 
+> **Historical clarification note (`2026-12-29`):** Original accepted text below is preserved unchanged. For Model C Stage 2+, [ADR-022](./ADR-022-Founding-Owner-and-Merchant-Ownership-Governance.md) clarifies that ownership-membership **governance** operations (adding/revoking Additional Owners) belong exclusively to the Founding Owner (not Additional Owners), while preserving equal operational capabilities, last-active-owner protection, suspension kinds, Fresh TOTP, and `410 Gone` retirement. Implementation is not yet authorized.
+
 - **Status:** Accepted
 - **Date:** 2026-12-26
 - **Decision Authority:** Project Owner (approved 2026-12-26)
