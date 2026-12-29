@@ -207,20 +207,13 @@ public sealed partial class AuthService
                 .SingleOrDefaultAsync(cancellationToken)
                 ?? throw new InvalidOperationException($"Store '{storeId}' was not found.");
 
-            // P2: Never self-attribute provisioning to the target user; resolve a persisted actor or SystemProvisioningActor.
-            var (auditActorId, attributionReason) = await SystemProvisioningActor.ResolveAuditActorAsync(
-                _dbContext,
-                actor?.UserId,
-                createdAtUtc,
-                cancellationToken);
-
-            // P1: Provision via canonical membership services to preserve AppLock order (L2 -> L2b -> L3 -> L4) & audit invariants.
-            var accountMembershipResult = await _merchantMembershipService.CreateAsync(
+            // F-01: Provision via explicit internal system provisioning contracts (zero bypass flags).
+            var accountMembershipResult = await _merchantMembershipProvisioning.CreateForSystemProvisioningAsync(
                 merchantAccountId,
                 user.Id,
                 MerchantAccountMembershipRole.Owner,
-                auditActorId,
-                attributionReason,
+                actor?.UserId,
+                reason: null,
                 cancellationToken);
             if (!accountMembershipResult.Succeeded)
             {
@@ -229,13 +222,13 @@ public sealed partial class AuthService
                     $"Failed to provision MerchantAccountMembership ({accountMembershipResult.ErrorCode}): {accountMembershipResult.ErrorMessage}");
             }
 
-            var storeMembershipResult = await _storeMembershipService.AssignAsync(
+            var storeMembershipResult = await _storeMembershipProvisioning.AssignForSystemProvisioningAsync(
                 merchantAccountId,
                 storeId,
                 accountMembershipResult.Value!.Id,
                 StoreMembershipRole.StoreManager,
-                auditActorId,
-                attributionReason,
+                actor?.UserId,
+                reason: null,
                 cancellationToken);
             if (!storeMembershipResult.Succeeded)
             {

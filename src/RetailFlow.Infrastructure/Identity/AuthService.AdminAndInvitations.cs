@@ -167,7 +167,18 @@ public sealed partial class AuthService
             return AccountGovernanceStatus.NotFound;
         }
 
-        if (actorUserId.HasValue && actorUserId.Value == userId)
+        // F-01: Require authenticated active PlatformAdmin actor (no untrusted caller-supplied ID).
+        var (resolvedActorId, actorError) = MerchantGovernanceAuthorization.ResolvePlatformAdminActor(
+            _currentActorAccessor,
+            actorUserId);
+        if (actorError.HasValue || !resolvedActorId.HasValue)
+        {
+            return AccountGovernanceStatus.Forbidden;
+        }
+
+        actorUserId = resolvedActorId.Value;
+
+        if (actorUserId.Value == userId)
         {
             return AccountGovernanceStatus.SelfDeactivationBlocked;
         }
@@ -193,6 +204,11 @@ public sealed partial class AuthService
             cancellationToken);
         await StoreLifecycleLockHelper.AcquireTransactionLockAsync(_dbContext, tx, storeId, cancellationToken);
         await UserSessionLockHelper.AcquireTransactionLockAsync(_dbContext, tx, userId, cancellationToken);
+
+        if (!await MerchantGovernanceAuthorization.IsActivePlatformAdminAsync(_dbContext, actorUserId.Value, cancellationToken))
+        {
+            return AccountGovernanceStatus.Forbidden;
+        }
 
         var target = await _dbContext.Users
             .AsNoTracking()
@@ -355,10 +371,26 @@ public sealed partial class AuthService
             return AccountGovernanceStatus.NotFound;
         }
 
+        // F-01: Require authenticated active PlatformAdmin actor.
+        var (resolvedActorId, actorError) = MerchantGovernanceAuthorization.ResolvePlatformAdminActor(
+            _currentActorAccessor,
+            actorUserId);
+        if (actorError.HasValue || !resolvedActorId.HasValue)
+        {
+            return AccountGovernanceStatus.Forbidden;
+        }
+
+        actorUserId = resolvedActorId.Value;
+
         await using var tx = await _dbContext.Database.BeginTransactionAsync(IsolationLevel.ReadCommitted, cancellationToken);
         // Consistent lock ordering: always acquire StoreLifecycle BEFORE UserSession.
         await StoreLifecycleLockHelper.AcquireTransactionLockAsync(_dbContext, tx, storeId, cancellationToken);
         await UserSessionLockHelper.AcquireTransactionLockAsync(_dbContext, tx, userId, cancellationToken);
+
+        if (!await MerchantGovernanceAuthorization.IsActivePlatformAdminAsync(_dbContext, actorUserId.Value, cancellationToken))
+        {
+            return AccountGovernanceStatus.Forbidden;
+        }
 
         var target = await _dbContext.Users
             .AsNoTracking()
@@ -462,7 +494,18 @@ public sealed partial class AuthService
             return AccountGovernanceStatus.NotFound;
         }
 
-        if (actorUserId.HasValue && actorUserId.Value == userId)
+        // F-01: Require authenticated active PlatformAdmin actor.
+        var (resolvedActorId, actorError) = MerchantGovernanceAuthorization.ResolvePlatformAdminActor(
+            _currentActorAccessor,
+            actorUserId);
+        if (actorError.HasValue || !resolvedActorId.HasValue)
+        {
+            return AccountGovernanceStatus.Forbidden;
+        }
+
+        actorUserId = resolvedActorId.Value;
+
+        if (actorUserId.Value == userId)
         {
             return AccountGovernanceStatus.SelfDeactivationBlocked;
         }
@@ -475,6 +518,11 @@ public sealed partial class AuthService
             cancellationToken);
 
         await UserSessionLockHelper.AcquireTransactionLockAsync(_dbContext, tx, userId, cancellationToken);
+
+        if (!await MerchantGovernanceAuthorization.IsActivePlatformAdminAsync(_dbContext, actorUserId.Value, cancellationToken))
+        {
+            return AccountGovernanceStatus.Forbidden;
+        }
 
         var target = await _dbContext.Users
             .AsNoTracking()
@@ -797,20 +845,13 @@ public sealed partial class AuthService
                 throw new InvalidOperationException($"Store '{invitedStoreId}' was not found.");
             }
 
-            // P2: Never self-attribute invitation acceptance to the newly created invitee.
-            var (auditActorId, attributionReason) = await SystemProvisioningActor.ResolveAuditActorAsync(
-                _dbContext,
-                invitation.InvitedByUserId,
-                nowUtc,
-                cancellationToken);
-
-            // P1: Provision via canonical membership services to preserve AppLock order (L2 -> L2b -> L3 -> L4) & audit invariants.
-            var accountMembershipResult = await _merchantMembershipService.CreateAsync(
+            // F-01: Provision via explicit internal system provisioning contracts (zero bypass flags).
+            var accountMembershipResult = await _merchantMembershipProvisioning.CreateForSystemProvisioningAsync(
                 merchantAccountId.Value,
                 user.Id,
                 MerchantAccountMembershipRole.Owner,
-                auditActorId,
-                attributionReason,
+                invitation.InvitedByUserId,
+                reason: null,
                 cancellationToken);
             if (!accountMembershipResult.Succeeded)
             {
@@ -819,13 +860,13 @@ public sealed partial class AuthService
                     $"Failed to provision MerchantAccountMembership ({accountMembershipResult.ErrorCode}): {accountMembershipResult.ErrorMessage}");
             }
 
-            var storeMembershipResult = await _storeMembershipService.AssignAsync(
+            var storeMembershipResult = await _storeMembershipProvisioning.AssignForSystemProvisioningAsync(
                 merchantAccountId.Value,
                 invitedStoreId,
                 accountMembershipResult.Value!.Id,
                 StoreMembershipRole.StoreManager,
-                auditActorId,
-                attributionReason,
+                invitation.InvitedByUserId,
+                reason: null,
                 cancellationToken);
             if (!storeMembershipResult.Succeeded)
             {

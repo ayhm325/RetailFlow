@@ -404,13 +404,8 @@ static async Task EnsureOwnerMembershipsAsync(
         return;
     }
 
-    var (auditActorId, reason) = await SystemProvisioningActor.ResolveAuditActorAsync(
-        db,
-        candidateActorUserId: null,
-        nowUtc,
-        CancellationToken.None);
-    var accountService = new MerchantMembershipService(db, TimeProvider.System);
-    var storeService = new StoreMembershipService(db, TimeProvider.System);
+    IMerchantMembershipSystemProvisioning accountService = new MerchantMembershipService(db, TimeProvider.System);
+    IStoreMembershipSystemProvisioning storeService = new StoreMembershipService(db, TimeProvider.System);
 
     await using var tx = await db.Database.BeginTransactionAsync();
     if (needsFoundingOwnerDesignation)
@@ -425,12 +420,12 @@ static async Task EnsureOwnerMembershipsAsync(
 
     if (accountMembership is null)
     {
-        var acctResult = await accountService.CreateAsync(
+        var acctResult = await accountService.CreateForSystemProvisioningAsync(
             store.MerchantAccountId,
             userId,
             MerchantAccountMembershipRole.Owner,
-            auditActorId,
-            reason,
+            candidateHumanActorUserId: null,
+            reason: null,
             CancellationToken.None);
         if (!acctResult.Succeeded)
         {
@@ -444,13 +439,13 @@ static async Task EnsureOwnerMembershipsAsync(
 
     if (storeMembership is null)
     {
-        var storeResult = await storeService.AssignAsync(
+        var storeResult = await storeService.AssignForSystemProvisioningAsync(
             store.MerchantAccountId,
             store.Id,
             accountMembership.Id,
             StoreMembershipRole.StoreManager,
-            auditActorId,
-            reason,
+            candidateHumanActorUserId: null,
+            reason: null,
             CancellationToken.None);
         if (!storeResult.Succeeded)
         {

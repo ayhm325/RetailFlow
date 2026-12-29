@@ -132,6 +132,162 @@ internal static class MerchantGovernanceAuthorization
     }
 
     /// <summary>
+    /// Validates that an interactive merchant actor is authenticated via <see cref="ICurrentActorAccessor"/>,
+    /// is not a PlatformAdmin bypass, and matches any caller-supplied actor ID.
+    /// </summary>
+    public static (Guid? ActorUserId, (string ErrorCode, string ErrorMessage)? Error) ResolveInteractiveActor(
+        ICurrentActorAccessor? actorAccessor,
+        Guid claimedActorUserId)
+    {
+        var current = actorAccessor?.Current;
+        if (current is null || current.UserId == Guid.Empty || current.Kind != ActorKind.InteractiveUser)
+        {
+            return (null, ("Forbidden", "An authenticated merchant actor is required for this operation."));
+        }
+
+        if (claimedActorUserId != Guid.Empty && claimedActorUserId != current.UserId)
+        {
+            return (null, ("Forbidden", "Caller actor identity does not match the authenticated actor."));
+        }
+
+        return (current.UserId, null);
+    }
+
+    /// <summary>
+    /// Validates that a central governance actor is authenticated as PlatformAdmin via
+    /// <see cref="ICurrentActorAccessor"/> and matches any caller-supplied actor ID.
+    /// </summary>
+    public static (Guid? ActorUserId, (string ErrorCode, string ErrorMessage)? Error) ResolvePlatformAdminActor(
+        ICurrentActorAccessor? actorAccessor,
+        Guid? claimedActorUserId)
+    {
+        var current = actorAccessor?.Current;
+        if (current is null || current.UserId == Guid.Empty || current.Kind != ActorKind.PlatformAdmin)
+        {
+            return (null, ("Forbidden", "An authenticated PlatformAdmin actor is required for this operation."));
+        }
+
+        if (claimedActorUserId.HasValue && claimedActorUserId.Value != current.UserId)
+        {
+            return (null, ("Forbidden", "Caller actor identity does not match the authenticated actor."));
+        }
+
+        return (current.UserId, null);
+    }
+
+    /// <summary>
+    /// Evaluates merchant-account membership mutation authority under lock.
+    /// Owner-level mutations require the designated Founding Owner; non-Owner mutations require an active Owner.
+    /// </summary>
+    public static async Task<(string ErrorCode, string ErrorMessage)?> AuthorizeMerchantMembershipMutationAsync(
+        RetailFlowDbContext dbContext,
+        Guid merchantAccountId,
+        Guid actorUserId,
+        bool requiresFoundingOwner,
+        CancellationToken cancellationToken)
+    {
+        if (actorUserId == Guid.Empty)
+        {
+            return ("Forbidden", "Actor does not have active authority for this merchant account.");
+        }
+
+        var context = await GetContextAsync(dbContext, merchantAccountId, actorUserId, cancellationToken);
+        if (requiresFoundingOwner)
+        {
+            return CheckFoundingOwnerGovernance(context);
+        }
+
+        return context is not null && context.IsMerchantAccountOwner
+            ? null
+            : ("Forbidden", "Actor must hold an active Owner membership for this merchant account.");
+    }
+
+    /// <summary>
+    /// Evaluates delegated store-membership mutation authority under lock.
+    /// Enforces StoreStaff-only delegation, prohibits self-targeting, and requires either
+    /// Founding Owner designation on the account or active StoreManager membership on the target store.
+    /// </summary>
+    public static async Task<(string ErrorCode, string ErrorMessage)?> AuthorizeStoreMembershipMutationAsync(
+        RetailFlowDbContext dbContext,
+        Guid merchantAccountId,
+        Guid storeId,
+        Guid targetUserId,
+        Guid actorUserId,
+        StoreMembershipRole? targetRole,
+        bool forbidSelfTarget,
+        CancellationToken cancellationToken)
+    {
+        if (actorUserId == Guid.Empty)
+        {
+            return ("Forbidden", "Actor does not have active authority for this store.");
+        }
+
+        if (targetRole.HasValue && targetRole.Value != StoreMembershipRole.StoreStaff)
+        {
+            return (
+                MerchantGovernanceErrors.StoreManagerGrantForbidden,
+                "Delegated callers cannot grant or assign StoreManager membership.");
+        }
+
+        if (forbidSelfTarget && targetUserId == actorUserId)
+        {
+            return (
+                MerchantGovernanceErrors.SelfGrantForbidden,
+                "Self-modification of store membership is not permitted.");
+        }
+
+        var context = await GetContextAsync(dbContext, merchantAccountId, actorUserId, cancellationToken);
+        if (context is null ||
+            !context.IsActiveAccount ||
+            context.ActorStatus != MembershipStatus.Active ||
+            !context.ActorMembershipId.HasValue)
+        {
+            return ("Forbidden", "Actor does not have active authority for this merchant account.");
+        }
+
+        if (context.IsFoundingOwner)
+        {
+            return null;
+        }
+
+        var isStoreManager = await HasActiveStoreManagerAccessAsync(
+            dbContext,
+            storeId,
+            context.ActorMembershipId.Value,
+            cancellationToken);
+
+        return isStoreManager
+            ? null
+            : ("Forbidden", "Actor must be the Founding Owner or hold active StoreManager membership on the target store.");
+    }
+
+    /// <summary>
+    /// Verifies in SQL Server that <paramref name="actorUserId"/> is an active, platform-scoped
+    /// (<c>StoreId == null</c>) user holding the <see cref="IdentityRoleNames.PlatformAdmin"/> role.
+    /// </summary>
+    public static async Task<bool> IsActivePlatformAdminAsync(
+        RetailFlowDbContext dbContext,
+        Guid actorUserId,
+        CancellationToken cancellationToken)
+    {
+        if (actorUserId == Guid.Empty)
+        {
+            return false;
+        }
+
+        return await (
+            from u in dbContext.Users.AsNoTracking()
+            join ur in dbContext.UserRoles.AsNoTracking() on u.Id equals ur.UserId
+            join r in dbContext.Roles.AsNoTracking() on ur.RoleId equals r.Id
+            where u.Id == actorUserId
+                  && u.IsActive
+                  && u.StoreId == null
+                  && r.NormalizedName == IdentityRoleNames.PlatformAdmin.ToUpperInvariant()
+            select u.Id)
+            .AnyAsync(cancellationToken);
+    }
+
+    /// <summary>
     /// Maps defense-in-depth SQL Server trigger errors (52120 / 52121) to safe application error codes
     /// without leaking SQL exception text or trigger names.
     /// </summary>

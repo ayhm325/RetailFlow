@@ -34,17 +34,32 @@ internal interface IStoreMembershipLockedOperations
         CancellationToken cancellationToken);
 }
 
-public sealed class StoreMembershipService : IStoreMembershipService, IStoreMembershipLockedOperations
+internal interface IStoreMembershipSystemProvisioning
+{
+    Task<MembershipOperationResult<StoreMembership>> AssignForSystemProvisioningAsync(
+        Guid merchantAccountId,
+        Guid storeId,
+        Guid merchantAccountMembershipId,
+        StoreMembershipRole role,
+        Guid? candidateHumanActorUserId,
+        string? reason,
+        CancellationToken cancellationToken);
+}
+
+public sealed class StoreMembershipService : IStoreMembershipService, IStoreMembershipLockedOperations, IStoreMembershipSystemProvisioning
 {
     private readonly RetailFlowDbContext _dbContext;
     private readonly TimeProvider _timeProvider;
+    private readonly ICurrentActorAccessor? _currentActorAccessor;
 
     public StoreMembershipService(
         RetailFlowDbContext dbContext,
-        TimeProvider timeProvider)
+        TimeProvider timeProvider,
+        ICurrentActorAccessor? currentActorAccessor = null)
     {
         _dbContext = dbContext;
         _timeProvider = timeProvider;
+        _currentActorAccessor = currentActorAccessor;
     }
 
     public Task<MembershipOperationResult<StoreMembership>> AssignAsync(
@@ -54,16 +69,57 @@ public sealed class StoreMembershipService : IStoreMembershipService, IStoreMemb
         StoreMembershipRole role,
         Guid actorUserId,
         string? reason,
-        CancellationToken cancellationToken) =>
-        AssignCoreAsync(
+        CancellationToken cancellationToken)
+    {
+        var (resolvedActorId, actorError) = MerchantGovernanceAuthorization.ResolveInteractiveActor(
+            _currentActorAccessor,
+            actorUserId);
+        if (actorError.HasValue)
+        {
+            return Task.FromResult(MembershipOperationResult<StoreMembership>.Failure(
+                actorError.Value.ErrorCode,
+                actorError.Value.ErrorMessage));
+        }
+
+        return AssignCoreAsync(
             merchantAccountId,
             storeId,
             merchantAccountMembershipId,
             role,
-            actorUserId,
+            resolvedActorId!.Value,
             reason,
             acquireLocks: true,
+            enforceInteractiveActor: true,
             cancellationToken);
+    }
+
+    async Task<MembershipOperationResult<StoreMembership>> IStoreMembershipSystemProvisioning.AssignForSystemProvisioningAsync(
+        Guid merchantAccountId,
+        Guid storeId,
+        Guid merchantAccountMembershipId,
+        StoreMembershipRole role,
+        Guid? candidateHumanActorUserId,
+        string? reason,
+        CancellationToken cancellationToken)
+    {
+        var nowUtc = _timeProvider.GetUtcNow();
+        var (auditActorId, attributionReason) = await SystemProvisioningActor.ResolveAuditActorAsync(
+            _dbContext,
+            candidateHumanActorUserId,
+            nowUtc,
+            cancellationToken);
+
+        return await AssignCoreAsync(
+            merchantAccountId,
+            storeId,
+            merchantAccountMembershipId,
+            role,
+            auditActorId,
+            reason ?? attributionReason,
+            acquireLocks: true,
+            enforceInteractiveActor: false,
+            cancellationToken);
+    }
 
     Task<MembershipOperationResult<StoreMembership>> IStoreMembershipLockedOperations.AssignWithinLockedTransactionAsync(
         LockedStoreMembershipScope lockedScope,
@@ -82,6 +138,7 @@ public sealed class StoreMembershipService : IStoreMembershipService, IStoreMemb
             actorUserId,
             reason,
             acquireLocks: false,
+            enforceInteractiveActor: false,
             cancellationToken,
             lockedScope: lockedScope);
 
@@ -93,9 +150,26 @@ public sealed class StoreMembershipService : IStoreMembershipService, IStoreMemb
         Guid actorUserId,
         string? reason,
         bool acquireLocks,
+        bool enforceInteractiveActor,
         CancellationToken cancellationToken,
         LockedStoreMembershipScope? lockedScope = null)
     {
+        Guid? actorMembershipId = null;
+        if (enforceInteractiveActor)
+        {
+            actorMembershipId = await _dbContext.MerchantAccountMemberships
+                .AsNoTracking()
+                .Where(m => m.MerchantAccountId == merchantAccountId && m.UserId == actorUserId)
+                .Select(m => (Guid?)m.Id)
+                .SingleOrDefaultAsync(cancellationToken);
+
+            if (!actorMembershipId.HasValue)
+            {
+                return MembershipOperationResult<StoreMembership>.Failure(
+                    "Forbidden",
+                    "Actor does not have active authority for this merchant account.");
+            }
+        }
         var ownsTx = _dbContext.Database.CurrentTransaction is null;
         if (!acquireLocks)
         {
@@ -142,13 +216,28 @@ public sealed class StoreMembershipService : IStoreMembershipService, IStoreMemb
         {
             if (acquireLocks)
             {
-                // L3 Shared -> L4 Shared
-                await AppLockResourceFactory.AcquireAsync(
-                    _dbContext,
-                    activeTx,
-                    AppLockResourceFactory.MerchantAccountMembership(merchantAccountMembershipId),
-                    AppLockMode.Shared,
-                    cancellationToken);
+                if (enforceInteractiveActor)
+                {
+                    await AppLockResourceFactory.AcquireAsync(
+                        _dbContext,
+                        activeTx,
+                        AppLockResourceFactory.MerchantAccountOwnerSet(merchantAccountId),
+                        AppLockMode.Shared,
+                        cancellationToken);
+
+                    // Deterministic GUID-ordered L3 acquisition prevents L3<->L3 deadlocks.
+                    await AcquireOrderedL3SharedAsync(activeTx, actorMembershipId!.Value, merchantAccountMembershipId, cancellationToken);
+                }
+                else
+                {
+                    // L3 Shared -> L4 Shared
+                    await AppLockResourceFactory.AcquireAsync(
+                        _dbContext,
+                        activeTx,
+                        AppLockResourceFactory.MerchantAccountMembership(merchantAccountMembershipId),
+                        AppLockMode.Shared,
+                        cancellationToken);
+                }
 
                 await AppLockResourceFactory.AcquireAsync(
                     _dbContext,
@@ -205,6 +294,31 @@ public sealed class StoreMembershipService : IStoreMembershipService, IStoreMemb
                 return MembershipOperationResult<StoreMembership>.Failure(
                     "ParentMembershipNotActive",
                     "Cannot assign a store membership while the parent account membership is not active.");
+            }
+
+            if (enforceInteractiveActor)
+            {
+                var authzError = await MerchantGovernanceAuthorization.AuthorizeStoreMembershipMutationAsync(
+                    _dbContext,
+                    merchantAccountId,
+                    storeId,
+                    parent.UserId,
+                    actorUserId,
+                    role,
+                    forbidSelfTarget: true,
+                    cancellationToken);
+
+                if (authzError.HasValue)
+                {
+                    if (ownsTx)
+                    {
+                        await activeTx.RollbackAsync(cancellationToken);
+                    }
+
+                    return MembershipOperationResult<StoreMembership>.Failure(
+                        authzError.Value.ErrorCode,
+                        authzError.Value.ErrorMessage);
+                }
             }
 
             var storeExists = await _dbContext.Stores
@@ -283,8 +397,27 @@ public sealed class StoreMembershipService : IStoreMembershipService, IStoreMemb
         StoreMembershipRole newRole,
         Guid actorUserId,
         string? reason,
-        CancellationToken cancellationToken) =>
-        ChangeRoleCoreAsync(storeMembershipId, newRole, actorUserId, reason, acquireLocks: true, cancellationToken);
+        CancellationToken cancellationToken)
+    {
+        var (resolvedActorId, actorError) = MerchantGovernanceAuthorization.ResolveInteractiveActor(
+            _currentActorAccessor,
+            actorUserId);
+        if (actorError.HasValue)
+        {
+            return Task.FromResult(MembershipOperationResult<StoreMembership>.Failure(
+                actorError.Value.ErrorCode,
+                actorError.Value.ErrorMessage));
+        }
+
+        return ChangeRoleCoreAsync(
+            storeMembershipId,
+            newRole,
+            resolvedActorId!.Value,
+            reason,
+            acquireLocks: true,
+            enforceInteractiveActor: true,
+            cancellationToken);
+    }
 
     Task<MembershipOperationResult<StoreMembership>> IStoreMembershipLockedOperations.ChangeRoleWithinLockedTransactionAsync(
         LockedStoreMembershipScope lockedScope,
@@ -299,6 +432,7 @@ public sealed class StoreMembershipService : IStoreMembershipService, IStoreMemb
             actorUserId,
             reason,
             acquireLocks: false,
+            enforceInteractiveActor: false,
             cancellationToken,
             lockedScope: lockedScope);
 
@@ -308,9 +442,43 @@ public sealed class StoreMembershipService : IStoreMembershipService, IStoreMemb
         Guid actorUserId,
         string? reason,
         bool acquireLocks,
+        bool enforceInteractiveActor,
         CancellationToken cancellationToken,
         LockedStoreMembershipScope? lockedScope = null)
     {
+        Guid? actorMembershipId = null;
+        Guid? metaAccountId = null;
+        Guid? metaParentMembershipId = null;
+        if (enforceInteractiveActor)
+        {
+            var meta = await _dbContext.StoreMemberships
+                .AsNoTracking()
+                .Where(sm => sm.Id == storeMembershipId)
+                .Select(sm => new { sm.MerchantAccountId, sm.MerchantAccountMembershipId })
+                .SingleOrDefaultAsync(cancellationToken);
+
+            if (meta is null)
+            {
+                return MembershipOperationResult<StoreMembership>.Failure("NotFound", "Store membership was not found.");
+            }
+
+            actorMembershipId = await _dbContext.MerchantAccountMemberships
+                .AsNoTracking()
+                .Where(m => m.MerchantAccountId == meta.MerchantAccountId && m.UserId == actorUserId)
+                .Select(m => (Guid?)m.Id)
+                .SingleOrDefaultAsync(cancellationToken);
+
+            if (!actorMembershipId.HasValue)
+            {
+                return MembershipOperationResult<StoreMembership>.Failure(
+                    "Forbidden",
+                    "Actor does not have active authority for this merchant account.");
+            }
+
+            metaAccountId = meta.MerchantAccountId;
+            metaParentMembershipId = meta.MerchantAccountMembershipId;
+        }
+
         var ownsTx = _dbContext.Database.CurrentTransaction is null;
         if (!acquireLocks)
         {
@@ -348,6 +516,18 @@ public sealed class StoreMembershipService : IStoreMembershipService, IStoreMemb
 
         if (acquireLocks)
         {
+            if (enforceInteractiveActor)
+            {
+                await AppLockResourceFactory.AcquireAsync(
+                    _dbContext,
+                    activeTx,
+                    AppLockResourceFactory.MerchantAccountOwnerSet(metaAccountId!.Value),
+                    AppLockMode.Shared,
+                    cancellationToken);
+
+                await AcquireOrderedL3SharedAsync(activeTx, actorMembershipId!.Value, metaParentMembershipId!.Value, cancellationToken);
+            }
+
             await AppLockResourceFactory.AcquireAsync(
                 _dbContext,
                 activeTx,
@@ -367,6 +547,36 @@ public sealed class StoreMembershipService : IStoreMembershipService, IStoreMemb
             }
 
             return MembershipOperationResult<StoreMembership>.Failure("NotFound", "Store membership was not found.");
+        }
+
+        if (enforceInteractiveActor)
+        {
+            var targetUserId = await _dbContext.MerchantAccountMemberships
+                .AsNoTracking()
+                .Where(m => m.Id == membership.MerchantAccountMembershipId)
+                .Select(m => m.UserId)
+                .SingleOrDefaultAsync(cancellationToken);
+
+            var authzError = await MerchantGovernanceAuthorization.AuthorizeStoreMembershipMutationAsync(
+                _dbContext,
+                membership.MerchantAccountId,
+                membership.StoreId,
+                targetUserId,
+                actorUserId,
+                newRole,
+                forbidSelfTarget: true,
+                cancellationToken);
+            if (authzError.HasValue)
+            {
+                if (ownsTx)
+                {
+                    await activeTx.RollbackAsync(cancellationToken);
+                }
+
+                return MembershipOperationResult<StoreMembership>.Failure(
+                    authzError.Value.ErrorCode,
+                    authzError.Value.ErrorMessage);
+            }
         }
 
         var prevRole = membership.Role;
@@ -471,15 +681,40 @@ public sealed class StoreMembershipService : IStoreMembershipService, IStoreMemb
         string auditAction,
         CancellationToken cancellationToken)
     {
+        var (resolvedActorId, actorError) = MerchantGovernanceAuthorization.ResolveInteractiveActor(
+            _currentActorAccessor,
+            actorUserId);
+        if (actorError.HasValue)
+        {
+            return MembershipOperationResult<StoreMembership>.Failure(
+                actorError.Value.ErrorCode,
+                actorError.Value.ErrorMessage);
+        }
+
+        actorUserId = resolvedActorId!.Value;
+
         var meta = await _dbContext.StoreMemberships
             .AsNoTracking()
             .Where(sm => sm.Id == storeMembershipId)
-            .Select(sm => new { sm.MerchantAccountMembershipId })
+            .Select(sm => new { sm.MerchantAccountId, sm.MerchantAccountMembershipId })
             .SingleOrDefaultAsync(cancellationToken);
 
         if (meta is null)
         {
             return MembershipOperationResult<StoreMembership>.Failure("NotFound", "Store membership was not found.");
+        }
+
+        var actorMembershipId = await _dbContext.MerchantAccountMemberships
+            .AsNoTracking()
+            .Where(m => m.MerchantAccountId == meta.MerchantAccountId && m.UserId == actorUserId)
+            .Select(m => (Guid?)m.Id)
+            .SingleOrDefaultAsync(cancellationToken);
+
+        if (!actorMembershipId.HasValue)
+        {
+            return MembershipOperationResult<StoreMembership>.Failure(
+                "Forbidden",
+                "Actor does not have active authority for this merchant account.");
         }
 
         var ownsTx = _dbContext.Database.CurrentTransaction is null;
@@ -488,13 +723,15 @@ public sealed class StoreMembershipService : IStoreMembershipService, IStoreMemb
             : null;
         var activeTx = tx ?? _dbContext.Database.CurrentTransaction!;
 
-        // L3 Shared before L5 Exclusive (strict canonical order)
+        // L2 Shared -> GUID-ordered L3 Shared -> L5 Exclusive (strict canonical order).
         await AppLockResourceFactory.AcquireAsync(
             _dbContext,
             activeTx,
-            AppLockResourceFactory.MerchantAccountMembership(meta.MerchantAccountMembershipId),
+            AppLockResourceFactory.MerchantAccountOwnerSet(meta.MerchantAccountId),
             AppLockMode.Shared,
             cancellationToken);
+
+        await AcquireOrderedL3SharedAsync(activeTx, actorMembershipId.Value, meta.MerchantAccountMembershipId, cancellationToken);
 
         await AppLockResourceFactory.AcquireAsync(
             _dbContext,
@@ -514,6 +751,33 @@ public sealed class StoreMembershipService : IStoreMembershipService, IStoreMemb
             }
 
             return MembershipOperationResult<StoreMembership>.Failure("NotFound", "Store membership was not found.");
+        }
+
+        var targetUserId = await _dbContext.MerchantAccountMemberships
+            .AsNoTracking()
+            .Where(m => m.Id == membership.MerchantAccountMembershipId)
+            .Select(m => m.UserId)
+            .SingleOrDefaultAsync(cancellationToken);
+
+        var authzError = await MerchantGovernanceAuthorization.AuthorizeStoreMembershipMutationAsync(
+            _dbContext,
+            membership.MerchantAccountId,
+            membership.StoreId,
+            targetUserId,
+            actorUserId,
+            targetRole: null,
+            forbidSelfTarget: true,
+            cancellationToken);
+        if (authzError.HasValue)
+        {
+            if (ownsTx)
+            {
+                await activeTx.RollbackAsync(cancellationToken);
+            }
+
+            return MembershipOperationResult<StoreMembership>.Failure(
+                authzError.Value.ErrorCode,
+                authzError.Value.ErrorMessage);
         }
 
         var isParentActive = await _dbContext.MerchantAccountMemberships
@@ -633,6 +897,41 @@ public sealed class StoreMembershipService : IStoreMembershipService, IStoreMemb
         return requireExclusive
             ? string.Equals(mode, "Exclusive", StringComparison.OrdinalIgnoreCase)
             : !string.IsNullOrEmpty(mode) && !string.Equals(mode, "NoLock", StringComparison.OrdinalIgnoreCase);
+    }
+
+    private async Task AcquireOrderedL3SharedAsync(
+        Microsoft.EntityFrameworkCore.Storage.IDbContextTransaction activeTx,
+        Guid actorMembershipId,
+        Guid parentMembershipId,
+        CancellationToken cancellationToken)
+    {
+        if (actorMembershipId == parentMembershipId)
+        {
+            await AppLockResourceFactory.AcquireAsync(
+                _dbContext,
+                activeTx,
+                AppLockResourceFactory.MerchantAccountMembership(parentMembershipId),
+                AppLockMode.Shared,
+                cancellationToken);
+            return;
+        }
+
+        var first = actorMembershipId.CompareTo(parentMembershipId) < 0 ? actorMembershipId : parentMembershipId;
+        var second = first == actorMembershipId ? parentMembershipId : actorMembershipId;
+
+        await AppLockResourceFactory.AcquireAsync(
+            _dbContext,
+            activeTx,
+            AppLockResourceFactory.MerchantAccountMembership(first),
+            AppLockMode.Shared,
+            cancellationToken);
+
+        await AppLockResourceFactory.AcquireAsync(
+            _dbContext,
+            activeTx,
+            AppLockResourceFactory.MerchantAccountMembership(second),
+            AppLockMode.Shared,
+            cancellationToken);
     }
 
     private static bool IsUniqueConstraintViolation(DbUpdateException ex) =>

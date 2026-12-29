@@ -57,19 +57,31 @@ public sealed class MerchantOwnershipLifecycleTests
                 storeId, new CreateMerchantUserCommand("owner2@rf11.test", "Owner 2", "ValidStrong!Password99"), actor, CancellationToken.None)).UserId;
         }
 
-        // Simultaneous cross-deactivation: Owner 1 deactivates Owner 2 AND Owner 2 deactivates Owner 1.
+        // Simultaneous deactivation as authenticated PlatformAdmin: verifies L2/L4/L6 last-active-owner serialization.
+        Guid platformAdminId;
+        await using (var adminScope = factory.Services.CreateAsyncScope())
+        {
+            var authSvc = adminScope.ServiceProvider.GetRequiredService<IAuthService>();
+            platformAdminId = (await authSvc.EnsurePlatformAdminAsync(
+                "pa@rf11.test", "PA RF11", "ValidStrong!Password99", CancellationToken.None))!.Value;
+        }
+
         var t1 = Task.Run(async () =>
         {
             await using var s = factory.Services.CreateAsyncScope();
-            var auth = s.ServiceProvider.GetRequiredService<IAuthService>();
-            return await auth.DeactivateMerchantOwnerAsync(storeId, owner2Id, owner1Id, "owner1@rf11.test", CancellationToken.None, "remove peer");
+            var auth = ActivatorUtilities.CreateInstance<AuthService>(
+                s.ServiceProvider,
+                TestCurrentActorAccessor.ForPlatformAdmin(platformAdminId));
+            return await auth.DeactivateMerchantOwnerAsync(storeId, owner2Id, platformAdminId, "pa@rf11.test", CancellationToken.None, "remove peer");
         });
 
         var t2 = Task.Run(async () =>
         {
             await using var s = factory.Services.CreateAsyncScope();
-            var auth = s.ServiceProvider.GetRequiredService<IAuthService>();
-            return await auth.DeactivateMerchantOwnerAsync(storeId, owner1Id, owner2Id, "owner2@rf11.test", CancellationToken.None, "remove peer");
+            var auth = ActivatorUtilities.CreateInstance<AuthService>(
+                s.ServiceProvider,
+                TestCurrentActorAccessor.ForPlatformAdmin(platformAdminId));
+            return await auth.DeactivateMerchantOwnerAsync(storeId, owner1Id, platformAdminId, "pa@rf11.test", CancellationToken.None, "remove peer");
         });
 
         var results = await Task.WhenAll(t1, t2);

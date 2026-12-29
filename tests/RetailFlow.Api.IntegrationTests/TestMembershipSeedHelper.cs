@@ -81,26 +81,20 @@ internal static class TestMembershipSeedHelper
             return;
         }
 
-        var nowUtc = DateTimeOffset.UtcNow;
-        var (auditActorId, reason) = await SystemProvisioningActor.ResolveAuditActorAsync(
-            db,
-            candidateActorUserId: null,
-            nowUtc,
-            cancellationToken);
-        var accountService = new MerchantMembershipService(db, TimeProvider.System);
-        var storeService = new StoreMembershipService(db, TimeProvider.System);
+        IMerchantMembershipSystemProvisioning accountService = new MerchantMembershipService(db, TimeProvider.System);
+        IStoreMembershipSystemProvisioning storeService = new StoreMembershipService(db, TimeProvider.System);
 
         var ownsTx = db.Database.CurrentTransaction is null;
         await using var tx = ownsTx ? await db.Database.BeginTransactionAsync(cancellationToken) : null;
 
         if (accountMembership is null)
         {
-            var acctResult = await accountService.CreateAsync(
+            var acctResult = await accountService.CreateForSystemProvisioningAsync(
                 merchantAccountId,
                 userId,
                 MerchantAccountMembershipRole.Owner,
-                auditActorId,
-                reason,
+                candidateHumanActorUserId: null,
+                reason: null,
                 cancellationToken);
             if (!acctResult.Succeeded)
             {
@@ -118,13 +112,13 @@ internal static class TestMembershipSeedHelper
 
         if (storeMembership is null)
         {
-            var storeResult = await storeService.AssignAsync(
+            var storeResult = await storeService.AssignForSystemProvisioningAsync(
                 merchantAccountId,
                 storeId,
                 accountMembership.Id,
                 StoreMembershipRole.StoreManager,
-                auditActorId,
-                reason,
+                candidateHumanActorUserId: null,
+                reason: null,
                 cancellationToken);
             if (!storeResult.Succeeded)
             {

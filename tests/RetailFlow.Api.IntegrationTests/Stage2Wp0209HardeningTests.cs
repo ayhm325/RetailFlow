@@ -396,10 +396,15 @@ public sealed class Stage2Wp0209HardeningTests
         var owner1MembershipId = await SeedMembershipAsync(dbSetup, accountId, owner1Id, MerchantAccountMembershipRole.Owner, owner1Id, (storeId, StoreMembershipRole.StoreManager));
         var adminMembershipId = await SeedMembershipAsync(dbSetup, accountId, adminId, MerchantAccountMembershipRole.Admin, owner1Id, (storeId, StoreMembershipRole.StoreManager));
 
+        var foAcct = await dbSetup.MerchantAccounts.SingleAsync(a => a.Id == accountId);
+        var foMem = await dbSetup.MerchantAccountMemberships.SingleAsync(m => m.Id == owner1MembershipId);
+        foAcct.DesignateInitialFoundingOwner(foMem);
+        await dbSetup.SaveChangesAsync();
+
         await using var db1 = CreateDbContext(database.TargetConnectionString);
         await using var db2 = CreateDbContext(database.TargetConnectionString);
-        var svc1 = new MerchantMembershipService(db1, TimeProvider.System);
-        var svc2 = new MerchantMembershipService(db2, TimeProvider.System);
+        var svc1 = new MerchantMembershipService(db1, TimeProvider.System, TestCurrentActorAccessor.ForUser(owner1Id));
+        var svc2 = new MerchantMembershipService(db2, TimeProvider.System, TestCurrentActorAccessor.ForUser(owner1Id));
 
         // Simultaneously promote Admin -> Owner and attempt to demote the original Owner -> Admin.
         var promoteTask = svc1.ChangeRoleAsync(adminMembershipId, MerchantAccountMembershipRole.Owner, owner1Id, "Promote", CancellationToken.None);

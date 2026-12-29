@@ -209,12 +209,16 @@ public static class DependencyInjection
         services.AddScoped<IMerchantNotificationInboxService, MerchantNotificationInboxService>();
         services.AddSingleton<MerchantNotificationOutboxProcessor>();
         services.Configure<MerchantNotificationOutboxOptions>(configuration.GetSection(MerchantNotificationOutboxOptions.SectionName));
+        services.AddScoped<ICurrentActorAccessor, HttpCurrentActorAccessor>();
         services.AddScoped<IAuthService, AuthService>();
         services.AddScoped<IMembershipIdentityResolver, MembershipIdentityResolver>();
-        services.AddScoped<IMerchantMembershipService, MerchantMembershipService>();
+        services.AddScoped<MerchantMembershipService>();
+        services.AddScoped<IMerchantMembershipService>(sp => sp.GetRequiredService<MerchantMembershipService>());
+        services.AddScoped<IMerchantMembershipSystemProvisioning>(sp => sp.GetRequiredService<MerchantMembershipService>());
         services.AddScoped<StoreMembershipService>();
         services.AddScoped<IStoreMembershipService>(sp => sp.GetRequiredService<StoreMembershipService>());
         services.AddScoped<IStoreMembershipLockedOperations>(sp => sp.GetRequiredService<StoreMembershipService>());
+        services.AddScoped<IStoreMembershipSystemProvisioning>(sp => sp.GetRequiredService<StoreMembershipService>());
         services.AddScoped<IMerchantAccountInvitationService>(sp =>
             MerchantAccountInvitationService.CreateWithLockedOperations(
                 sp.GetRequiredService<RetailFlowDbContext>(),

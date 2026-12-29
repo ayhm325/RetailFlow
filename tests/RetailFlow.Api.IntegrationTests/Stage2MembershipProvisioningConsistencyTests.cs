@@ -257,18 +257,20 @@ public sealed class Stage2MembershipProvisioningConsistencyTests : IClassFixture
         }
         await dbSetup.SaveChangesAsync();
 
-        var (sysActorId, reason) = await SystemProvisioningActor.ResolveAuditActorAsync(dbSetup, null, DateTimeOffset.UtcNow, CancellationToken.None);
-        var setupSvc = new MerchantMembershipService(dbSetup, TimeProvider.System);
-        var owner1Created = await setupSvc.CreateAsync(accountId, owner1Id, MerchantAccountMembershipRole.Owner, sysActorId, reason, CancellationToken.None);
+        IMerchantMembershipSystemProvisioning setupProv = new MerchantMembershipService(dbSetup, TimeProvider.System);
+        var owner1Created = await setupProv.CreateForSystemProvisioningAsync(accountId, owner1Id, MerchantAccountMembershipRole.Owner, null, "Seed", CancellationToken.None);
         Assert.True(owner1Created.Succeeded);
+        var acct = await dbSetup.MerchantAccounts.SingleAsync(a => a.Id == accountId);
+        acct.DesignateInitialFoundingOwner(owner1Created.Value!);
+        await dbSetup.SaveChangesAsync();
 
         await using var db1 = CreateDbContext(database.TargetConnectionString);
         await using var db2 = CreateDbContext(database.TargetConnectionString);
-        var svc1 = new MerchantMembershipService(db1, TimeProvider.System);
-        var svc2 = new MerchantMembershipService(db2, TimeProvider.System);
+        var svc1 = new MerchantMembershipService(db1, TimeProvider.System, TestCurrentActorAccessor.ForUser(owner1Id));
+        var svc2 = new MerchantMembershipService(db2, TimeProvider.System, TestCurrentActorAccessor.ForUser(owner1Id));
 
-        var createOwner2 = svc1.CreateAsync(accountId, owner2Id, MerchantAccountMembershipRole.Owner, sysActorId, reason, CancellationToken.None);
-        var revokeOwner1 = svc2.RevokeAsync(owner1Created.Value!.Id, sysActorId, "ConcurrentRevoke", CancellationToken.None);
+        var createOwner2 = svc1.CreateAsync(accountId, owner2Id, MerchantAccountMembershipRole.Owner, owner1Id, "ConcurrentCreate", CancellationToken.None);
+        var revokeOwner1 = svc2.RevokeAsync(owner1Created.Value!.Id, owner1Id, "ConcurrentRevoke", CancellationToken.None);
 
         var results = await Task.WhenAll(createOwner2, revokeOwner1);
         Assert.True(results[0].Succeeded, $"Expected Owner2 creation to succeed, got {results[0].ErrorCode}: {results[0].ErrorMessage}");

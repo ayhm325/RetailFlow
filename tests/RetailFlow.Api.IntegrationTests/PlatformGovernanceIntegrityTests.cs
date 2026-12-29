@@ -101,10 +101,37 @@ public sealed class PlatformGovernanceIntegrityTests : IClassFixture<CatalogSqlT
             stampBefore = await db.Users.Where(u => u.Id == merchantA.UserId).Select(u => u.SecurityStamp).SingleAsync();
         }
 
+        // Ensure a real active PlatformAdmin actor exists for F-01 service-layer authorization.
+        await using (var s = _fixture.CreateAsyncScope())
+        {
+            var bootstrapAuth = s.ServiceProvider.GetRequiredService<IAuthService>();
+            var ensured = await bootstrapAuth.EnsurePlatformAdminAsync(
+                $"gov-pa-{Guid.NewGuid():N}@test.local",
+                "Gov PA",
+                "ValidStrong!Password99",
+                CancellationToken.None);
+            if (ensured.HasValue)
+            {
+                actorId = ensured.Value;
+            }
+            else
+            {
+                var db = s.ServiceProvider.GetRequiredService<RetailFlowDbContext>();
+                var adminRole = await db.Roles.AsNoTracking()
+                    .SingleAsync(r => r.NormalizedName == IdentityRoleNames.PlatformAdmin.ToUpperInvariant());
+                actorId = await db.UserRoles.AsNoTracking()
+                    .Where(ur => ur.RoleId == adminRole.Id)
+                    .Select(ur => ur.UserId)
+                    .FirstAsync();
+            }
+        }
+
         // Cross-store deactivate and reactivate must fail with NotFound
         await using (var s = _fixture.CreateAsyncScope())
         {
-            var auth = s.ServiceProvider.GetRequiredService<IAuthService>();
+            var auth = ActivatorUtilities.CreateInstance<AuthService>(
+                s.ServiceProvider,
+                TestCurrentActorAccessor.ForPlatformAdmin(actorId));
             var crossDeact = await auth.DeactivateMerchantOwnerAsync(storeB.Id, merchantA.UserId, actorId, "admin@test.local", CancellationToken.None);
             var crossReact = await auth.ReactivateMerchantOwnerAsync(storeB.Id, merchantA.UserId, actorId, "admin@test.local", CancellationToken.None);
             Assert.Equal(AccountGovernanceStatus.NotFound, crossDeact);
@@ -114,7 +141,9 @@ public sealed class PlatformGovernanceIntegrityTests : IClassFixture<CatalogSqlT
         // Deactivating the sole active MerchantOwner of an Active Store is blocked by ADR-021 D-02
         await using (var s = _fixture.CreateAsyncScope())
         {
-            var auth = s.ServiceProvider.GetRequiredService<IAuthService>();
+            var auth = ActivatorUtilities.CreateInstance<AuthService>(
+                s.ServiceProvider,
+                TestCurrentActorAccessor.ForPlatformAdmin(actorId));
             var blocked = await auth.DeactivateMerchantOwnerAsync(storeA.Id, merchantA.UserId, actorId, "admin@test.local", CancellationToken.None);
             Assert.Equal(AccountGovernanceStatus.LastActiveOwnerBlocked, blocked);
         }
@@ -132,7 +161,9 @@ public sealed class PlatformGovernanceIntegrityTests : IClassFixture<CatalogSqlT
         // Valid store-scoped deactivate succeeds, deletes SessionTickets, rotates SecurityStamp, records audit
         await using (var s = _fixture.CreateAsyncScope())
         {
-            var auth = s.ServiceProvider.GetRequiredService<IAuthService>();
+            var auth = ActivatorUtilities.CreateInstance<AuthService>(
+                s.ServiceProvider,
+                TestCurrentActorAccessor.ForPlatformAdmin(actorId));
             var result = await auth.DeactivateMerchantOwnerAsync(storeA.Id, merchantA.UserId, actorId, "admin@test.local", CancellationToken.None);
             Assert.Equal(AccountGovernanceStatus.Succeeded, result);
         }
@@ -151,7 +182,9 @@ public sealed class PlatformGovernanceIntegrityTests : IClassFixture<CatalogSqlT
         // Unscoped PlatformAdmin deactivate endpoint must reject MerchantOwner accounts
         await using (var s = _fixture.CreateAsyncScope())
         {
-            var auth = s.ServiceProvider.GetRequiredService<IAuthService>();
+            var auth = ActivatorUtilities.CreateInstance<AuthService>(
+                s.ServiceProvider,
+                TestCurrentActorAccessor.ForPlatformAdmin(actorId));
             var wrongRole = await auth.DeactivatePlatformAdminAsync(merchantA.UserId, actorId, "admin@test.local", CancellationToken.None);
             Assert.Equal(AccountGovernanceStatus.WrongScopeOrRole, wrongRole);
         }
@@ -159,7 +192,9 @@ public sealed class PlatformGovernanceIntegrityTests : IClassFixture<CatalogSqlT
         // Store-scoped reactivate succeeds and records MerchantOwnerReactivated
         await using (var s = _fixture.CreateAsyncScope())
         {
-            var auth = s.ServiceProvider.GetRequiredService<IAuthService>();
+            var auth = ActivatorUtilities.CreateInstance<AuthService>(
+                s.ServiceProvider,
+                TestCurrentActorAccessor.ForPlatformAdmin(actorId));
             var result = await auth.ReactivateMerchantOwnerAsync(storeA.Id, merchantA.UserId, actorId, "admin@test.local", CancellationToken.None);
             Assert.Equal(AccountGovernanceStatus.Succeeded, result);
         }
@@ -205,21 +240,25 @@ public sealed class PlatformGovernanceIntegrityTests : IClassFixture<CatalogSqlT
 
         await using (var s = _fixture.CreateAsyncScope())
         {
-            var auth = s.ServiceProvider.GetRequiredService<IAuthService>();
+            var auth = ActivatorUtilities.CreateInstance<AuthService>(
+                s.ServiceProvider,
+                TestCurrentActorAccessor.ForPlatformAdmin(adminId));
 
             var selfResult = await auth.DeactivatePlatformAdminAsync(adminId, adminId, "admin@test.local", CancellationToken.None);
             Assert.Equal(AccountGovernanceStatus.SelfDeactivationBlocked, selfResult);
 
-            var otherActorResult = await auth.DeactivatePlatformAdminAsync(adminId, Guid.NewGuid(), "other@test.local", CancellationToken.None);
-            Assert.Equal(AccountGovernanceStatus.LastPlatformAdminBlocked, otherActorResult);
+            // F-01: Unauthenticated or mismatched/non-PlatformAdmin actor fails closed with Forbidden.
+            var unauthAuth = s.ServiceProvider.GetRequiredService<IAuthService>();
+            var spoofedResult = await unauthAuth.DeactivatePlatformAdminAsync(adminId, Guid.NewGuid(), "other@test.local", CancellationToken.None);
+            Assert.Equal(AccountGovernanceStatus.Forbidden, spoofedResult);
 
             var merchantEndpointOnAdmin = await auth.DeactivateMerchantOwnerAsync(
                 store.Id,
                 adminId,
-                Guid.NewGuid(),
-                "other@test.local",
+                adminId,
+                "admin@test.local",
                 CancellationToken.None);
-            Assert.Equal(AccountGovernanceStatus.Forbidden, merchantEndpointOnAdmin);
+            Assert.Equal(AccountGovernanceStatus.SelfDeactivationBlocked, merchantEndpointOnAdmin);
         }
     }
 
@@ -531,7 +570,9 @@ public sealed class PlatformGovernanceIntegrityTests : IClassFixture<CatalogSqlT
             await using var s = _fixture.CreateAsyncScope();
             s.ServiceProvider.GetRequiredService<IIdentityLookupScopeAccessor>()
                 .SetCurrent(IdentityLookupScope.ForPlatform());
-            var auth = s.ServiceProvider.GetRequiredService<IAuthService>();
+            var auth = ActivatorUtilities.CreateInstance<AuthService>(
+                s.ServiceProvider,
+                TestCurrentActorAccessor.ForPlatformAdmin(admin1Id));
             return await auth.DeactivatePlatformAdminAsync(
                 admin2Id, admin1Id, "rfpm02-pa1@test.local", CancellationToken.None, "lock timeout fail-closed test");
         });

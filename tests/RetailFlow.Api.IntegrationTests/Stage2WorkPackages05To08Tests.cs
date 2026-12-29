@@ -211,7 +211,7 @@ public sealed class Stage2WorkPackages05To08Tests
             CancellationToken.None);
         Assert.True(created.Succeeded);
 
-        var memSvc = new MerchantMembershipService(db, TimeProvider.System);
+        var memSvc = new MerchantMembershipService(db, TimeProvider.System, TestCurrentActorAccessor.ForUser(ownerId));
         var revoked = await memSvc.RevokeAsync(adminMem.Id, ownerId, "RemovedAdmin", CancellationToken.None);
         Assert.True(revoked.Succeeded);
 

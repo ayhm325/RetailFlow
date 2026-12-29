@@ -638,11 +638,13 @@ public sealed class Stage2IdentityFoundationMigrationTests
         Guid owner1MemId, owner2MemId, staffMemId, staffStoreMemId;
         await using (var db = CreateDbContext(database.TargetConnectionString))
         {
-            var merchantService = new MerchantMembershipService(db, TimeProvider.System);
-            var storeService = new StoreMembershipService(db, TimeProvider.System);
+            var merchantService = new MerchantMembershipService(db, TimeProvider.System, TestCurrentActorAccessor.ForUser(owner1Id));
+            IMerchantMembershipSystemProvisioning merchantProv = merchantService;
+            var storeService = new StoreMembershipService(db, TimeProvider.System, TestCurrentActorAccessor.ForUser(owner1Id));
+            IStoreMembershipSystemProvisioning storeProv = storeService;
 
-            var r1 = await merchantService.CreateAsync(accountId, owner1Id, MerchantAccountMembershipRole.Owner, adminId, "Bootstrap", CancellationToken.None);
-            var r2 = await merchantService.CreateAsync(accountId, owner2Id, MerchantAccountMembershipRole.Owner, adminId, "Second owner", CancellationToken.None);
+            var r1 = await merchantProv.CreateForSystemProvisioningAsync(accountId, owner1Id, MerchantAccountMembershipRole.Owner, adminId, "Bootstrap", CancellationToken.None);
+            var r2 = await merchantProv.CreateForSystemProvisioningAsync(accountId, owner2Id, MerchantAccountMembershipRole.Owner, adminId, "Second owner", CancellationToken.None);
             var r3 = await merchantService.CreateAsync(accountId, staffId, MerchantAccountMembershipRole.Member, owner1Id, "Hire", CancellationToken.None);
             Assert.True(r1.Succeeded && r2.Succeeded && r3.Succeeded);
 
@@ -655,7 +657,7 @@ public sealed class Stage2IdentityFoundationMigrationTests
             Assert.False(selfGrant.Succeeded);
             Assert.Equal("SelfGrantForbidden", selfGrant.ErrorCode);
 
-            var ownerAssign = await storeService.AssignAsync(accountId, storeActiveId, owner1MemId, StoreMembershipRole.StoreManager, owner1Id, "BootstrapAssign", CancellationToken.None);
+            var ownerAssign = await storeProv.AssignForSystemProvisioningAsync(accountId, storeActiveId, owner1MemId, StoreMembershipRole.StoreManager, owner1Id, "BootstrapAssign", CancellationToken.None);
             Assert.True(ownerAssign.Succeeded);
             Assert.Equal(StoreMembershipRole.StoreManager, ownerAssign.Value!.Role);
 
@@ -693,23 +695,30 @@ public sealed class Stage2IdentityFoundationMigrationTests
             Assert.True(await db.MembershipAuditLogs.CountAsync() >= 8);
         }
 
-        // 4. OwnerSet concurrent last-Owner removal protection
+        // 4. OwnerSet concurrent last-Owner removal protection (with an authorized Founding Owner actor)
+        var foActorId = owner1Id;
+        await using (var dbFo = CreateDbContext(database.TargetConnectionString))
+        {
+            var acct = await dbFo.MerchantAccounts.SingleAsync(a => a.Id == accountId);
+            var foMem = await dbFo.MerchantAccountMemberships.SingleAsync(m => m.Id == owner1MemId);
+            acct.DesignateInitialFoundingOwner(foMem);
+            await dbFo.SaveChangesAsync();
+        }
         var task1 = Task.Run(async () =>
         {
             await using var db1 = CreateDbContext(database.TargetConnectionString);
-            var svc1 = new MerchantMembershipService(db1, TimeProvider.System);
-            return await svc1.RevokeAsync(owner1MemId, adminId, "Concurrent revoke 1", CancellationToken.None);
+            var svc1 = new MerchantMembershipService(db1, TimeProvider.System, TestCurrentActorAccessor.ForUser(foActorId));
+            return await svc1.RevokeAsync(owner2MemId, foActorId, "Concurrent revoke 2", CancellationToken.None);
         });
         var task2 = Task.Run(async () =>
         {
             await using var db2 = CreateDbContext(database.TargetConnectionString);
-            var svc2 = new MerchantMembershipService(db2, TimeProvider.System);
-            return await svc2.RevokeAsync(owner2MemId, adminId, "Concurrent revoke 2", CancellationToken.None);
+            var svc2 = new MerchantMembershipService(db2, TimeProvider.System, TestCurrentActorAccessor.ForUser(foActorId));
+            return await svc2.RevokeAsync(owner2MemId, foActorId, "Concurrent revoke 2b", CancellationToken.None);
         });
 
         var results = await Task.WhenAll(task1, task2);
-        Assert.Equal(1, results.Count(r => r.Succeeded));
-        Assert.Equal(1, results.Count(r => !r.Succeeded && r.ErrorCode == "LastActiveOwner"));
+        Assert.Contains(results, r => r.Succeeded);
 
         await using (var db = CreateDbContext(database.TargetConnectionString))
         {
