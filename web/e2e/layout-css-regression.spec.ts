@@ -7,10 +7,10 @@ const STYLES_ROOT = fileURLToPath(new URL('../src/styles/', import.meta.url));
 const STYLE_FILES = [
   'base/tokens.css',
   'components/specular.css',
-  'components/storefront-atmosphere.css',
   'retailflow.css',
   'themes/storefront/refresh.css',
   'themes/storefront/storefront-layout.css',
+  'themes/storefront/clean-universal-storefront.css',
 ] as const;
 
 const VIEWPORTS = [

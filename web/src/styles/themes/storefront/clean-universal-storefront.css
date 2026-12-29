@@ -281,6 +281,33 @@
   color: var(--sf-ink) !important;
 }
 
+@media (max-width: 760px) {
+  .rf-app-shell--store-customer .rf-store-header__actions {
+    gap: 0.25rem !important;
+  }
+
+  .rf-app-shell--store-customer .rf-header-action--icon-only,
+  .rf-app-shell--store-customer .rf-header-action--language,
+  .rf-app-shell--store-customer .rf-header-action--profile,
+  .rf-app-shell--store-customer .rf-store-header__mobile-menu,
+  .rf-app-shell--store-customer .rf-header-icon-button {
+    min-width: 2rem !important;
+    width: 2rem !important;
+    min-height: 2rem !important;
+    height: 2rem !important;
+    padding: 0 !important;
+  }
+
+  .rf-app-shell--store-customer .rf-header-action--cart {
+    min-width: 2rem !important;
+    width: 2rem !important;
+    min-height: 2rem !important;
+    height: 2rem !important;
+    padding: 0 !important;
+    gap: 0 !important;
+  }
+}
+
 /* Category navigation bar — clean flat hairline strip */
 .rf-app-shell--store-customer .rf-store-header__nav-wrap {
   background: var(--sf-surface) !important;
