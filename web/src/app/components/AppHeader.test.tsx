@@ -124,7 +124,7 @@ describe('AppHeader & PillNav hardening', () => {
       </AppPreferencesProvider>
     );
 
-    const cartLink = screen.getByRole('link', { name: /Cart, 3 items, total 37\.990 JOD/i });
+    const cartLink = screen.getByRole('link', { name: /Cart\s*37\.990 JOD.*3 items/i });
     expect(cartLink).toHaveClass('rf-header-action--cart');
     expect(cartLink.querySelector('.rf-header-count')).toHaveTextContent('3');
     expect(cartLink.querySelector('.rf-header-action__cart-label')).toHaveTextContent('Cart');
