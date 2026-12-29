@@ -309,10 +309,9 @@ export function AppHeader({
                 href={basePath}
                 onClick={event => followLocalLink(event, basePath, onNavigate, closeFloatingUi)}
                 className={`rf-store-header__brand ${isStorefront ? 'rf-store-header__brand--storefront' : ''}`}
-                aria-label={store?.storeName ?? 'RetailFlow'}
               >
                 <span className="rf-store-header__brand-mark">
-                  {showLogo ? <img src={store!.logoUrl!} alt={store?.storeName ?? ''} onError={() => setFailedLogoUrl(store!.logoUrl!)} /> : <Store className="size-5" aria-hidden="true" />}
+                  {showLogo ? <img src={store!.logoUrl!} alt="" onError={() => setFailedLogoUrl(store!.logoUrl!)} /> : <Store className="size-5" aria-hidden="true" />}
                 </span>
                 <span className="min-w-0"><bdi dir="auto" className="block truncate">{store?.storeName ?? 'RetailFlow'}</bdi><small>{isAr ? 'المتجر الإلكتروني' : 'ONLINE STORE'}</small></span>
               </a>

@@ -399,7 +399,6 @@ export function StorefrontPage({ slug, store, user, onNavigate, locationSearch =
         />
       )}
 
-      {(!isStorefront || !showHomeSections || catalogStatus === 'empty' || catalogStatus === 'error') && (
       <div
         ref={catalogSectionRef}
         id="rf-product-list"
@@ -543,7 +542,6 @@ export function StorefrontPage({ slug, store, user, onNavigate, locationSearch =
           </>
         )}
       </div>
-      )}
 
       {recentProducts.products.length > 0 && (
         <section className="rf-recently-viewed space-y-4" aria-labelledby="rf-recently-viewed-title">

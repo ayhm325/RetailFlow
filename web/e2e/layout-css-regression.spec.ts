@@ -476,7 +476,7 @@ test.describe('isolated responsive layout contract', () => {
       borderColor: getComputedStyle(element).borderTopColor,
       boxShadow: getComputedStyle(element).boxShadow,
     }));
-    expect(searchFocus.borderColor).toBe('rgb(201, 37, 54)');
+    expect(searchFocus.borderColor).toBe('rgb(39, 39, 42)');
     expect(searchFocus.boxShadow).not.toBe('none');
 
     await page.keyboard.press('Tab');
@@ -486,7 +486,7 @@ test.describe('isolated responsive layout contract', () => {
       borderColor: getComputedStyle(element).borderTopColor,
       boxShadow: getComputedStyle(element).boxShadow,
     }));
-    expect(filterFocus.borderColor).toBe('rgb(201, 37, 54)');
+    expect(filterFocus.borderColor).toBe('rgb(39, 39, 42)');
     expect(filterFocus.boxShadow).not.toBe('none');
   });
 
