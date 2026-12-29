@@ -341,7 +341,7 @@ public sealed class Stage2MembershipProvisioningConsistencyTests : IClassFixture
 
         // Tampering with MfaEnrollmentStatus fails closed.
         await db.Users.Where(u => u.Id == SystemProvisioningActor.UserId)
-            .ExecuteUpdateAsync(s => s.SetProperty(u => u.MfaEnrollmentStatus, MfaEnrollmentStatus.Pending));
+            .ExecuteUpdateAsync(s => s.SetProperty(u => u.MfaEnrollmentStatus, MfaEnrollmentStatus.EnrollmentPending));
         await Assert.ThrowsAsync<InvalidOperationException>(() =>
             SystemProvisioningActor.EnsureExistsAsync(db, DateTimeOffset.UtcNow, CancellationToken.None));
         await db.Users.Where(u => u.Id == SystemProvisioningActor.UserId)
