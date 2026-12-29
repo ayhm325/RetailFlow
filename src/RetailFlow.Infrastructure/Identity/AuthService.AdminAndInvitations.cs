@@ -845,14 +845,17 @@ public sealed partial class AuthService
                 throw new InvalidOperationException($"Store '{invitedStoreId}' was not found.");
             }
 
-            // F-01: Provision via explicit internal system provisioning contracts (zero bypass flags).
-            var accountMembershipResult = await _merchantMembershipProvisioning.CreateForSystemProvisioningAsync(
-                merchantAccountId.Value,
-                user.Id,
-                MerchantAccountMembershipRole.Owner,
-                invitation.InvitedByUserId,
-                reason: null,
-                cancellationToken);
+            // H-02: Provision within the already-locked transaction (L2 Excl -> L2b Excl -> L4 Excl)
+            // without reacquiring lower-level locks or acquiring L3 under L4.
+            var accountMembershipResult = await _merchantMembershipProvisioning
+                .CreateForSystemProvisioningWithinLockedTransactionAsync(
+                    tx.TransactionId,
+                    merchantAccountId.Value,
+                    user.Id,
+                    MerchantAccountMembershipRole.Owner,
+                    invitation.InvitedByUserId,
+                    reason: null,
+                    cancellationToken);
             if (!accountMembershipResult.Succeeded)
             {
                 await tx.RollbackAsync(CancellationToken.None);
@@ -860,14 +863,22 @@ public sealed partial class AuthService
                     $"Failed to provision MerchantAccountMembership ({accountMembershipResult.ErrorCode}): {accountMembershipResult.ErrorMessage}");
             }
 
-            var storeMembershipResult = await _storeMembershipProvisioning.AssignForSystemProvisioningAsync(
-                merchantAccountId.Value,
-                invitedStoreId,
-                accountMembershipResult.Value!.Id,
-                StoreMembershipRole.StoreManager,
-                invitation.InvitedByUserId,
-                reason: null,
-                cancellationToken);
+            var lockedScope = new LockedStoreMembershipScope(
+                MerchantAccountMembershipId: accountMembershipResult.Value!.Id,
+                StoreId: invitedStoreId,
+                StoreMembershipId: null,
+                TransactionId: tx.TransactionId);
+
+            var storeMembershipResult = await _storeMembershipProvisioning
+                .AssignForSystemProvisioningWithinLockedTransactionAsync(
+                    lockedScope,
+                    merchantAccountId.Value,
+                    invitedStoreId,
+                    accountMembershipResult.Value!.Id,
+                    StoreMembershipRole.StoreManager,
+                    invitation.InvitedByUserId,
+                    reason: null,
+                    cancellationToken);
             if (!storeMembershipResult.Succeeded)
             {
                 await tx.RollbackAsync(CancellationToken.None);

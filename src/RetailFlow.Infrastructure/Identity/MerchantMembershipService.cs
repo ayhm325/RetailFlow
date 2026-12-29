@@ -17,6 +17,15 @@ internal interface IMerchantMembershipSystemProvisioning
         Guid? candidateHumanActorUserId,
         string? reason,
         CancellationToken cancellationToken);
+
+    Task<MembershipOperationResult<MerchantAccountMembership>> CreateForSystemProvisioningWithinLockedTransactionAsync(
+        Guid transactionId,
+        Guid merchantAccountId,
+        Guid userId,
+        MerchantAccountMembershipRole role,
+        Guid? candidateHumanActorUserId,
+        string? reason,
+        CancellationToken cancellationToken);
 }
 
 public sealed class MerchantMembershipService : IMerchantMembershipService, IMerchantMembershipSystemProvisioning
@@ -59,6 +68,7 @@ public sealed class MerchantMembershipService : IMerchantMembershipService, IMer
             role,
             resolvedActorId!.Value,
             reason,
+            acquireLocks: true,
             enforceInteractiveActor: true,
             cancellationToken);
     }
@@ -84,6 +94,65 @@ public sealed class MerchantMembershipService : IMerchantMembershipService, IMer
             role,
             auditActorId,
             reason ?? attributionReason,
+            acquireLocks: true,
+            enforceInteractiveActor: false,
+            cancellationToken);
+    }
+
+    async Task<MembershipOperationResult<MerchantAccountMembership>> IMerchantMembershipSystemProvisioning.CreateForSystemProvisioningWithinLockedTransactionAsync(
+        Guid transactionId,
+        Guid merchantAccountId,
+        Guid userId,
+        MerchantAccountMembershipRole role,
+        Guid? candidateHumanActorUserId,
+        string? reason,
+        CancellationToken cancellationToken)
+    {
+        var currentTx = _dbContext.Database.CurrentTransaction
+            ?? throw new InvalidOperationException(
+                "CreateForSystemProvisioningWithinLockedTransactionAsync requires an active caller-owned transaction holding canonical locks.");
+
+        if (currentTx.TransactionId != transactionId)
+        {
+            throw new InvalidOperationException(
+                "CreateForSystemProvisioningWithinLockedTransactionAsync requires a transaction ID matching the active transaction.");
+        }
+
+        if (role == MerchantAccountMembershipRole.Owner &&
+            !await IsAppLockHeldAsync(
+                currentTx,
+                AppLockResourceFactory.MerchantAccountOwnerSet(merchantAccountId),
+                requireExclusive: true,
+                cancellationToken))
+        {
+            throw new InvalidOperationException(
+                "CreateForSystemProvisioningWithinLockedTransactionAsync requires an Exclusive L2 MerchantAccountOwnerSet app lock when creating an Owner membership.");
+        }
+
+        if (!await IsAppLockHeldAsync(
+                currentTx,
+                AppLockResourceFactory.MerchantAccountUser(merchantAccountId, userId),
+                requireExclusive: true,
+                cancellationToken))
+        {
+            throw new InvalidOperationException(
+                "CreateForSystemProvisioningWithinLockedTransactionAsync requires an Exclusive L2b MerchantAccountUser app lock.");
+        }
+
+        var nowUtc = _timeProvider.GetUtcNow();
+        var (auditActorId, attributionReason) = await SystemProvisioningActor.ResolveAuditActorAsync(
+            _dbContext,
+            candidateHumanActorUserId,
+            nowUtc,
+            cancellationToken);
+
+        return await CreateCoreAsync(
+            merchantAccountId,
+            userId,
+            role,
+            auditActorId,
+            reason ?? attributionReason,
+            acquireLocks: false,
             enforceInteractiveActor: false,
             cancellationToken);
     }
@@ -94,6 +163,7 @@ public sealed class MerchantMembershipService : IMerchantMembershipService, IMer
         MerchantAccountMembershipRole role,
         Guid actorUserId,
         string? reason,
+        bool acquireLocks,
         bool enforceInteractiveActor,
         CancellationToken cancellationToken)
     {
@@ -122,31 +192,34 @@ public sealed class MerchantMembershipService : IMerchantMembershipService, IMer
 
         try
         {
-            if (role == MerchantAccountMembershipRole.Owner)
+            if (acquireLocks)
             {
+                if (role == MerchantAccountMembershipRole.Owner)
+                {
+                    await AppLockResourceFactory.AcquireAsync(
+                        _dbContext,
+                        activeTx,
+                        AppLockResourceFactory.MerchantAccountOwnerSet(merchantAccountId),
+                        AppLockMode.Exclusive,
+                        cancellationToken);
+                }
+                else if (enforceInteractiveActor)
+                {
+                    await AppLockResourceFactory.AcquireAsync(
+                        _dbContext,
+                        activeTx,
+                        AppLockResourceFactory.MerchantAccountOwnerSet(merchantAccountId),
+                        AppLockMode.Shared,
+                        cancellationToken);
+                }
+
                 await AppLockResourceFactory.AcquireAsync(
                     _dbContext,
                     activeTx,
-                    AppLockResourceFactory.MerchantAccountOwnerSet(merchantAccountId),
+                    AppLockResourceFactory.MerchantAccountUser(merchantAccountId, userId),
                     AppLockMode.Exclusive,
                     cancellationToken);
             }
-            else if (enforceInteractiveActor)
-            {
-                await AppLockResourceFactory.AcquireAsync(
-                    _dbContext,
-                    activeTx,
-                    AppLockResourceFactory.MerchantAccountOwnerSet(merchantAccountId),
-                    AppLockMode.Shared,
-                    cancellationToken);
-            }
-
-            await AppLockResourceFactory.AcquireAsync(
-                _dbContext,
-                activeTx,
-                AppLockResourceFactory.MerchantAccountUser(merchantAccountId, userId),
-                AppLockMode.Exclusive,
-                cancellationToken);
 
             if (enforceInteractiveActor)
             {
@@ -914,6 +987,34 @@ public sealed class MerchantMembershipService : IMerchantMembershipService, IMer
             AppLockResourceFactory.MerchantAccountMembership(second),
             second == targetMembershipId ? AppLockMode.Exclusive : AppLockMode.Shared,
             cancellationToken);
+    }
+
+    private async Task<bool> IsAppLockHeldAsync(
+        IDbContextTransaction transaction,
+        string resource,
+        bool requireExclusive,
+        CancellationToken cancellationToken)
+    {
+        if (!_dbContext.Database.IsSqlServer())
+        {
+            return true;
+        }
+
+        var connection = _dbContext.Database.GetDbConnection();
+        await using var cmd = connection.CreateCommand();
+        cmd.Transaction = transaction.GetDbTransaction();
+        cmd.CommandText = "SELECT APPLOCK_MODE('public', @Resource, 'Transaction');";
+        var param = cmd.CreateParameter();
+        param.ParameterName = "@Resource";
+        param.DbType = System.Data.DbType.String;
+        param.Size = AppLockResourceFactory.MaxResourceLength;
+        param.Value = resource;
+        cmd.Parameters.Add(param);
+
+        var mode = await cmd.ExecuteScalarAsync(cancellationToken) as string;
+        return requireExclusive
+            ? string.Equals(mode, "Exclusive", StringComparison.OrdinalIgnoreCase)
+            : !string.IsNullOrEmpty(mode) && !string.Equals(mode, "NoLock", StringComparison.OrdinalIgnoreCase);
     }
 
     private static bool IsUniqueConstraintViolation(DbUpdateException ex) =>

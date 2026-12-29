@@ -192,20 +192,21 @@ internal static class MerchantGovernanceAuthorization
         }
 
         var context = await GetContextAsync(dbContext, merchantAccountId, actorUserId, cancellationToken);
-        if (requiresFoundingOwner)
+        if (context is null || !context.IsMerchantAccountOwner)
         {
-            return CheckFoundingOwnerGovernance(context);
+            return ("Forbidden", "Actor must hold an active Owner membership for this merchant account.");
         }
 
-        return context is not null && context.IsMerchantAccountOwner
-            ? null
-            : ("Forbidden", "Actor must hold an active Owner membership for this merchant account.");
+        return requiresFoundingOwner
+            ? CheckFoundingOwnerGovernance(context)
+            : null;
     }
 
     /// <summary>
     /// Evaluates delegated store-membership mutation authority under lock.
-    /// Enforces StoreStaff-only delegation, prohibits self-targeting, and requires either
-    /// Founding Owner designation on the account or active StoreManager membership on the target store.
+    /// Enforces StoreStaff-only delegation, prohibits self-targeting, restricts non-Founding-Owner
+    /// actors to StoreStaff targets only, and requires either Founding Owner designation on the
+    /// account or active StoreManager membership on the target store.
     /// </summary>
     public static async Task<(string ErrorCode, string ErrorMessage)?> AuthorizeStoreMembershipMutationAsync(
         RetailFlowDbContext dbContext,
@@ -215,7 +216,9 @@ internal static class MerchantGovernanceAuthorization
         Guid actorUserId,
         StoreMembershipRole? targetRole,
         bool forbidSelfTarget,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        StoreMembershipRole? existingTargetRole = null,
+        bool actorStoreManagerLockHeld = true)
     {
         if (actorUserId == Guid.Empty)
         {
@@ -248,6 +251,16 @@ internal static class MerchantGovernanceAuthorization
         if (context.IsFoundingOwner)
         {
             return null;
+        }
+
+        if (existingTargetRole.HasValue && existingTargetRole.Value != StoreMembershipRole.StoreStaff)
+        {
+            return ("Forbidden", "Only the Founding Owner may manage non-StoreStaff store memberships.");
+        }
+
+        if (!actorStoreManagerLockHeld)
+        {
+            return ("Forbidden", "Actor does not hold active StoreManager authority on the target store.");
         }
 
         var isStoreManager = await HasActiveStoreManagerAccessAsync(
