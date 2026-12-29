@@ -149,6 +149,7 @@ var merchantUser = await EnsureStoreUserAsync(
     "E2E Merchant",
     IdentityRoleNames.MerchantOwner);
 
+await EnsureOwnerMembershipsAsync(db, storeA, merchantUser.Id, now);
 await ConfigureTotpMfaAsync(userManager, db, merchantUser, merchantTotpSecret, "merchant");
 
 // Optional equal peer MerchantOwner on Store A for live ownership-lifecycle E2E (ADR-020 / ADR-021).
@@ -177,6 +178,8 @@ if (!string.IsNullOrWhiteSpace(merchantPeerEmail) || !string.IsNullOrWhiteSpace(
         throw new InvalidOperationException(
             $"Failed to update E2E peer merchant owner state: {string.Join(", ", peerUpdateResult.Errors.Select(e => e.Code))}");
     }
+
+    await EnsureOwnerMembershipsAsync(db, storeA, peerUser.Id, now);
 }
 
 // Optional isolated PlatformAdmin identity for CI RBAC & Admin Console E2E (requires all 3 env vars together).
@@ -318,6 +321,63 @@ static async Task<RetailFlowIdentityUser> EnsureStoreUserAsync(
     }
 
     return user;
+}
+
+static async Task EnsureOwnerMembershipsAsync(
+    RetailFlowDbContext db,
+    Store store,
+    Guid userId,
+    DateTimeOffset nowUtc)
+{
+    var accountMembership = await db.MerchantAccountMemberships
+        .FirstOrDefaultAsync(m => m.MerchantAccountId == store.MerchantAccountId && m.UserId == userId);
+    var added = false;
+
+    if (accountMembership is null)
+    {
+        accountMembership = MerchantAccountMembership.Create(
+            Guid.NewGuid(),
+            store.MerchantAccountId,
+            userId,
+            MerchantAccountMembershipRole.Owner,
+            nowUtc);
+        db.MerchantAccountMemberships.Add(accountMembership);
+        added = true;
+    }
+
+    var storeMembership = await db.StoreMemberships
+        .FirstOrDefaultAsync(m => m.StoreId == store.Id && m.MerchantAccountMembershipId == accountMembership.Id);
+    if (storeMembership is null)
+    {
+        storeMembership = StoreMembership.Create(
+            Guid.NewGuid(),
+            store.MerchantAccountId,
+            store.Id,
+            accountMembership.Id,
+            StoreMembershipRole.StoreManager,
+            nowUtc);
+        db.StoreMemberships.Add(storeMembership);
+        added = true;
+    }
+
+    if (added)
+    {
+        db.MembershipAuditLogs.Add(MembershipAuditLog.Create(
+            Guid.NewGuid(),
+            store.MerchantAccountId,
+            store.Id,
+            accountMembership.Id,
+            storeMembership.Id,
+            userId,
+            "E2ESeederOwnerMembershipProvisioned",
+            previousRole: null,
+            newRole: (short)MerchantAccountMembershipRole.Owner,
+            previousStatus: null,
+            newStatus: MembershipStatus.Active,
+            reason: null,
+            nowUtc));
+        await db.SaveChangesAsync();
+    }
 }
 
 static async Task<RetailFlowIdentityUser> EnsurePlatformAdminUserAsync(

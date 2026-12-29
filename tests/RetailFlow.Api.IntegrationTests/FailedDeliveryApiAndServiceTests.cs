@@ -1362,6 +1362,8 @@ public sealed class FailedDeliveryApiAndServiceTests : IClassFixture<CatalogSqlT
             };
             Assert.True((await userManager.CreateAsync(merchUser, "MerchPassphrase!1")).Succeeded);
             Assert.True((await userManager.AddToRoleAsync(merchUser, IdentityRoleNames.MerchantOwner)).Succeeded);
+            var seedDb = scope.ServiceProvider.GetRequiredService<RetailFlowDbContext>();
+            await TestMembershipSeedHelper.EnsureOwnerMembershipAsync(seedDb, storeId, merchUser.Id);
         }
 
         var merch = _fixture.CreateHttpsClient();

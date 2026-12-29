@@ -125,6 +125,10 @@ public sealed class MerchantMfaEndToEndTests : IClassFixture<CatalogSqlTestFixtu
         Assert.True(createMerchant.Succeeded, string.Join("; ", createMerchant.Errors.Select(e => $"{e.Code}: {e.Description}")));
         var addMerchantRole = await userManager.AddToRoleAsync(merchant, IdentityRoleNames.MerchantOwner);
         Assert.True(addMerchantRole.Succeeded, string.Join("; ", addMerchantRole.Errors.Select(e => $"{e.Code}: {e.Description}")));
+        await TestMembershipSeedHelper.EnsureOwnerMembershipAsync(
+            scope.ServiceProvider.GetRequiredService<RetailFlowDbContext>(),
+            storeId,
+            merchantId);
 
         var customer = new RetailFlowIdentityUser
         {
@@ -220,11 +224,11 @@ public sealed class MerchantMfaEndToEndTests : IClassFixture<CatalogSqlTestFixtu
             using var ordersOk = await client.GetAsync($"/api/stores/{slug}/merchant/orders");
             Assert.Equal(HttpStatusCode.OK, ordersOk.StatusCode);
 
-            // Cross-store merchant access still returns 403 TENANT_MISMATCH
+            // Cross-store merchant access still returns 403 membership_forbidden (Stage 2)
             using var crossTenantOrders = await client.GetAsync($"/api/stores/{otherSlug}/merchant/orders");
             Assert.Equal(HttpStatusCode.Forbidden, crossTenantOrders.StatusCode);
             var crossOrdersBody = await crossTenantOrders.Content.ReadFromJsonAsync<JsonElement>();
-            Assert.Equal("TENANT_MISMATCH", crossOrdersBody.GetProperty("code").GetString());
+            Assert.Equal("membership_forbidden", crossOrdersBody.GetProperty("code").GetString());
 
             // 5. Logout clears SessionTicket
             using var logoutResp = await client.PostAsync($"/api/stores/{slug}/auth/logout", null);

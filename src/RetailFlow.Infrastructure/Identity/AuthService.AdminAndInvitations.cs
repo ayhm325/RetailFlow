@@ -691,6 +691,53 @@ public sealed partial class AuthService
                 throw BuildIdentityOperationException(roleResult);
             }
 
+            var invitedStoreId = invitation.StoreId
+                ?? throw new InvalidOperationException($"Invitation '{invitation.Id}' is missing StoreId.");
+            var merchantAccountId = await _dbContext.Stores
+                .AsNoTracking()
+                .Where(s => s.Id == invitedStoreId)
+                .Select(s => (Guid?)s.MerchantAccountId)
+                .SingleOrDefaultAsync(cancellationToken);
+            if (!merchantAccountId.HasValue)
+            {
+                await tx.RollbackAsync(CancellationToken.None);
+                throw new InvalidOperationException($"Store '{invitedStoreId}' was not found.");
+            }
+
+            var accountMembership = MerchantAccountMembership.Create(
+                Guid.NewGuid(),
+                merchantAccountId.Value,
+                user.Id,
+                MerchantAccountMembershipRole.Owner,
+                nowUtc);
+            var storeMembership = StoreMembership.Create(
+                Guid.NewGuid(),
+                merchantAccountId.Value,
+                invitedStoreId,
+                accountMembership.Id,
+                StoreMembershipRole.StoreManager,
+                nowUtc);
+            var auditActorId = invitation.InvitedByUserId != Guid.Empty
+                ? invitation.InvitedByUserId
+                : user.Id;
+
+            _dbContext.MerchantAccountMemberships.Add(accountMembership);
+            _dbContext.StoreMemberships.Add(storeMembership);
+            _dbContext.MembershipAuditLogs.Add(MembershipAuditLog.Create(
+                Guid.NewGuid(),
+                merchantAccountId.Value,
+                invitedStoreId,
+                accountMembership.Id,
+                storeMembership.Id,
+                auditActorId,
+                "LegacyInvitationOwnerMembershipProvisioned",
+                previousRole: null,
+                newRole: (short)MerchantAccountMembershipRole.Owner,
+                previousStatus: null,
+                newStatus: MembershipStatus.Active,
+                reason: null,
+                nowUtc));
+
             invitation.Accept(user.Id, nowUtc);
             try
             {

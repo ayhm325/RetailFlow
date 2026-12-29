@@ -696,6 +696,10 @@ public sealed class PlatformAdminMfaHardeningTests : IClassFixture<CatalogSqlTes
             };
             Assert.True((await userManager.CreateAsync(user, password)).Succeeded);
             Assert.True((await userManager.AddToRoleAsync(user, IdentityRoleNames.MerchantOwner)).Succeeded);
+            await TestMembershipSeedHelper.EnsureOwnerMembershipAsync(
+                scope.ServiceProvider.GetRequiredService<RetailFlow.Infrastructure.Persistence.RetailFlowDbContext>(),
+                storeId,
+                merchantId);
         }
 
         try

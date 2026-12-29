@@ -503,6 +503,9 @@ public sealed class WP02IdentityClaimsAndRoleStoreTests : IClassFixture<CatalogS
                 var um = seedScope.ServiceProvider.GetRequiredService<UserManager<RetailFlowIdentityUser>>();
                 var user = await um.FindByIdAsync(userId.ToString());
                 Assert.True((await um.AddToRoleAsync(user!, nameof(AppRole.MerchantOwner))).Succeeded);
+
+                var seedDb = seedScope.ServiceProvider.GetRequiredService<RetailFlow.Infrastructure.Persistence.RetailFlowDbContext>();
+                await TestMembershipSeedHelper.EnsureOwnerMembershipAsync(seedDb, storeId, userId);
             }
 
             // Logout auto-signed-in registration session, then re-login so session has MerchantOwner
@@ -528,6 +531,23 @@ public sealed class WP02IdentityClaimsAndRoleStoreTests : IClassFixture<CatalogS
                 await db.UserRoles
                     .Where(ur => ur.UserId == userId && ur.RoleId == merchantRoleId)
                     .ExecuteDeleteAsync();
+
+                // Stage 2 MerchantPortal authorization is backed by StoreMembership; revoke it
+                // alongside the legacy MerchantOwner role so the next request fails closed with 403.
+                var accountMembershipIds = await db.MerchantAccountMemberships
+                    .Where(m => m.UserId == userId)
+                    .Select(m => m.Id)
+                    .ToArrayAsync();
+                if (accountMembershipIds.Length > 0)
+                {
+                    var storeMembership = await db.StoreMemberships
+                        .SingleOrDefaultAsync(sm => sm.StoreId == storeId && accountMembershipIds.Contains(sm.MerchantAccountMembershipId));
+                    if (storeMembership is not null)
+                    {
+                        storeMembership.Revoke("TestRoleRemoved", DateTimeOffset.UtcNow);
+                        await db.SaveChangesAsync();
+                    }
+                }
             }
 
             // Next eligible scoped request triggers SecurityStampValidator (ValidationInterval=0),
@@ -751,6 +771,9 @@ public sealed class WP02IdentityClaimsAndRoleStoreTests : IClassFixture<CatalogS
                 var um = seedScope.ServiceProvider.GetRequiredService<UserManager<RetailFlowIdentityUser>>();
                 var user = await um.FindByIdAsync(userId.ToString());
                 Assert.True((await um.AddToRoleAsync(user!, nameof(AppRole.MerchantOwner))).Succeeded);
+
+                var seedDb = seedScope.ServiceProvider.GetRequiredService<RetailFlow.Infrastructure.Persistence.RetailFlowDbContext>();
+                await TestMembershipSeedHelper.EnsureOwnerMembershipAsync(seedDb, storeId, userId);
             }
 
             var logoutResp = await client.PostAsync($"/api/stores/{slug}/auth/logout", null);
@@ -1098,12 +1121,16 @@ public sealed class WP02IdentityClaimsAndRoleStoreTests : IClassFixture<CatalogS
         {
             await db.SessionTickets.Where(t => validUserIds.Contains(t.UserId)).ExecuteDeleteAsync();
             await db.UserClaims.Where(uc => validUserIds.Contains(uc.UserId)).ExecuteDeleteAsync();
-            await db.Users.Where(u => validUserIds.Contains(u.Id)).ExecuteDeleteAsync();
         }
 
         if (validStoreIds.Length > 0)
         {
             await _fixture.DeleteStoresAsync(validStoreIds);
+        }
+
+        if (validUserIds.Length > 0)
+        {
+            await db.Users.Where(u => validUserIds.Contains(u.Id)).ExecuteDeleteAsync();
         }
     }
 }

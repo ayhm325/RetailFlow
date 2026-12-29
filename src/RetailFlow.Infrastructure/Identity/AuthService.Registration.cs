@@ -199,6 +199,50 @@ public sealed partial class AuthService
                 throw BuildIdentityOperationException(roleResult);
             }
 
+            var createdAtUtc = user.CreatedAtUtc;
+            var merchantAccountId = await _dbContext.Stores
+                .AsNoTracking()
+                .Where(s => s.Id == storeId)
+                .Select(s => (Guid?)s.MerchantAccountId)
+                .SingleOrDefaultAsync(cancellationToken)
+                ?? throw new InvalidOperationException($"Store '{storeId}' was not found.");
+
+            var accountMembership = MerchantAccountMembership.Create(
+                Guid.NewGuid(),
+                merchantAccountId,
+                user.Id,
+                MerchantAccountMembershipRole.Owner,
+                createdAtUtc);
+            var storeMembership = StoreMembership.Create(
+                Guid.NewGuid(),
+                merchantAccountId,
+                storeId,
+                accountMembership.Id,
+                StoreMembershipRole.StoreManager,
+                createdAtUtc);
+            var auditActorId = actor?.UserId is { } actorId && actorId != Guid.Empty &&
+                               await _dbContext.Users.AsNoTracking().AnyAsync(u => u.Id == actorId, cancellationToken)
+                ? actorId
+                : user.Id;
+
+            _dbContext.MerchantAccountMemberships.Add(accountMembership);
+            _dbContext.StoreMemberships.Add(storeMembership);
+            _dbContext.MembershipAuditLogs.Add(MembershipAuditLog.Create(
+                Guid.NewGuid(),
+                merchantAccountId,
+                storeId,
+                accountMembership.Id,
+                storeMembership.Id,
+                auditActorId,
+                "LegacyMerchantOwnerMembershipProvisioned",
+                previousRole: null,
+                newRole: (short)MerchantAccountMembershipRole.Owner,
+                previousStatus: null,
+                newStatus: MembershipStatus.Active,
+                reason: null,
+                createdAtUtc));
+            await _dbContext.SaveChangesAsync(cancellationToken);
+
             if (_auditLogService is not null)
             {
                 await _auditLogService.RecordAsync(
