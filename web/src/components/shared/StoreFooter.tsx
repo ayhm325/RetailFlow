@@ -42,16 +42,15 @@ export function StoreFooter({ slug, store, onNavigate }: StoreFooterProps) {
   };
 
   return (
-    <footer className={`rf-store-footer ${isStorefront ? "rf-store-footer--Storefront rf-store-footer--storefront" : ""}`}>
-      <div className="rf-store-footer__topline" />
-      <div className={`mx-auto max-w-[90rem] px-4 sm:px-6 ${isStorefront ? "py-6 lg:py-7" : "py-10 lg:py-14"}`}>
+    <footer className={`rf-store-footer ${isStorefront ? "rf-store-footer--storefront" : ""}`}>
+      <div className="mx-auto max-w-[90rem] px-4 py-10 sm:px-6 lg:py-12">
         <div className={`rf-footer-grid rf-footer-grid--complete grid gap-7 sm:grid-cols-2 lg:gap-8`}>
           <section className="rf-footer-intro space-y-4">
             <a href={basePath} onClick={localLink(basePath)} className="rf-footer-brand">
               <span className="rf-footer-brand__mark">{store?.logoUrl ? <img src={store.logoUrl} alt="" /> : <Store className="size-5" aria-hidden="true" />}</span>
               <span><bdi dir="auto">{store?.storeName ?? 'RetailFlow'}</bdi><small>{isAr ? 'المتجر الإلكتروني' : 'ONLINE STORE'}</small></span>
             </a>
-            <p className="max-w-sm text-sm leading-7 text-[var(--sidebar-muted)]">
+            <p className="max-w-sm text-sm leading-7">
               {isAr
                 ? 'تصفّح تشكيلة المتجر، واكتشف ما يناسبك، وأكمل طلبك بسهولة.'
                 : 'Explore the store collection, discover what suits you, and enjoy a simple shopping experience.'}
@@ -114,7 +113,7 @@ export function StoreFooter({ slug, store, onNavigate }: StoreFooterProps) {
               {store?.contactEmail && <li><Mail className="size-4" /><a href={`mailto:${store.contactEmail}`}>{store.contactEmail}</a></li>}
               {store?.publicAddress && <li><MapPin className="size-4 shrink-0" /><span>{store.publicAddress}</span></li>}
               {!store?.contactPhone && !store?.contactEmail && !store?.publicAddress && (
-                <li className="text-sm text-[var(--sidebar-muted)]">{isAr ? 'بيانات التواصل غير متاحة حالياً.' : 'Contact details are not available yet.'}</li>
+                <li className="text-sm">{isAr ? 'بيانات التواصل غير متاحة حالياً.' : 'Contact details are not available yet.'}</li>
               )}
             </ul>
             <div className="rf-footer-explore-shortcuts">
@@ -124,10 +123,14 @@ export function StoreFooter({ slug, store, onNavigate }: StoreFooterProps) {
           </section>
         </div>
 
-        <div className={`rf-store-footer__bottom ${isStorefront ? "mt-6" : "mt-10"} flex flex-col gap-4 pt-5 sm:flex-row sm:items-center sm:justify-between`}>
-          <p>© {currentYear} <bdi dir="auto">{store?.storeName ?? 'RetailFlow'}</bdi>. {isAr ? 'جميع الحقوق محفوظة.' : 'All rights reserved.'}</p>
+        <div className="rf-store-footer__bottom mt-8 flex flex-col gap-4 pt-5 sm:flex-row sm:items-center sm:justify-between">
+          <p>
+            <bdi dir="ltr">© {currentYear}</bdi>{' '}
+            <bdi dir="auto">{store?.storeName ?? 'RetailFlow'}</bdi>
+            {isAr ? ' — جميع الحقوق محفوظة.' : '. All rights reserved.'}
+          </p>
           <div className="flex items-center justify-between gap-4 sm:justify-end">
-            <span>{isAr ? 'مدعوم بواسطة' : 'Powered by'} <b className="text-[var(--specular-rim)]">RetailFlow</b></span>
+            <span>{isAr ? 'مدعوم بواسطة' : 'Powered by'} <b>RetailFlow</b></span>
             <button type="button" onClick={() => window.scrollTo({ top: 0, behavior: getMotionSafeScrollBehavior() })} className="rf-footer-top" aria-label={isAr ? 'العودة إلى الأعلى' : 'Back to top'}><ArrowUp className="size-4" /></button>
           </div>
         </div>
