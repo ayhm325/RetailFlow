@@ -278,4 +278,137 @@ public sealed class Stage2MembershipProvisioningConsistencyTests : IClassFixture
             .CountAsync(m => m.MerchantAccountId == accountId && m.Role == MerchantAccountMembershipRole.Owner && m.Status == MembershipStatus.Active);
         Assert.True(activeOwners >= 1, $"Invariant violated: found {activeOwners} active Owners.");
     }
+
+    [Fact]
+    public async Task SystemProvisioningActor_EnsureExists_DoesNotFlushTrackedChanges_And_FailsClosedOnInteractiveTampering()
+    {
+        await using var database = await DisposableSqlTestDatabase.CreateAsync();
+        await using var db = CreateDbContext(database.TargetConnectionString);
+        await db.Database.MigrateAsync();
+
+        // Concurrent first-insert contention: two parallel DbContexts race to create the system actor.
+        await Task.WhenAll(
+            Task.Run(async () =>
+            {
+                await using var db1 = CreateDbContext(database.TargetConnectionString);
+                await SystemProvisioningActor.EnsureExistsAsync(db1, DateTimeOffset.UtcNow, CancellationToken.None);
+            }),
+            Task.Run(async () =>
+            {
+                await using var db2 = CreateDbContext(database.TargetConnectionString);
+                await SystemProvisioningActor.EnsureExistsAsync(db2, DateTimeOffset.UtcNow, CancellationToken.None);
+            }));
+
+        var unsavedStoreId = Guid.NewGuid();
+        var unsavedStore = Store.Create(
+            unsavedStoreId,
+            "Unsaved Store",
+            $"unsaved-{Guid.NewGuid():N}"[..16],
+            StoreType.OnlineOnly,
+            StoreStatus.Active,
+            DateTimeOffset.UtcNow);
+        db.Stores.Add(unsavedStore);
+
+        await SystemProvisioningActor.EnsureExistsAsync(db, DateTimeOffset.UtcNow, CancellationToken.None);
+
+        // Unrelated tracked entity must NOT have been flushed to the database.
+        Assert.Equal(EntityState.Added, db.Entry(unsavedStore).State);
+        await using (var dbCheck = CreateDbContext(database.TargetConnectionString))
+        {
+            Assert.False(await dbCheck.Stores.AsNoTracking().AnyAsync(s => s.Id == unsavedStoreId));
+            Assert.Equal(1, await dbCheck.Users.AsNoTracking().CountAsync(u => u.Id == SystemProvisioningActor.UserId));
+        }
+
+        // Calling again on clean context succeeds.
+        db.ChangeTracker.Clear();
+        await SystemProvisioningActor.EnsureExistsAsync(db, DateTimeOffset.UtcNow, CancellationToken.None);
+
+        // Tampering with LockoutEnabled fails closed.
+        await db.Users.Where(u => u.Id == SystemProvisioningActor.UserId)
+            .ExecuteUpdateAsync(s => s.SetProperty(u => u.LockoutEnabled, false));
+        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            SystemProvisioningActor.EnsureExistsAsync(db, DateTimeOffset.UtcNow, CancellationToken.None));
+        await db.Users.Where(u => u.Id == SystemProvisioningActor.UserId)
+            .ExecuteUpdateAsync(s => s.SetProperty(u => u.LockoutEnabled, true));
+
+        // Tampering with TwoFactorEnabled fails closed.
+        await db.Users.Where(u => u.Id == SystemProvisioningActor.UserId)
+            .ExecuteUpdateAsync(s => s.SetProperty(u => u.TwoFactorEnabled, true));
+        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            SystemProvisioningActor.EnsureExistsAsync(db, DateTimeOffset.UtcNow, CancellationToken.None));
+        await db.Users.Where(u => u.Id == SystemProvisioningActor.UserId)
+            .ExecuteUpdateAsync(s => s.SetProperty(u => u.TwoFactorEnabled, false));
+
+        // Tampering with MfaEnrollmentStatus fails closed.
+        await db.Users.Where(u => u.Id == SystemProvisioningActor.UserId)
+            .ExecuteUpdateAsync(s => s.SetProperty(u => u.MfaEnrollmentStatus, MfaEnrollmentStatus.Pending));
+        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            SystemProvisioningActor.EnsureExistsAsync(db, DateTimeOffset.UtcNow, CancellationToken.None));
+        await db.Users.Where(u => u.Id == SystemProvisioningActor.UserId)
+            .ExecuteUpdateAsync(s => s.SetProperty(u => u.MfaEnrollmentStatus, MfaEnrollmentStatus.NotEnrolled));
+
+        // Tampering with EmailConfirmed fails closed.
+        await db.Users.Where(u => u.Id == SystemProvisioningActor.UserId)
+            .ExecuteUpdateAsync(s => s.SetProperty(u => u.EmailConfirmed, true));
+        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            SystemProvisioningActor.EnsureExistsAsync(db, DateTimeOffset.UtcNow, CancellationToken.None));
+        await db.Users.Where(u => u.Id == SystemProvisioningActor.UserId)
+            .ExecuteUpdateAsync(s => s.SetProperty(u => u.EmailConfirmed, false));
+
+        // Tampering with PhoneNumberConfirmed fails closed.
+        await db.Users.Where(u => u.Id == SystemProvisioningActor.UserId)
+            .ExecuteUpdateAsync(s => s.SetProperty(u => u.PhoneNumberConfirmed, true));
+        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            SystemProvisioningActor.EnsureExistsAsync(db, DateTimeOffset.UtcNow, CancellationToken.None));
+        await db.Users.Where(u => u.Id == SystemProvisioningActor.UserId)
+            .ExecuteUpdateAsync(s => s.SetProperty(u => u.PhoneNumberConfirmed, false));
+
+        // Tampering with LockoutEnd fails closed.
+        await db.Users.Where(u => u.Id == SystemProvisioningActor.UserId)
+            .ExecuteUpdateAsync(s => s.SetProperty(u => u.LockoutEnd, (DateTimeOffset?)null));
+        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            SystemProvisioningActor.EnsureExistsAsync(db, DateTimeOffset.UtcNow, CancellationToken.None));
+        await db.Users.Where(u => u.Id == SystemProvisioningActor.UserId)
+            .ExecuteUpdateAsync(s => s.SetProperty(u => u.LockoutEnd, DateTimeOffset.MaxValue));
+
+        // Tampering by assigning a role fails closed.
+        if (!await db.Roles.AnyAsync(r => r.Id == RetailFlowIdentityRole.MerchantOwnerRoleId))
+        {
+            db.Roles.Add(new RetailFlowIdentityRole
+            {
+                Id = RetailFlowIdentityRole.MerchantOwnerRoleId,
+                Name = IdentityRoleNames.MerchantOwner,
+                NormalizedName = IdentityRoleNames.MerchantOwner.ToUpperInvariant()
+            });
+            await db.SaveChangesAsync();
+        }
+        var roleLink = new Microsoft.AspNetCore.Identity.IdentityUserRole<Guid>
+        {
+            UserId = SystemProvisioningActor.UserId,
+            RoleId = RetailFlowIdentityRole.MerchantOwnerRoleId
+        };
+        db.UserRoles.Add(roleLink);
+        await db.SaveChangesAsync();
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            SystemProvisioningActor.EnsureExistsAsync(db, DateTimeOffset.UtcNow, CancellationToken.None));
+
+        db.UserRoles.Remove(roleLink);
+        await db.SaveChangesAsync();
+
+        // Tampering by assigning a MerchantAccountMembership fails closed.
+        var account = MerchantAccount.Create(Guid.NewGuid(), $"sys-tamper-{Guid.NewGuid():N}"[..20], DateTimeOffset.UtcNow);
+        db.MerchantAccounts.Add(account);
+        var membership = MerchantAccountMembership.Create(
+            Guid.NewGuid(),
+            account.Id,
+            SystemProvisioningActor.UserId,
+            MerchantAccountMembershipRole.Owner,
+            DateTimeOffset.UtcNow);
+        db.MerchantAccountMemberships.Add(membership);
+        await db.SaveChangesAsync();
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            SystemProvisioningActor.EnsureExistsAsync(db, DateTimeOffset.UtcNow, CancellationToken.None));
+    }
 }

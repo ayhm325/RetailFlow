@@ -161,14 +161,17 @@ public sealed class AuthorizationAndTenantIsolationTests : IClassFixture<Catalog
 
         Assert.True((await userManager.CreateAsync(user, password)).Succeeded);
         Assert.True((await userManager.AddToRoleAsync(user, roleName)).Succeeded);
+        if (roleName == IdentityRoleNames.MerchantOwner)
+        {
+            await using var seedDb = _fixture.CreateDbContext();
+            await TestMembershipSeedHelper.EnsureOwnerMembershipAsync(seedDb, storeId, userId);
+        }
         return (userId, email);
     }
 
     private async Task CleanupUsersAsync(params Guid[] userIds)
     {
-        await using var db = _fixture.CreateDbContext();
-        await db.SessionTickets.Where(t => userIds.Contains(t.UserId)).ExecuteDeleteAsync();
-        await db.Users.Where(u => userIds.Contains(u.Id)).ExecuteDeleteAsync();
+        await _fixture.DeleteUsersAsync(userIds);
     }
 
     private static async Task EnrollAndSignInMerchantMfaAsync(

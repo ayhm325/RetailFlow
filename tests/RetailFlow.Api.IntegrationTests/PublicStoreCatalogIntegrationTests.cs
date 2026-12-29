@@ -2124,6 +2124,63 @@ public sealed class CatalogSqlTestFixture : IAsyncLifetime
         return new RetailFlowDbContext(options);
     }
 
+    public async Task DeleteUsersAsync(params Guid[] userIds)
+    {
+        if (userIds.Length == 0)
+        {
+            return;
+        }
+
+        await using var db = CreateDbContext();
+        await db.SessionTickets.Where(t => userIds.Contains(t.UserId)).ExecuteDeleteAsync();
+        await db.Database.ExecuteSqlRawAsync(
+            "DISABLE TRIGGER dbo.TR_StoreMemberships_PreventDelete ON dbo.StoreMemberships; DISABLE TRIGGER dbo.TR_MerchantAccountMemberships_PreventDelete ON dbo.MerchantAccountMemberships;");
+        try
+        {
+            var accountMembershipIds = await db.MerchantAccountMemberships
+                .Where(m => userIds.Contains(m.UserId))
+                .Select(m => m.Id)
+                .ToArrayAsync();
+            var storeMembershipIds = accountMembershipIds.Length == 0
+                ? []
+                : await db.StoreMemberships
+                    .Where(m => accountMembershipIds.Contains(m.MerchantAccountMembershipId))
+                    .Select(m => m.Id)
+                    .ToArrayAsync();
+
+            if (storeMembershipIds.Length > 0)
+            {
+                await db.MembershipAuditLogs
+                    .Where(x => x.StoreMembershipId.HasValue && storeMembershipIds.Contains(x.StoreMembershipId.Value))
+                    .ExecuteDeleteAsync();
+                await db.StoreMemberships
+                    .Where(x => storeMembershipIds.Contains(x.Id))
+                    .ExecuteDeleteAsync();
+            }
+
+            if (accountMembershipIds.Length > 0)
+            {
+                await db.MembershipAuditLogs
+                    .Where(x => x.MerchantAccountMembershipId.HasValue && accountMembershipIds.Contains(x.MerchantAccountMembershipId.Value))
+                    .ExecuteDeleteAsync();
+                await db.MerchantAccountMemberships
+                    .Where(x => accountMembershipIds.Contains(x.Id))
+                    .ExecuteDeleteAsync();
+            }
+
+            await db.MembershipAuditLogs
+                .Where(x => userIds.Contains(x.ActorUserId))
+                .ExecuteDeleteAsync();
+        }
+        finally
+        {
+            await db.Database.ExecuteSqlRawAsync(
+                "ENABLE TRIGGER dbo.TR_StoreMemberships_PreventDelete ON dbo.StoreMemberships; ENABLE TRIGGER dbo.TR_MerchantAccountMemberships_PreventDelete ON dbo.MerchantAccountMemberships;");
+        }
+
+        await db.Users.Where(u => userIds.Contains(u.Id)).ExecuteDeleteAsync();
+    }
+
     public async Task DeleteStoresAsync(params Guid[] storeIds)
     {
         if (storeIds.Length == 0)

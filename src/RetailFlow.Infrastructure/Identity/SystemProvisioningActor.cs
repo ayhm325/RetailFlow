@@ -57,68 +57,108 @@ public static class SystemProvisioningActor
     {
         ArgumentNullException.ThrowIfNull(dbContext);
 
-        var existing = await dbContext.Users
-            .AsNoTracking()
-            .Where(u => u.Id == UserId)
-            .Select(u => new { u.IsActive, u.StoreId, u.PasswordHash })
-            .SingleOrDefaultAsync(cancellationToken);
-
-        if (existing is not null)
+        if (await TryVerifyExistingAsync(dbContext, cancellationToken))
         {
-            // Fail closed if the system actor row was tampered with to become interactive or store-bound.
-            if (existing.IsActive || existing.StoreId.HasValue || existing.PasswordHash is not null)
-            {
-                throw new InvalidOperationException(
-                    "SystemProvisioningActor invariant violated: row must remain inactive, passwordless, and platform-scoped.");
-            }
-
             return;
         }
 
-        var systemUser = new RetailFlowIdentityUser
-        {
-            Id = UserId,
-            StoreId = null,
-            UserName = UserName,
-            NormalizedUserName = NormalizedUserName,
-            Email = Email,
-            NormalizedEmail = NormalizedEmail,
-            DisplayName = DisplayName,
-            IsActive = false,
-            EmailConfirmed = false,
-            PhoneNumberConfirmed = false,
-            TwoFactorEnabled = false,
-            LockoutEnabled = true,
-            LockoutEnd = DateTimeOffset.MaxValue,
-            PasswordHash = null,
-            SecurityStamp = "00000000000000000000000000000000",
-            ConcurrencyStamp = "00000000-0000-0000-0000-000000000001",
-            MfaEnrollmentStatus = MfaEnrollmentStatus.NotEnrolled,
-            CreatedAtUtc = nowUtc.ToUniversalTime()
-        };
+        // Insert via parameterized SQL instead of SaveChangesAsync so unrelated tracked
+        // entities in the caller's DbContext are never prematurely flushed, while still
+        // participating in the caller's active database transaction if one exists.
+        var createdAtUtc = nowUtc.ToUniversalTime();
+        var securityStamp = "00000000000000000000000000000000";
+        var concurrencyStamp = "00000000-0000-0000-0000-000000000001";
+        var lockoutEnd = DateTimeOffset.MaxValue;
+        var mfaNotEnrolled = (int)MfaEnrollmentStatus.NotEnrolled;
 
-        dbContext.Users.Add(systemUser);
         try
         {
-            await dbContext.SaveChangesAsync(cancellationToken);
+            await dbContext.Database.ExecuteSqlInterpolatedAsync($"""
+                INSERT INTO dbo.[AspNetUsers] (
+                    [Id], [AccessFailedCount], [ConcurrencyStamp], [CreatedAtUtc],
+                    [DisplayName], [Email], [EmailConfirmed], [IsActive],
+                    [LastUsedTotpTimeStep], [LockoutEnabled], [LockoutEnd],
+                    [MfaEnrollmentStatus], [MfaFailedAttempts], [MfaLockoutEndUtc],
+                    [MfaPendingExpiresAtUtc], [NormalizedEmail], [NormalizedUserName],
+                    [PasswordHash], [PhoneNumber], [PhoneNumberConfirmed],
+                    [ProtectedPendingAuthenticatorKey], [SecurityStamp], [StoreId],
+                    [TwoFactorEnabled], [UserName])
+                VALUES (
+                    {UserId}, {0}, {concurrencyStamp}, {createdAtUtc},
+                    {DisplayName}, {Email}, {false}, {false},
+                    {(long?)null}, {true}, {lockoutEnd},
+                    {mfaNotEnrolled}, {0}, {(DateTimeOffset?)null},
+                    {(DateTimeOffset?)null}, {NormalizedEmail}, {NormalizedUserName},
+                    {(string?)null}, {(string?)null}, {false},
+                    {(string?)null}, {securityStamp}, {(Guid?)null},
+                    {false}, {UserName});
+                """, cancellationToken);
         }
-        catch (DbUpdateException ex) when (IsUniqueConstraintViolation(ex))
+        catch (SqlException sqlEx) when (sqlEx.Number == 2601 || sqlEx.Number == 2627)
         {
-            dbContext.Entry(systemUser).State = EntityState.Detached;
-            var concurrent = await dbContext.Users
-                .AsNoTracking()
-                .Where(u => u.Id == UserId)
-                .Select(u => new { u.IsActive, u.StoreId, u.PasswordHash })
-                .SingleOrDefaultAsync(cancellationToken);
-
-            if (concurrent is null || concurrent.IsActive || concurrent.StoreId.HasValue || concurrent.PasswordHash is not null)
+            if (!await TryVerifyExistingAsync(dbContext, cancellationToken))
             {
                 throw new InvalidOperationException(
-                    "SystemProvisioningActor could not be verified after concurrent creation.", ex);
+                    "SystemProvisioningActor could not be verified after concurrent creation.", sqlEx);
             }
         }
     }
 
-    private static bool IsUniqueConstraintViolation(DbUpdateException ex) =>
-        ex.InnerException is SqlException sqlEx && (sqlEx.Number == 2601 || sqlEx.Number == 2627);
+    private static async Task<bool> TryVerifyExistingAsync(
+        RetailFlowDbContext dbContext,
+        CancellationToken cancellationToken)
+    {
+        var existing = await dbContext.Users
+            .AsNoTracking()
+            .Where(u => u.Id == UserId)
+            .Select(u => new
+            {
+                u.IsActive,
+                u.StoreId,
+                u.PasswordHash,
+                u.LockoutEnabled,
+                u.LockoutEnd,
+                u.TwoFactorEnabled,
+                u.MfaEnrollmentStatus,
+                u.EmailConfirmed,
+                u.PhoneNumberConfirmed
+            })
+            .SingleOrDefaultAsync(cancellationToken);
+
+        if (existing is null)
+        {
+            return false;
+        }
+
+        // Fail closed if the system actor row was tampered with to become interactive,
+        // store-bound, unlocked, MFA-enabled, assigned any identity role, or given a merchant membership.
+        var hasRoles = await dbContext.UserRoles
+            .AsNoTracking()
+            .AnyAsync(ur => ur.UserId == UserId, cancellationToken);
+
+        var hasMemberships = await dbContext.MerchantAccountMemberships
+            .AsNoTracking()
+            .AnyAsync(m => m.UserId == UserId, cancellationToken);
+
+        var isPermanentlyLocked = existing.LockoutEnd.HasValue
+            && existing.LockoutEnd.Value.UtcDateTime.Year >= 9999;
+
+        if (existing.IsActive
+            || existing.StoreId.HasValue
+            || existing.PasswordHash is not null
+            || !existing.LockoutEnabled
+            || !isPermanentlyLocked
+            || existing.TwoFactorEnabled
+            || existing.MfaEnrollmentStatus != MfaEnrollmentStatus.NotEnrolled
+            || existing.EmailConfirmed
+            || existing.PhoneNumberConfirmed
+            || hasRoles
+            || hasMemberships)
+        {
+            throw new InvalidOperationException(
+                "SystemProvisioningActor invariant violated: row must remain inactive, passwordless, permanently locked out, MFA-free, roleless, membershipless, and platform-scoped.");
+        }
+
+        return true;
+    }
 }
