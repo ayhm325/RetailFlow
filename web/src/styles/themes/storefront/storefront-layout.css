@@ -565,7 +565,7 @@
   .rf-store-header--storefront .rf-header-action__icon svg { width: 1.15rem; height: 1.15rem; }
   .rf-store-header--storefront .rf-header-action--account { display: none; }
   .rf-store-header--storefront .rf-header-action--cart { min-width: 1.8rem; width: 1.8rem; height: 2rem; border: 0; padding: 0; background: transparent; }
-  .rf-store-header--storefront .rf-header-action--cart > span:not(.rf-header-action__icon) { display: none; }
+  .rf-store-header--storefront .rf-header-action--cart > span:not(.rf-header-action__icon):not(.sr-only) { display: none; }
   .rf-store-header--storefront .rf-store-header__nav-wrap { min-height: 2.4rem; }
   .rf-store-header--storefront .rf-store-header__nav-wrap > .rf-sf-nav { width: calc(100% - .8rem); min-height: 2.4rem; gap: .35rem; }
   .rf-store-header--storefront .rf-sf-nav__all { min-height: 1.9rem; padding-inline: .55rem; font-size: .65rem; }

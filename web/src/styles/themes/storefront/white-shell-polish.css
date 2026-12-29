@@ -1390,7 +1390,7 @@ body:has(.rf-app-shell--storefront) {
     gap: .65rem;
   }
   .rf-store-header--storefront .rf-store-header__actions { gap: .18rem; }
-  .rf-store-header--storefront .rf-header-action--profile > span:not(.rf-header-action__icon) { display: none !important; }
+  .rf-store-header--storefront .rf-header-action--profile > span:not(.rf-header-action__icon):not(.sr-only) { display: none !important; }
   .rf-store-header--storefront .rf-header-action--cart { min-width: 7.25rem; }
   .rf-store-header--storefront .rf-sf-nav__scroll { display: none; }
 }
@@ -1451,7 +1451,7 @@ body:has(.rf-app-shell--storefront) {
     padding: 0;
     box-shadow: none;
   }
-  .rf-store-header--storefront .rf-header-action--cart > span:not(.rf-header-action__icon) { display: none !important; }
+  .rf-store-header--storefront .rf-header-action--cart > span:not(.rf-header-action__icon):not(.sr-only) { display: none !important; }
   .rf-store-header--storefront .rf-store-header__nav-wrap,
   .rf-store-header--storefront .rf-sf-nav,
   .rf-store-header--storefront .rf-sf-nav__rail { min-height: 2.65rem; }
