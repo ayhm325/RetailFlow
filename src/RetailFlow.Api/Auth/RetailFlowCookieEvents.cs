@@ -118,90 +118,124 @@ public sealed class RetailFlowCookieEvents : CookieAuthenticationEvents
         var storeIdClaim = context.Principal!.FindFirstValue("store_id");
         var hasStoreClaim = Guid.TryParse(storeIdClaim, out var claimStoreId);
 
-        // Multi-store compatibility (WP-02-07):
+        // Multi-store compatibility (WP-02-07 / WP-02-09):
         // - Valid authenticated Merchant cookies (non-PlatformAdmin, non-Customer-only) are allowed onto
-        //   other authorized Store routes with ShouldRenew = false; Layer 3 (StoreOperationAuthHandler)
-        //   enforces active MerchantAccount + parent/child membership.
+        //   other authorized Store routes with ShouldRenew = false; home-store identity invariants
+        //   (collision guard, SecurityStamp, IsActive, StoreId binding, MFA) are still enforced against
+        //   claimStoreId inside try/finally before restoring the route store scope (A2) for Layer 3.
         // - Customer-only cookies remain strictly Store-bound (do not destroy Store A's ticket, do not renew;
         //   authorization / TenantClaimMatchEndpointFilter returns 403 Forbidden).
-        if (!IsScopeCompatibleWithPrincipal(currentScope, context.Principal!))
+        var isCrossStoreRequest = !IsScopeCompatibleWithPrincipal(currentScope, context.Principal!);
+        var isCrossStoreMerchantCandidate =
+            isCrossStoreRequest &&
+            currentScope.ScopeType == IdentityScopeType.Store &&
+            hasStoreClaim &&
+            claimStoreId != Guid.Empty &&
+            !context.Principal!.IsInRole(nameof(AppRole.PlatformAdmin)) &&
+            !IsCustomerOnlyPrincipal(context.Principal!);
+
+        if (isCrossStoreRequest && !isCrossStoreMerchantCandidate)
         {
             context.ShouldRenew = false;
             return;
         }
 
-        // Detect persisted RoleClaimType collisions BEFORE SecurityStampValidator can rebuild
-        // a principal from AspNetUserClaims/AspNetRoleClaims that reaches Authorization.
-        var roleClaimType = _userManager.Options.ClaimsIdentity.RoleClaimType;
-        var collisionSource = await PersistedRoleClaimCollisionGuard.FindCollisionSourceAsync(
-            _dbContext,
-            parsedUserId,
-            roleClaimType,
-            context.HttpContext.RequestAborted);
-        if (collisionSource is not null)
+        if (isCrossStoreMerchantCandidate)
         {
-            _logger.LogWarning(
-                "Audit: PersistedRoleClaimCollisionDetected UserId={UserId} Scope={ScopeType} StoreId={StoreId} Source={CollisionSource}",
+            context.ShouldRenew = false;
+            _scopeAccessor.SetCurrent(IdentityLookupScope.ForStore(claimStoreId));
+        }
+
+        try
+        {
+            var validationScope = _scopeAccessor.Current ?? currentScope;
+
+            // Detect persisted RoleClaimType collisions BEFORE SecurityStampValidator can rebuild
+            // a principal from AspNetUserClaims/AspNetRoleClaims that reaches Authorization.
+            var roleClaimType = _userManager.Options.ClaimsIdentity.RoleClaimType;
+            var collisionSource = await PersistedRoleClaimCollisionGuard.FindCollisionSourceAsync(
+                _dbContext,
                 parsedUserId,
-                currentScope.ScopeType,
-                currentScope.StoreId,
-                collisionSource);
-            context.RejectPrincipal();
-            await context.HttpContext.SignOutAsync(IdentityConstants.ApplicationScheme);
-            return;
+                roleClaimType,
+                context.HttpContext.RequestAborted);
+            if (collisionSource is not null)
+            {
+                _logger.LogWarning(
+                    "Audit: PersistedRoleClaimCollisionDetected UserId={UserId} Scope={ScopeType} StoreId={StoreId} Source={CollisionSource}",
+                    parsedUserId,
+                    validationScope.ScopeType,
+                    validationScope.StoreId,
+                    collisionSource);
+                context.RejectPrincipal();
+                await context.HttpContext.SignOutAsync(IdentityConstants.ApplicationScheme);
+                return;
+            }
+
+            var originalPrincipalHadMfa =
+                context.Principal!.HasClaim("amr", "mfa");
+
+            await SecurityStampValidator.ValidatePrincipalAsync(context);
+            if (context.Principal is null)
+            {
+                await context.HttpContext.SignOutAsync(IdentityConstants.ApplicationScheme);
+                return;
+            }
+
+            // UserManager uses ScopedUserStore, enforcing tenant scope before returning the user.
+            var user = await _userManager.FindByIdAsync(userIdClaim);
+            if (user is null || !user.IsActive)
+            {
+                context.RejectPrincipal();
+                await context.HttpContext.SignOutAsync(IdentityConstants.ApplicationScheme);
+                return;
+            }
+
+            if (hasStoreClaim && user.StoreId != claimStoreId)
+            {
+                RetailFlowTelemetry.TenantBoundaryViolations.Add(1);
+                context.RejectPrincipal();
+                await context.HttpContext.SignOutAsync(IdentityConstants.ApplicationScheme);
+                return;
+            }
+
+            var isMerchantMfaRequired =
+                _platformSecurityOptions.Value.RequireMerchantMfa &&
+                context.Principal.IsInRole(nameof(AppRole.MerchantOwner));
+
+            if (isMerchantMfaRequired && !originalPrincipalHadMfa)
+            {
+                context.RejectPrincipal();
+                await context.HttpContext.SignOutAsync(IdentityConstants.ApplicationScheme);
+                return;
+            }
+
+            var mfaRequiredForPrincipal =
+                (_platformSecurityOptions.Value.RequireAdminMfa && context.Principal.IsInRole(nameof(AppRole.PlatformAdmin))) ||
+                isMerchantMfaRequired;
+
+            if (mfaRequiredForPrincipal &&
+                originalPrincipalHadMfa &&
+                (!user.TwoFactorEnabled ||
+                 user.MfaEnrollmentStatus is not (MfaEnrollmentStatus.Enabled or MfaEnrollmentStatus.ReplacementPending)))
+            {
+                context.RejectPrincipal();
+                await context.HttpContext.SignOutAsync(IdentityConstants.ApplicationScheme);
+            }
         }
-
-        var originalPrincipalHadMfa =
-            context.Principal!.HasClaim("amr", "mfa");
-
-        await SecurityStampValidator.ValidatePrincipalAsync(context);
-        if (context.Principal is null)
+        finally
         {
-            await context.HttpContext.SignOutAsync(IdentityConstants.ApplicationScheme);
-            return;
-        }
-
-        // UserManager uses ScopedUserStore, enforcing tenant scope before returning the user.
-        var user = await _userManager.FindByIdAsync(userIdClaim);
-        if (user is null || !user.IsActive)
-        {
-            context.RejectPrincipal();
-            await context.HttpContext.SignOutAsync(IdentityConstants.ApplicationScheme);
-            return;
-        }
-
-        if (hasStoreClaim && user.StoreId != claimStoreId)
-        {
-            RetailFlowTelemetry.TenantBoundaryViolations.Add(1);
-            context.RejectPrincipal();
-            await context.HttpContext.SignOutAsync(IdentityConstants.ApplicationScheme);
-            return;
-        }
-
-        var isMerchantMfaRequired =
-            _platformSecurityOptions.Value.RequireMerchantMfa &&
-            context.Principal.IsInRole(nameof(AppRole.MerchantOwner));
-
-        if (isMerchantMfaRequired && !originalPrincipalHadMfa)
-        {
-            context.RejectPrincipal();
-            await context.HttpContext.SignOutAsync(IdentityConstants.ApplicationScheme);
-            return;
-        }
-
-        var mfaRequiredForPrincipal =
-            (_platformSecurityOptions.Value.RequireAdminMfa && context.Principal.IsInRole(nameof(AppRole.PlatformAdmin))) ||
-            isMerchantMfaRequired;
-
-        if (mfaRequiredForPrincipal &&
-            originalPrincipalHadMfa &&
-            (!user.TwoFactorEnabled ||
-             user.MfaEnrollmentStatus is not (MfaEnrollmentStatus.Enabled or MfaEnrollmentStatus.ReplacementPending)))
-        {
-            context.RejectPrincipal();
-            await context.HttpContext.SignOutAsync(IdentityConstants.ApplicationScheme);
+            if (isCrossStoreMerchantCandidate)
+            {
+                // Restore route store scope (A2) so Layer 3 evaluates A2 membership and never renew cross-scope.
+                _scopeAccessor.SetCurrent(currentScope);
+                context.ShouldRenew = false;
+            }
         }
     }
+
+    private static bool IsCustomerOnlyPrincipal(ClaimsPrincipal principal) =>
+        principal.IsInRole(nameof(AppRole.Customer)) &&
+        !principal.IsInRole(nameof(AppRole.MerchantOwner));
 
     private static bool IsScopeCompatibleWithPrincipal(IdentityLookupScope currentScope, ClaimsPrincipal principal)
     {
