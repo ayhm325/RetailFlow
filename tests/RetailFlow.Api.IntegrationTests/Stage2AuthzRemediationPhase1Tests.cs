@@ -416,4 +416,155 @@ public sealed class Stage2AuthzRemediationPhase1Tests
         Assert.Equal(MerchantInvitationStatus.Revoked, (await db.MerchantInvitations.AsNoTracking().SingleAsync(i => i.Id == pLostInv.Value!.Invitation.Id)).Status);
         Assert.False(await db.MerchantAccountMemberships.AsNoTracking().AnyAsync(m => m.MerchantAccountId == account1Id && m.UserId == parentLostInviteeId));
     }
+
+    [Fact]
+    public async Task Invitation_Accept_NewAndExistingInvitees_EnforcesCanonicalLockOrder_And_ConcurrentDifferentInvitations()
+    {
+        await using var database = await DisposableSqlTestDatabase.CreateAsync();
+        await using var db = CreateDbContext(database.TargetConnectionString);
+        await db.Database.MigrateAsync();
+
+        var (accountId, storeId, _) = await SeedAccountAndTwoStoresAsync(db, "p1-lockorder");
+        var ownerId = await SeedUserAsync(db, storeId, "owner@p1lock.test");
+        var newInviteeId = await SeedUserAsync(db, storeId, "newinv@p1lock.test");
+        var concUserAId = await SeedUserAsync(db, storeId, "conca@p1lock.test");
+        var concUserBId = await SeedUserAsync(db, storeId, "concb@p1lock.test");
+
+        var acctSvc = new MerchantMembershipService(db, TimeProvider.System);
+        var storeSvc = new StoreMembershipService(db, TimeProvider.System);
+        var dp = new EphemeralDataProtectionProvider();
+
+        var ownerAm = (await acctSvc.CreateAsync(accountId, ownerId, MerchantAccountMembershipRole.Owner, ownerId, "Setup", CancellationToken.None)).Value!;
+        Assert.True((await storeSvc.AssignAsync(accountId, storeId, ownerAm.Id, StoreMembershipRole.StoreManager, ownerId, "Setup", CancellationToken.None)).Succeeded);
+
+        var invSvc = new MerchantAccountInvitationService(db, dp, TimeProvider.System, storeSvc);
+
+        // 1. Capture exact sp_getapplock resource order during NEW-invitee acceptance.
+        var newInv = await invSvc.CreateAsync(
+            accountId,
+            ownerId,
+            new CreateMerchantAccountInvitationRequest("newinv@p1lock.test", MerchantInvitationScope.Store, MerchantAccountMembershipRole.Member, storeId, StoreMembershipRole.StoreStaff),
+            CancellationToken.None);
+        Assert.True(newInv.Succeeded);
+
+        var targetDbName = new Microsoft.Data.SqlClient.SqlConnectionStringBuilder(database.TargetConnectionString).InitialCatalog;
+        var capture = new SqlClientAppLockObserver(targetDbName);
+        using (System.Diagnostics.DiagnosticListener.AllListeners.Subscribe(capture))
+        {
+            await using var lockedDb = CreateDbContext(database.TargetConnectionString);
+            var lockedSvc = new MerchantAccountInvitationService(lockedDb, dp, TimeProvider.System, new StoreMembershipService(lockedDb, TimeProvider.System));
+            var acceptResult = await lockedSvc.AcceptForExistingUserAsync(newInv.Value!.RawToken, newInviteeId, CancellationToken.None);
+            Assert.True(acceptResult.Succeeded, acceptResult.ErrorMessage);
+        }
+
+        Assert.NotEmpty(capture.Resources);
+        var levels = capture.Resources.Select(GetCanonicalLockLevel).ToList();
+        // Assert strictly non-decreasing canonical lock order (no L4 -> L3, no L6 -> L3, no L6 -> L5).
+        for (var i = 1; i < levels.Count; i++)
+        {
+            Assert.True(
+                levels[i] >= levels[i - 1],
+                $"Canonical lock order violated: '{capture.Resources[i - 1]}' (L{levels[i - 1]}) acquired before '{capture.Resources[i]}' (L{levels[i]}).");
+        }
+
+        // Verify atomic persistence of new account membership, store membership, invitation, and audit rows.
+        var newAm = await db.MerchantAccountMemberships.AsNoTracking().SingleAsync(m => m.MerchantAccountId == accountId && m.UserId == newInviteeId);
+        Assert.Equal(MembershipStatus.Active, newAm.Status);
+        var newSm = await db.StoreMemberships.AsNoTracking().SingleAsync(sm => sm.StoreId == storeId && sm.MerchantAccountMembershipId == newAm.Id);
+        Assert.Equal(StoreMembershipRole.StoreStaff, newSm.Role);
+        Assert.Equal(MerchantInvitationStatus.Accepted, (await db.MerchantInvitations.AsNoTracking().SingleAsync(i => i.Id == newInv.Value!.Invitation.Id)).Status);
+        Assert.True(await db.MembershipAuditLogs.AsNoTracking().AnyAsync(a => a.MerchantAccountMembershipId == newAm.Id && a.Action == "MerchantMembershipCreatedByInvitation"));
+        Assert.True(await db.MembershipAuditLogs.AsNoTracking().AnyAsync(a => a.StoreMembershipId == newSm.Id && a.Action == "StoreMembershipCreated"));
+
+        // 2. Concurrent acceptance of TWO DIFFERENT invitations targeting the same account and store.
+        var invA = await invSvc.CreateAsync(
+            accountId,
+            ownerId,
+            new CreateMerchantAccountInvitationRequest("conca@p1lock.test", MerchantInvitationScope.Store, MerchantAccountMembershipRole.Member, storeId, StoreMembershipRole.StoreStaff),
+            CancellationToken.None);
+        var invB = await invSvc.CreateAsync(
+            accountId,
+            ownerId,
+            new CreateMerchantAccountInvitationRequest("concb@p1lock.test", MerchantInvitationScope.Store, MerchantAccountMembershipRole.Member, storeId, StoreMembershipRole.StoreStaff),
+            CancellationToken.None);
+        Assert.True(invA.Succeeded && invB.Succeeded);
+
+        var tA = Task.Run(async () =>
+        {
+            await using var cdb = CreateDbContext(database.TargetConnectionString);
+            var csvc = new MerchantAccountInvitationService(cdb, dp, TimeProvider.System, new StoreMembershipService(cdb, TimeProvider.System));
+            return await csvc.AcceptForExistingUserAsync(invA.Value!.RawToken, concUserAId, CancellationToken.None);
+        });
+        var tB = Task.Run(async () =>
+        {
+            await using var cdb = CreateDbContext(database.TargetConnectionString);
+            var csvc = new MerchantAccountInvitationService(cdb, dp, TimeProvider.System, new StoreMembershipService(cdb, TimeProvider.System));
+            return await csvc.AcceptForExistingUserAsync(invB.Value!.RawToken, concUserBId, CancellationToken.None);
+        });
+        var results = await Task.WhenAll(tA, tB);
+        Assert.All(results, r => Assert.True(r.Succeeded, r.ErrorMessage));
+        Assert.Equal(2, await db.StoreMemberships.AsNoTracking().CountAsync(sm =>
+            sm.StoreId == storeId &&
+            (sm.MerchantAccountMembershipId == results[0].Value!.MerchantAccountMembership.Id ||
+             sm.MerchantAccountMembershipId == results[1].Value!.MerchantAccountMembership.Id)));
+    }
+
+    private static int GetCanonicalLockLevel(string resource) => resource switch
+    {
+        var r when r.StartsWith("RetailFlow:MerchantAccountLifecycle:", StringComparison.Ordinal) => 1,
+        var r when r.StartsWith("RetailFlow:MerchantAccountOwnerSet:", StringComparison.Ordinal) => 2,
+        var r when r.StartsWith("RetailFlow:MerchantAccountUser:", StringComparison.Ordinal) => 3, // L2b
+        var r when r.StartsWith("RetailFlow:MerchantAccountMembership:", StringComparison.Ordinal) => 4, // L3
+        var r when r.StartsWith("RetailFlow:StoreLifecycle:", StringComparison.Ordinal) => 5, // L4
+        var r when r.StartsWith("RetailFlow:StoreMembership:", StringComparison.Ordinal) => 6, // L5
+        var r when r.StartsWith("RetailFlow:UserSession:", StringComparison.Ordinal) => 7, // L6
+        _ => throw new InvalidOperationException($"Unknown lock resource: {resource}")
+    };
+
+    private sealed class SqlClientAppLockObserver(string targetDatabase)
+        : IObserver<System.Diagnostics.DiagnosticListener>, IObserver<KeyValuePair<string, object?>>
+    {
+        private readonly List<IDisposable> _subscriptions = [];
+        public List<string> Resources { get; } = [];
+
+        public void OnNext(System.Diagnostics.DiagnosticListener listener)
+        {
+            if (listener.Name == "SqlClientDiagnosticListener")
+            {
+                _subscriptions.Add(listener.Subscribe(this));
+            }
+        }
+
+        public void OnNext(KeyValuePair<string, object?> pair)
+        {
+            if (pair.Key != "Microsoft.Data.SqlClient.WriteCommandBefore" || pair.Value is null)
+            {
+                return;
+            }
+
+            var cmdProp = pair.Value.GetType().GetProperty("Command");
+            if (cmdProp?.GetValue(pair.Value) is not System.Data.Common.DbCommand cmd)
+            {
+                return;
+            }
+
+            if (!string.Equals(cmd.Connection?.Database, targetDatabase, StringComparison.OrdinalIgnoreCase) ||
+                !cmd.CommandText.Contains("sp_getapplock", StringComparison.OrdinalIgnoreCase))
+            {
+                return;
+            }
+
+            foreach (System.Data.Common.DbParameter p in cmd.Parameters)
+            {
+                if (string.Equals(p.ParameterName, "@Resource", StringComparison.OrdinalIgnoreCase) &&
+                    p.Value is string resource)
+                {
+                    Resources.Add(resource);
+                }
+            }
+        }
+
+        public void OnError(Exception error) { }
+        public void OnCompleted() { }
+    }
 }

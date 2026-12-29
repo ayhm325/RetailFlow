@@ -20,16 +20,59 @@ public sealed class StoreMembershipService : IStoreMembershipService
         _timeProvider = timeProvider;
     }
 
-    public async Task<MembershipOperationResult<StoreMembership>> AssignAsync(
+    public Task<MembershipOperationResult<StoreMembership>> AssignAsync(
         Guid merchantAccountId,
         Guid storeId,
         Guid merchantAccountMembershipId,
         StoreMembershipRole role,
         Guid actorUserId,
         string? reason,
+        CancellationToken cancellationToken) =>
+        AssignCoreAsync(
+            merchantAccountId,
+            storeId,
+            merchantAccountMembershipId,
+            role,
+            actorUserId,
+            reason,
+            acquireLocks: true,
+            cancellationToken);
+
+    internal Task<MembershipOperationResult<StoreMembership>> AssignWithinLockedTransactionAsync(
+        Guid merchantAccountId,
+        Guid storeId,
+        Guid merchantAccountMembershipId,
+        StoreMembershipRole role,
+        Guid actorUserId,
+        string? reason,
+        CancellationToken cancellationToken) =>
+        AssignCoreAsync(
+            merchantAccountId,
+            storeId,
+            merchantAccountMembershipId,
+            role,
+            actorUserId,
+            reason,
+            acquireLocks: false,
+            cancellationToken);
+
+    private async Task<MembershipOperationResult<StoreMembership>> AssignCoreAsync(
+        Guid merchantAccountId,
+        Guid storeId,
+        Guid merchantAccountMembershipId,
+        StoreMembershipRole role,
+        Guid actorUserId,
+        string? reason,
+        bool acquireLocks,
         CancellationToken cancellationToken)
     {
         var ownsTx = _dbContext.Database.CurrentTransaction is null;
+        if (!acquireLocks && ownsTx)
+        {
+            throw new InvalidOperationException(
+                "AssignWithinLockedTransactionAsync requires an active caller-owned transaction holding canonical locks.");
+        }
+
         await using var tx = ownsTx
             ? await _dbContext.Database.BeginTransactionAsync(cancellationToken)
             : null;
@@ -37,20 +80,23 @@ public sealed class StoreMembershipService : IStoreMembershipService
 
         try
         {
-            // L3 Shared -> L4 Shared
-            await AppLockResourceFactory.AcquireAsync(
-                _dbContext,
-                activeTx,
-                AppLockResourceFactory.MerchantAccountMembership(merchantAccountMembershipId),
-                AppLockMode.Shared,
-                cancellationToken);
+            if (acquireLocks)
+            {
+                // L3 Shared -> L4 Shared
+                await AppLockResourceFactory.AcquireAsync(
+                    _dbContext,
+                    activeTx,
+                    AppLockResourceFactory.MerchantAccountMembership(merchantAccountMembershipId),
+                    AppLockMode.Shared,
+                    cancellationToken);
 
-            await AppLockResourceFactory.AcquireAsync(
-                _dbContext,
-                activeTx,
-                AppLockResourceFactory.StoreLifecycle(storeId),
-                AppLockMode.Shared,
-                cancellationToken);
+                await AppLockResourceFactory.AcquireAsync(
+                    _dbContext,
+                    activeTx,
+                    AppLockResourceFactory.StoreLifecycle(storeId),
+                    AppLockMode.Shared,
+                    cancellationToken);
+            }
 
             var parent = await _dbContext.MerchantAccountMemberships
                 .AsNoTracking()
@@ -153,25 +199,51 @@ public sealed class StoreMembershipService : IStoreMembershipService
             "SelfGrantForbidden",
             "Ordinary self-grant or self-reactivation of StoreManager is disabled; Store access requires an authorized grant or controlled onboarding/transfer provisioning."));
 
-    public async Task<MembershipOperationResult<StoreMembership>> ChangeRoleAsync(
+    public Task<MembershipOperationResult<StoreMembership>> ChangeRoleAsync(
         Guid storeMembershipId,
         StoreMembershipRole newRole,
         Guid actorUserId,
         string? reason,
+        CancellationToken cancellationToken) =>
+        ChangeRoleCoreAsync(storeMembershipId, newRole, actorUserId, reason, acquireLocks: true, cancellationToken);
+
+    internal Task<MembershipOperationResult<StoreMembership>> ChangeRoleWithinLockedTransactionAsync(
+        Guid storeMembershipId,
+        StoreMembershipRole newRole,
+        Guid actorUserId,
+        string? reason,
+        CancellationToken cancellationToken) =>
+        ChangeRoleCoreAsync(storeMembershipId, newRole, actorUserId, reason, acquireLocks: false, cancellationToken);
+
+    private async Task<MembershipOperationResult<StoreMembership>> ChangeRoleCoreAsync(
+        Guid storeMembershipId,
+        StoreMembershipRole newRole,
+        Guid actorUserId,
+        string? reason,
+        bool acquireLocks,
         CancellationToken cancellationToken)
     {
         var ownsTx = _dbContext.Database.CurrentTransaction is null;
+        if (!acquireLocks && ownsTx)
+        {
+            throw new InvalidOperationException(
+                "ChangeRoleWithinLockedTransactionAsync requires an active caller-owned transaction holding canonical locks.");
+        }
+
         await using var tx = ownsTx
             ? await _dbContext.Database.BeginTransactionAsync(cancellationToken)
             : null;
         var activeTx = tx ?? _dbContext.Database.CurrentTransaction!;
 
-        await AppLockResourceFactory.AcquireAsync(
-            _dbContext,
-            activeTx,
-            AppLockResourceFactory.StoreMembership(storeMembershipId),
-            AppLockMode.Exclusive,
-            cancellationToken);
+        if (acquireLocks)
+        {
+            await AppLockResourceFactory.AcquireAsync(
+                _dbContext,
+                activeTx,
+                AppLockResourceFactory.StoreMembership(storeMembershipId),
+                AppLockMode.Exclusive,
+                cancellationToken);
+        }
 
         var membership = await _dbContext.StoreMemberships
             .SingleOrDefaultAsync(sm => sm.Id == storeMembershipId, cancellationToken);

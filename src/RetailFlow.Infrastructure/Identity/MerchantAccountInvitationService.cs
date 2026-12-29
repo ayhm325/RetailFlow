@@ -528,9 +528,17 @@ public sealed class MerchantAccountInvitationService : IMerchantAccountInvitatio
             .Select(m => (Guid?)m.Id)
             .SingleOrDefaultAsync(cancellationToken);
 
+        var existingStoreMembershipId = existingInviteeMembershipId.HasValue && meta.StoreId.HasValue
+            ? await _dbContext.StoreMemberships
+                .AsNoTracking()
+                .Where(sm => sm.StoreId == meta.StoreId.Value && sm.MerchantAccountMembershipId == existingInviteeMembershipId.Value)
+                .Select(sm => (Guid?)sm.Id)
+                .SingleOrDefaultAsync(cancellationToken)
+            : null;
+
         await using var tx = await _dbContext.Database.BeginTransactionAsync(IsolationLevel.ReadCommitted, cancellationToken);
 
-        // Canonical 7-level lock order: L2 -> L2b -> L3 (GUID-sorted) -> L4 -> L6
+        // Canonical 7-level lock order: L2 -> L2b -> L3 (GUID-sorted) -> L4 -> L5 -> L6
         if (invitedAccountRole == MerchantAccountMembershipRole.Owner)
         {
             await AppLockResourceFactory.AcquireAsync(
@@ -541,7 +549,7 @@ public sealed class MerchantAccountInvitationService : IMerchantAccountInvitatio
                 cancellationToken);
         }
 
-        // L2b Exclusive: deterministic GUID sort (single pair here, sorted API helper for extensibility).
+        // L2b Exclusive: serializes creation/reactivation for (merchantAccountId, inviteeUserId).
         await AppLockResourceFactory.AcquireAsync(
             _dbContext,
             tx,
@@ -549,9 +557,7 @@ public sealed class MerchantAccountInvitationService : IMerchantAccountInvitatio
             AppLockMode.Exclusive,
             cancellationToken);
 
-        // Pre-acquire L3 Shared for both inviter and existing invitee in sorted GUID order
-        // before acquiring L4 StoreLifecycle so StoreMembershipService.AssignAsync never introduces
-        // an L4 -> L3 inversion on an existing invitee membership.
+        // L3 Shared for inviter and existing invitee in deterministic sorted GUID order (strictly before L4).
         var l3Ids = new[] { inviterMembershipId, existingInviteeMembershipId }
             .Where(id => id.HasValue)
             .Select(id => id!.Value)
@@ -574,6 +580,17 @@ public sealed class MerchantAccountInvitationService : IMerchantAccountInvitatio
                 tx,
                 AppLockResourceFactory.StoreLifecycle(meta.StoreId.Value),
                 AppLockMode.Shared,
+                cancellationToken);
+        }
+
+        // L5 Exclusive for existing StoreMembership strictly before L6 (avoids L6 -> L5 inversion).
+        if (existingStoreMembershipId.HasValue)
+        {
+            await AppLockResourceFactory.AcquireAsync(
+                _dbContext,
+                tx,
+                AppLockResourceFactory.StoreMembership(existingStoreMembershipId.Value),
+                AppLockMode.Exclusive,
                 cancellationToken);
         }
 
@@ -793,17 +810,29 @@ public sealed class MerchantAccountInvitationService : IMerchantAccountInvitatio
             if (storeMembership is null)
             {
                 // Persist newly created or reactivated parent accountMembership within the active
-                // transaction so StoreMembershipService.AssignAsync (AsNoTracking) observes it.
+                // transaction so StoreMembershipService validation (AsNoTracking) observes it.
+                // Canonical locks (L2b Exclusive / L3 Shared / L4 Shared / L5 Exclusive / L6 Shared)
+                // are already held by this orchestrating transaction; invoke the locked internal path
+                // so neither a new invitee nor an existing invitee can trigger an L4/L6 -> L3/L5 inversion.
                 await _dbContext.SaveChangesAsync(cancellationToken);
 
-                var assignResult = await _storeMembershipService.AssignAsync(
-                    merchantAccountId,
-                    storeId,
-                    accountMembership.Id,
-                    invitedStoreRole,
-                    invitation.InvitedByUserId,
-                    "InvitationAccepted",
-                    cancellationToken);
+                var assignResult = _storeMembershipService is StoreMembershipService concreteAssignService
+                    ? await concreteAssignService.AssignWithinLockedTransactionAsync(
+                        merchantAccountId,
+                        storeId,
+                        accountMembership.Id,
+                        invitedStoreRole,
+                        invitation.InvitedByUserId,
+                        "InvitationAccepted",
+                        cancellationToken)
+                    : await _storeMembershipService.AssignAsync(
+                        merchantAccountId,
+                        storeId,
+                        accountMembership.Id,
+                        invitedStoreRole,
+                        invitation.InvitedByUserId,
+                        "InvitationAccepted",
+                        cancellationToken);
                 if (!assignResult.Succeeded)
                 {
                     await tx.RollbackAsync(CancellationToken.None);
@@ -827,12 +856,19 @@ public sealed class MerchantAccountInvitationService : IMerchantAccountInvitatio
                 // Never downgrade StoreManager -> StoreStaff.
                 if (invitedStoreRole < storeMembership.Role)
                 {
-                    var roleResult = await _storeMembershipService.ChangeRoleAsync(
-                        storeMembership.Id,
-                        invitedStoreRole,
-                        invitation.InvitedByUserId,
-                        "InvitationAccepted",
-                        cancellationToken);
+                    var roleResult = _storeMembershipService is StoreMembershipService concreteRoleService
+                        ? await concreteRoleService.ChangeRoleWithinLockedTransactionAsync(
+                            storeMembership.Id,
+                            invitedStoreRole,
+                            invitation.InvitedByUserId,
+                            "InvitationAccepted",
+                            cancellationToken)
+                        : await _storeMembershipService.ChangeRoleAsync(
+                            storeMembership.Id,
+                            invitedStoreRole,
+                            invitation.InvitedByUserId,
+                            "InvitationAccepted",
+                            cancellationToken);
                     if (!roleResult.Succeeded)
                     {
                         await tx.RollbackAsync(CancellationToken.None);
