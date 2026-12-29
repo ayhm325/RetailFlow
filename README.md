@@ -2,7 +2,7 @@
 
 > **Status:** Active engineering development (`main` @ `fbbd62453d36ec22afc750218a45bc04ea510e40`, `2026-12-27`). **Not yet Production-Verified** — live infrastructure provisioning, secrets, and operational sign-off remain pending.
 
-RetailFlow is a **multi-vertical, multi-tenant commerce platform (a mini-Shopify)** built to serve **all types of retail** with strictly isolated stores (`StoreId`). **NexaCore** (electronics) is the initial commercial tenant, and the electronics template (`ADR-011`) is a starter template only—not a vertical restriction. The vertical-neutral target catalog (platform attribute templates, store-owned definitions, controlled option values, variant media/pricing) is documented in PR #110 and remains **proposed—not implemented in the current schema**. New stores currently start blank: the electronics starter helper is optional and additive-only, not an automatic default for every vertical. Core stack: **ASP.NET Core 10 Minimal APIs**, **Entity Framework Core + SQL Server**, **Redis** (distributed rate limiting), and a same-origin **React 19 / TypeScript / Vite** single-page application (`web/`).
+RetailFlow is a **multi-vertical, multi-tenant commerce platform (a mini-Shopify)** built to serve **all types of retail** with strictly isolated stores (`StoreId`). The electronics template (`ADR-011`) is an optional starter template only—not a vertical restriction (the former experimental electronics storefront prototype is not a platform-level domain constraint or required storefront identity). The vertical-neutral target catalog (platform attribute templates, store-owned definitions, controlled option values, variant media/pricing) is documented in PR #110 and remains **proposed—not implemented in the current schema**. New stores currently start blank: the electronics starter helper is optional and additive-only, not an automatic default for every vertical. Core stack: **ASP.NET Core 10 Minimal APIs**, **Entity Framework Core + SQL Server**, **Redis** (distributed rate limiting), and a same-origin **React 19 / TypeScript / Vite** single-page application (`web/`).
 
 ---
 
@@ -38,7 +38,7 @@ RetailFlow/
 │   └── RetailFlow.E2E.Seeder/            # Isolated E2E seed CLI (3 files, outside RetailFlow.slnx)
 ├── deploy/                         # Production Compose template, .env.example, OTel config, SQL least-privilege script
 ├── scripts/                        # CI, publish, SQL/Redis startup, and k6 load test scripts
-├── tools/                          # NexaCoreCatalogSeeder (dev only) and operating memory validator
+├── tools/                          # Legacy experimental catalog seeder (isolated, dev only) and operating memory validator
 ├── experiments/                    # Isolated PoCs (IdentitySpike, SessionTransportSpike) — not Product Host
 ├── doc/                            # Engineering documentation (261 tracked Markdown files on main)
 ├── Dockerfile                      # 3-stage non-root production image (web-build -> dotnet-build -> aspnet:10.0)
