@@ -126,6 +126,8 @@ public sealed class MerchantNotificationsSqlAndSecurityTests : IClassFixture<Cat
                 new IdentityUserRole<Guid> { UserId = customerId, RoleId = RetailFlowIdentityRole.CustomerRoleId });
 
             await db.SaveChangesAsync();
+            await TestMembershipSeedHelper.EnsureOwnerMembershipAsync(db, storeA.Id, owner1Id);
+            await TestMembershipSeedHelper.EnsureOwnerMembershipAsync(db, storeB.Id, owner2Id);
         }
 
         try
@@ -320,6 +322,10 @@ public sealed class MerchantNotificationsSqlAndSecurityTests : IClassFixture<Cat
                     "JOD",
                     now);
                 await seedDb.SaveChangesAsync();
+                foreach (var ownerId in ownerIds)
+                {
+                    await TestMembershipSeedHelper.EnsureOwnerMembershipAsync(seedDb, store.Id, ownerId);
+                }
 
                 var outbox = await seedDb.MerchantNotificationOutboxMessages
                     .SingleAsync(message => message.StoreId == store.Id && message.AggregateId == orderId);
@@ -645,6 +651,11 @@ public sealed class MerchantNotificationsSqlAndSecurityTests : IClassFixture<Cat
 
         Assert.True((await userManager.CreateAsync(user, password)).Succeeded);
         Assert.True((await userManager.AddToRoleAsync(user, roleName)).Succeeded);
+        if (roleName == IdentityRoleNames.MerchantOwner)
+        {
+            await using var seedDb = _fixture.CreateDbContext();
+            await TestMembershipSeedHelper.EnsureOwnerMembershipAsync(seedDb, storeId, userId);
+        }
         return (userId, email);
     }
 
@@ -757,8 +768,7 @@ public sealed class MerchantNotificationsSqlAndSecurityTests : IClassFixture<Cat
         {
             await using var db = _fixture.CreateDbContext();
             await db.MerchantNotifications.Where(n => userIds.Contains(n.RecipientUserId)).ExecuteDeleteAsync();
-            await db.SessionTickets.Where(t => userIds.Contains(t.UserId)).ExecuteDeleteAsync();
-            await db.Users.Where(u => userIds.Contains(u.Id)).ExecuteDeleteAsync();
+            await _fixture.DeleteUsersAsync(userIds);
         }
         await _fixture.DeleteStoresAsync(storeIds);
     }

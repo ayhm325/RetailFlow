@@ -199,6 +199,44 @@ public sealed partial class AuthService
                 throw BuildIdentityOperationException(roleResult);
             }
 
+            var createdAtUtc = user.CreatedAtUtc;
+            var merchantAccountId = await _dbContext.Stores
+                .AsNoTracking()
+                .Where(s => s.Id == storeId)
+                .Select(s => (Guid?)s.MerchantAccountId)
+                .SingleOrDefaultAsync(cancellationToken)
+                ?? throw new InvalidOperationException($"Store '{storeId}' was not found.");
+
+            // F-01: Provision via explicit internal system provisioning contracts (zero bypass flags).
+            var accountMembershipResult = await _merchantMembershipProvisioning.CreateForSystemProvisioningAsync(
+                merchantAccountId,
+                user.Id,
+                MerchantAccountMembershipRole.Owner,
+                actor?.UserId,
+                reason: null,
+                cancellationToken);
+            if (!accountMembershipResult.Succeeded)
+            {
+                await tx.RollbackAsync(CancellationToken.None);
+                throw new InvalidOperationException(
+                    $"Failed to provision MerchantAccountMembership ({accountMembershipResult.ErrorCode}): {accountMembershipResult.ErrorMessage}");
+            }
+
+            var storeMembershipResult = await _storeMembershipProvisioning.AssignForSystemProvisioningAsync(
+                merchantAccountId,
+                storeId,
+                accountMembershipResult.Value!.Id,
+                StoreMembershipRole.StoreManager,
+                actor?.UserId,
+                reason: null,
+                cancellationToken);
+            if (!storeMembershipResult.Succeeded)
+            {
+                await tx.RollbackAsync(CancellationToken.None);
+                throw new InvalidOperationException(
+                    $"Failed to provision StoreMembership ({storeMembershipResult.ErrorCode}): {storeMembershipResult.ErrorMessage}");
+            }
+
             if (_auditLogService is not null)
             {
                 await _auditLogService.RecordAsync(

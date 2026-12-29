@@ -2,13 +2,13 @@ import http from 'k6/http';
 import { check } from 'k6';
 
 // RetailFlow storefront bootstrap and public catalog baseline (GAP-018).
-// The homepage scenario mirrors the independent reads used by NexaCore:
+// The homepage scenario mirrors the independent storefront reads:
 // identity, categories, brands, discounted products, and the main product rail.
 // A second scenario exercises delivery zones and catalog facets without inflating
 // the modeled homepage request count.
 //
 // Usage:
-//   k6 run -e BASE_URL=https://localhost:5001 -e STORE_SLUG=nexacore scripts/load-tests/retailflow-load-test.js
+//   k6 run -e BASE_URL=https://localhost:5001 -e STORE_SLUG=<store-slug> scripts/load-tests/retailflow-load-test.js
 //
 // Optional:
 //   -e PAGE_LOADS_PER_MINUTE=8 (default; 5 requests per page load)
@@ -24,7 +24,10 @@ import { check } from 'k6';
 // Increase rates deliberately for a controlled capacity/rate-limit exercise.
 
 const BASE_URL = __ENV.BASE_URL || 'https://localhost:5001';
-const STORE_SLUG = __ENV.STORE_SLUG || 'nexacore';
+const STORE_SLUG = (__ENV.STORE_SLUG || '').trim();
+if (!STORE_SLUG) {
+  throw new Error('STORE_SLUG environment variable is required (e.g. -e STORE_SLUG=<store-slug>).');
+}
 const PRODUCT_ID = __ENV.PRODUCT_ID || '';
 const PAGE_LOADS_PER_MINUTE = Number(__ENV.PAGE_LOADS_PER_MINUTE || 8);
 const CATALOG_READS_PER_MINUTE = Number(__ENV.CATALOG_READS_PER_MINUTE || 12);

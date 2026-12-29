@@ -12,6 +12,10 @@ internal sealed class StoreConfiguration : IEntityTypeConfiguration<Store>
         builder.ToTable("Stores", table =>
         {
             table.HasCheckConstraint(
+                "CK_Stores_Id_NotEmpty",
+                "[Id] <> '00000000-0000-0000-0000-000000000000'");
+
+            table.HasCheckConstraint(
                 "CK_Stores_StoreType",
                 "[StoreType] IN (1, 2)");
 

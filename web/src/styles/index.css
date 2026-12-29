@@ -3,16 +3,18 @@
 /* Shared foundation and component styles. */
 @import "./base/tokens.css";
 @import "./components/specular.css";
-@import "./components/storefront-atmosphere.css";
 
 /* Base application and feature styles, preserving the historical cascade. */
 @import "./retailflow.css";
 
-/* NexaCore tenant theme layers; order is intentional and documented. */
-@import "./themes/nexacore/refresh.css";
-@import "./themes/nexacore/nexacore-layout.css";
-@import "./themes/nexacore/commerce-polish.css";
-@import "./themes/nexacore/white-shell-polish.css";
+/* Storefront tenant theme layers; order is intentional and documented. */
+@import "./themes/storefront/refresh.css";
+@import "./themes/storefront/storefront-layout.css";
+@import "./themes/storefront/commerce-polish.css";
+@import "./themes/storefront/white-shell-polish.css";
 
 /* Platform Admin Console - scoped to html[data-console] and .rf-app-header--console. */
 @import "./features/platform-admin-console.css";
+
+/* Clean universal storefront overrides — strictly scoped to .rf-app-shell--store-customer. */
+@import "./themes/storefront/clean-universal-storefront.css";

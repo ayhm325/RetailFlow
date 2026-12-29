@@ -7,7 +7,7 @@
 - **Base / Crafted Commerce (`:root`):** Warm neutrals and oxblood primary for public/customer surfaces (`web/src/styles/base/tokens.css`).
 - **Merchant Workbench (`.rf-app-shell--merchant`, `.rf-merchant-shell`):** **RetailFlow Warm Editorial** (soft Cream / Soft Butter Yellow / Pale Peach ambient gradient `--merchant-canvas-gradient` over `#FBF3E4`, full-width sticky `#1F1D1A` top header with store brand, `Ctrl+K` quick search, storefront preview, language toggle, and notification bell, streamlined `220px` collapsible deep warm charcoal sidebar with floating edge collapse toggle, hidden scrollbar, warm amber `#E8C98A` section labels with hairline dividers, and sign-out footer, `#FFFFFF` / `#FFFDF9` clean hairline cards, `#22201D` deep charcoal primary CTAs, warm-harmonized semantic status pills, `#B86B35` terracotta / `#22201D` charcoal chart accents) in `web/src/styles/features/merchant-workspace.css`.
 - **Platform Admin Console (`:root[data-console="platform"]`):** Cool slate/indigo console (`web/src/styles/features/platform-admin-console.css`).
-- **NexaCore Storefront (`.rf-app-shell--nexacore`):** White canvas with retail red accent (`web/src/styles/themes/nexacore/`).
+- **Generic Storefront (`.rf-app-shell--storefront`):** Neutral charcoal & white canvas (`web/src/styles/themes/storefront/`), vertical-neutral across all stores (replaces the former experimental electronics storefront styling).
 
 ## 2. Localization, RTL/LTR & Typography (`web/src/lib/i18n.tsx`, `web/src/lib/format.ts`)
 

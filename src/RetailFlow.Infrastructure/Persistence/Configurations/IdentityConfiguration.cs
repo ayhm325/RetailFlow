@@ -14,6 +14,14 @@ internal sealed class RetailFlowIdentityUserConfiguration : IEntityTypeConfigura
         builder.ToTable("AspNetUsers");
 
         builder.Property(x => x.StoreId);
+        var storeIdForFk = builder.Property(x => x.StoreIdForForeignKey)
+            .HasComputedColumnSql(
+                "ISNULL([StoreId], CONVERT(uniqueidentifier, '00000000-0000-0000-0000-000000000000'))",
+                stored: true)
+            .ValueGeneratedOnAdd()
+            .IsRequired();
+        storeIdForFk.Metadata.SetBeforeSaveBehavior(Microsoft.EntityFrameworkCore.Metadata.PropertySaveBehavior.Ignore);
+        storeIdForFk.Metadata.SetAfterSaveBehavior(Microsoft.EntityFrameworkCore.Metadata.PropertySaveBehavior.Ignore);
         builder.Property(x => x.Email).HasMaxLength(256).IsRequired();
         builder.Property(x => x.NormalizedEmail).HasMaxLength(256).IsRequired();
         builder.Property(x => x.DisplayName).HasMaxLength(150).IsRequired();
@@ -37,6 +45,9 @@ internal sealed class RetailFlowIdentityUserConfiguration : IEntityTypeConfigura
             .IsUnique()
             .HasFilter("[StoreId] IS NULL")
             .HasDatabaseName("UX_AspNetUsers_Platform_NormalizedEmail");
+
+        builder.HasAlternateKey(x => new { x.StoreIdForForeignKey, x.Id })
+            .HasName("AK_AspNetUsers_StoreIdForFk_Id");
 
         builder.HasOne<Store>()
             .WithMany()

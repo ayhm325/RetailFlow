@@ -20,6 +20,8 @@ $env:RETAILFLOW_CONNECTION = "Server=localhost;Database=RetailFlowProduct;Truste
 
 أو استخدم `ConnectionStrings__RetailFlow`. في `Development` يوجد fallback إلى `Server=.;Database=RetailFlowProduct;...` عند غياب المفتاحين. لا تستخدم بيانات اتصال حقيقية في scripts committed.
 
+> **حالة قاعدة التطوير المحلية (`2026-12-29`):** أُعيد إنشاء `localhost/RetailFlowProduct` (خادم `Ayhm`، المثيل الافتراضي `MSSQLSERVER`) بشكل نظيف (`create_date: 2026-12-29 15:58:48.917`) وتطبيق جميع الهجرات الـ **`56`** من الصفر بنجاح (آخر هجرة: `20261229122316_AddMerchantAccountFoundingOwnerGovernance`، `0` تغييرات نموذج معلّقة). تحتوي القاعدة على `56` جدول مستخدم و`10/10` triggers مفعّلة، وصفوف مرجعية مولّدة بالهجرات فقط (`AspNetRoles = 3`، `Currencies = 8`) مع `0` صفوف في جداول المتاجر والمستخدمين والمنتجات والطلبات.
+
 ### تشغيل الاختبارات التكاملية (`RetailFlow.Api.IntegrationTests`)
 
 تستخدم الاختبارات التكاملية `DisposableSqlTestDatabase.cs` الذي يتحقق من متغيري البيئة التاليين لإنشاء قواعد بيانات مؤقتة معزولة على الخادم المحلي:

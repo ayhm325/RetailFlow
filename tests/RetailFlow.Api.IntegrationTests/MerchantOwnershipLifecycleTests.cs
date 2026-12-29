@@ -57,19 +57,31 @@ public sealed class MerchantOwnershipLifecycleTests
                 storeId, new CreateMerchantUserCommand("owner2@rf11.test", "Owner 2", "ValidStrong!Password99"), actor, CancellationToken.None)).UserId;
         }
 
-        // Simultaneous cross-deactivation: Owner 1 deactivates Owner 2 AND Owner 2 deactivates Owner 1.
+        // Simultaneous deactivation as authenticated PlatformAdmin: verifies L2/L4/L6 last-active-owner serialization.
+        Guid platformAdminId;
+        await using (var adminScope = factory.Services.CreateAsyncScope())
+        {
+            var authSvc = adminScope.ServiceProvider.GetRequiredService<IAuthService>();
+            platformAdminId = (await authSvc.EnsurePlatformAdminAsync(
+                "pa@rf11.test", "PA RF11", "ValidStrong!Password99", CancellationToken.None))!.Value;
+        }
+
         var t1 = Task.Run(async () =>
         {
             await using var s = factory.Services.CreateAsyncScope();
-            var auth = s.ServiceProvider.GetRequiredService<IAuthService>();
-            return await auth.DeactivateMerchantOwnerAsync(storeId, owner2Id, owner1Id, "owner1@rf11.test", CancellationToken.None, "remove peer");
+            var auth = ActivatorUtilities.CreateInstance<AuthService>(
+                s.ServiceProvider,
+                TestCurrentActorAccessor.ForPlatformAdmin(platformAdminId));
+            return await auth.DeactivateMerchantOwnerAsync(storeId, owner2Id, platformAdminId, "pa@rf11.test", CancellationToken.None, "remove peer");
         });
 
         var t2 = Task.Run(async () =>
         {
             await using var s = factory.Services.CreateAsyncScope();
-            var auth = s.ServiceProvider.GetRequiredService<IAuthService>();
-            return await auth.DeactivateMerchantOwnerAsync(storeId, owner1Id, owner2Id, "owner2@rf11.test", CancellationToken.None, "remove peer");
+            var auth = ActivatorUtilities.CreateInstance<AuthService>(
+                s.ServiceProvider,
+                TestCurrentActorAccessor.ForPlatformAdmin(platformAdminId));
+            return await auth.DeactivateMerchantOwnerAsync(storeId, owner1Id, platformAdminId, "pa@rf11.test", CancellationToken.None, "remove peer");
         });
 
         var results = await Task.WhenAll(t1, t2);
@@ -134,12 +146,22 @@ public sealed class MerchantOwnershipLifecycleTests
                 SessionTicket.Create("temp-cust-ticket", tempCustId, tempStoreId, [2], now.AddHours(1), now, now, now.AddHours(4)),
                 SessionTicket.Create("sec-cust-ticket", secCustId, secStoreId, [3], now.AddHours(1), now, now, now.AddHours(4)));
             await db.SaveChangesAsync();
+        }
 
-            // 1. Temporary suspension preserves pending invitation + customer ticket.
-            Assert.True(await storeService.SuspendStoreAsync(tempStoreId, actor, "Temporary maintenance window", StoreSuspensionKind.Temporary, CancellationToken.None));
+        var suspActor = new PlatformAuditActor(adminId, "admin@rf11.test", "corr-susp", "127.0.0.1");
 
-            // 2. Security suspension revokes pending invitation + deletes customer ticket (preserves platform ticket).
-            Assert.True(await storeService.SuspendStoreAsync(secStoreId, actor, "Suspected account compromise", StoreSuspensionKind.Security, CancellationToken.None));
+        // 1. Temporary suspension (fresh scope, matching HTTP request lifetime so background outbox writes never leave stale tracked invitations).
+        await using (var tempScope = factory.Services.CreateAsyncScope())
+        {
+            var svc = tempScope.ServiceProvider.GetRequiredService<IPlatformStoreService>();
+            Assert.True(await svc.SuspendStoreAsync(tempStoreId, suspActor, "Temporary maintenance window", StoreSuspensionKind.Temporary, CancellationToken.None));
+        }
+
+        // 2. Security suspension (fresh scope) revokes pending invitation + deletes customer ticket (preserves platform ticket).
+        await using (var secScope = factory.Services.CreateAsyncScope())
+        {
+            var svc = secScope.ServiceProvider.GetRequiredService<IPlatformStoreService>();
+            Assert.True(await svc.SuspendStoreAsync(secStoreId, suspActor, "Suspected account compromise", StoreSuspensionKind.Security, CancellationToken.None));
         }
 
         await using var verifyDb = CreateDbContext(testDb.TargetConnectionString);
@@ -536,7 +558,7 @@ public sealed class MerchantOwnershipLifecycleTests
         await using var testDb = await DisposableSqlTestDatabase.CreateAsync();
         await using var factory = CreateDevelopmentFactory(testDb.TargetConnectionString);
 
-        var adminId = Guid.NewGuid();
+        Guid adminId;
         Guid storeId;
         Guid invId;
         string tokenA;
@@ -548,6 +570,13 @@ public sealed class MerchantOwnershipLifecycleTests
         {
             var db = setup.ServiceProvider.GetRequiredService<RetailFlowDbContext>();
             await db.Database.MigrateAsync();
+
+            var authService = setup.ServiceProvider.GetRequiredService<IAuthService>();
+            adminId = (await authService.EnsurePlatformAdminAsync(
+                "admin@rf15.test",
+                "RFPM02 Admin",
+                "ValidStrong!Password99",
+                CancellationToken.None))!.Value;
 
             var storeService = setup.ServiceProvider.GetRequiredService<IPlatformStoreService>();
             var actor = new PlatformAuditActor(adminId, "admin@rf15.test", "corr-rfpm02-setup", "127.0.0.1");

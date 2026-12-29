@@ -1,0 +1,312 @@
+/*
+ * Multi-vertical storefront presentation foundation.
+ * Scoped exclusively to public customer storefront routes; never target shared
+ * application, Merchant Dashboard, or Platform Admin surfaces.
+ */
+.rf-app-shell--storefront {
+  --rf-storefront-ink: var(--foreground);
+  --rf-storefront-muted: var(--muted-foreground);
+  --rf-storefront-surface: var(--card);
+  --rf-storefront-border: var(--border);
+  --rf-storefront-accent: var(--primary);
+}
+
+.rf-app-shell--storefront .rf-storefront-page--storefront {
+  width: min(100% - 2rem, 90rem);
+  padding-block: clamp(1.25rem, 3vw, 3rem);
+}
+
+.rf-app-shell--storefront .rf-storefront-page--storefront > * + * {
+  margin-block-start: clamp(1.25rem, 2.5vw, 2rem) !important;
+}
+
+.rf-app-shell--storefront .rf-store-hero {
+  border: 1px solid color-mix(in srgb, var(--rf-storefront-accent) 16%, var(--rf-storefront-border));
+  border-radius: clamp(1.25rem, 2.4vw, 2rem);
+  background:
+    radial-gradient(circle at 12% 10%, color-mix(in srgb, var(--accent) 16%, transparent), transparent 19rem),
+    linear-gradient(118deg, #fffdf9 0%, #f8f1e7 58%, #f1e4d5 100%);
+  box-shadow: 0 22px 55px -42px rgba(48, 31, 26, .5);
+}
+
+.rf-app-shell--storefront .rf-store-hero::before,
+.rf-app-shell--storefront .rf-store-hero::after {
+  border-color: color-mix(in srgb, var(--rf-storefront-accent) 13%, transparent);
+}
+
+.rf-app-shell--storefront .rf-store-hero__inner {
+  display: grid;
+  min-height: clamp(18rem, 31vw, 23rem);
+  grid-template-columns: minmax(0, 1fr) minmax(9rem, 15rem);
+  align-items: center;
+  gap: clamp(1.25rem, 4vw, 3.5rem);
+  padding: clamp(1.5rem, 4vw, 3.25rem);
+}
+
+.rf-app-shell--storefront .rf-store-hero__copy {
+  display: grid;
+  justify-items: start;
+  gap: clamp(.8rem, 1.6vw, 1.15rem);
+  max-width: 48rem;
+}
+
+.rf-app-shell--storefront .rf-store-hero__eyebrow {
+  color: var(--rf-storefront-accent);
+  font-size: .7rem;
+  font-weight: 700;
+  letter-spacing: .1em;
+}
+
+.rf-app-shell--storefront .rf-store-hero__title {
+  max-width: 100%;
+  color: var(--rf-storefront-ink);
+  font-size: clamp(2rem, 5vw, 4.25rem);
+  font-weight: 700;
+  line-height: 1.12;
+  letter-spacing: 0;
+  overflow-wrap: anywhere;
+  text-wrap: balance;
+}
+
+.rf-app-shell--storefront .rf-store-hero__description {
+  max-width: 39rem;
+  margin: 0;
+  color: var(--rf-storefront-muted);
+  font-size: clamp(.92rem, 1.25vw, 1.05rem);
+  line-height: 1.9;
+}
+
+.rf-app-shell--storefront .rf-store-hero__facts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .55rem;
+}
+
+.rf-app-shell--storefront .rf-store-hero__fact {
+  display: inline-flex;
+  min-height: 2.25rem;
+  align-items: center;
+  gap: .35rem;
+  border: 1px solid color-mix(in srgb, var(--rf-storefront-border) 82%, transparent);
+  border-radius: 999px;
+  background: rgba(255, 253, 249, .78);
+  padding: .35rem .8rem;
+  color: var(--rf-storefront-muted);
+  font-size: .75rem;
+  font-weight: 500;
+}
+
+.rf-app-shell--storefront .rf-store-hero__fact strong {
+  color: var(--rf-storefront-ink);
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+}
+
+.rf-app-shell--storefront .rf-store-hero__browse {
+  min-height: 2.85rem;
+  border: 1px solid color-mix(in srgb, var(--rf-storefront-accent) 18%, transparent);
+  border-radius: 999px;
+  background: var(--rf-storefront-accent);
+  padding-inline: 1.25rem;
+  color: var(--primary-foreground);
+  box-shadow: 0 9px 22px -14px color-mix(in srgb, var(--rf-storefront-accent) 75%, transparent);
+}
+
+.rf-app-shell--storefront .rf-store-hero__browse:hover {
+  background: color-mix(in srgb, var(--rf-storefront-accent) 88%, #261d1b);
+}
+
+.rf-app-shell--storefront .rf-store-hero__visual {
+  position: relative;
+  display: grid;
+  width: clamp(9rem, 18vw, 14rem);
+  aspect-ratio: 1;
+  place-items: center;
+  justify-self: center;
+  overflow: hidden;
+  border: 1px solid rgba(132, 43, 59, .12);
+  border-radius: 2rem;
+  background: linear-gradient(145deg, rgba(255,255,255,.88), rgba(239,225,208,.82));
+  box-shadow: 0 24px 48px -34px rgba(47, 31, 26, .42);
+}
+
+.rf-app-shell--storefront .rf-store-hero__visual::before,
+.rf-app-shell--storefront .rf-store-hero__visual::after {
+  position: absolute;
+  width: 78%;
+  aspect-ratio: 1;
+  border: 1px solid rgba(132, 43, 59, .12);
+  border-radius: 50%;
+  content: "";
+  pointer-events: none;
+}
+
+.rf-app-shell--storefront .rf-store-hero__visual::after {
+  width: 56%;
+  border-color: rgba(169, 111, 73, .2);
+}
+
+.rf-app-shell--storefront .rf-store-hero__logo {
+  position: relative;
+  z-index: 1;
+  width: 72%;
+  height: 72%;
+  border: 0;
+  border-radius: 1.25rem;
+  background: transparent;
+  object-fit: contain;
+  box-shadow: none;
+}
+
+.rf-app-shell--storefront .rf-store-hero__monogram {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  width: 5.5rem;
+  aspect-ratio: 1;
+  place-items: center;
+  border-radius: 1.5rem;
+  background: var(--rf-storefront-accent);
+  color: var(--primary-foreground);
+  font-size: clamp(2.5rem, 6vw, 4rem);
+  font-weight: 700;
+  line-height: 1;
+}
+
+.rf-app-shell--storefront .rf-category-showcase--storefront .rf-category-showcase__tile {
+  border-color: var(--rf-storefront-border);
+  border-radius: 1.15rem;
+  background: var(--rf-storefront-surface);
+  box-shadow: 0 8px 22px -20px rgba(38, 29, 27, .38);
+}
+
+.rf-app-shell--storefront .rf-category-showcase--storefront .rf-category-showcase__tile:hover,
+.rf-app-shell--storefront .rf-category-showcase--storefront .rf-category-showcase__tile:focus-visible {
+  border-color: color-mix(in srgb, var(--rf-storefront-accent) 38%, var(--rf-storefront-border));
+  background: #fffaf4;
+}
+
+.rf-app-shell--storefront .rf-category-showcase--storefront .rf-category-showcase__name {
+  color: var(--rf-storefront-ink);
+  font-weight: 600;
+}
+
+.rf-app-shell--storefront .rf-category-showcase--storefront .rf-category-showcase__symbol svg {
+  color: var(--rf-storefront-accent);
+  filter: none;
+}
+
+.rf-app-shell--storefront .rf-sf-deals,
+.rf-app-shell--storefront .rf-sf-arrivals,
+.rf-app-shell--storefront .rf-sf-brands {
+  border-color: var(--rf-storefront-border);
+}
+
+.rf-app-shell--storefront .rf-sf-deals {
+  border: 1px solid var(--rf-storefront-border);
+  border-radius: 1.5rem;
+  background: linear-gradient(145deg, #fffdfa, #f8f3eb);
+  padding: clamp(1rem, 2vw, 1.5rem);
+}
+
+.rf-app-shell--storefront .rf-sf-deals__heading h2,
+.rf-app-shell--storefront .rf-sf-arrivals__heading h2,
+.rf-app-shell--storefront .rf-sf-brands__heading h2,
+.rf-app-shell--storefront .rf-category-showcase--storefront .rf-category-showcase__heading h2 {
+  color: var(--rf-storefront-ink);
+  font-weight: 650;
+  letter-spacing: 0;
+}
+
+.rf-app-shell--storefront .rf-sf-deals__heading p,
+.rf-app-shell--storefront .rf-sf-arrivals .rf-section-eyebrow,
+.rf-app-shell--storefront .rf-sf-brands__heading p,
+.rf-app-shell--storefront .rf-category-showcase--storefront .rf-section-eyebrow {
+  color: var(--rf-storefront-muted);
+}
+
+.rf-app-shell--storefront .rf-sf-deals__icon {
+  border-color: color-mix(in srgb, var(--rf-storefront-accent) 18%, var(--rf-storefront-border));
+  background: #f5e9dc;
+  color: var(--rf-storefront-accent);
+}
+
+.rf-app-shell--storefront .rf-store-footer--storefront {
+  border-top: 1px solid rgba(255, 250, 244, .1);
+  background:
+    radial-gradient(ellipse 70% 55% at 50% 0%, rgba(169, 111, 73, .18), transparent 70%),
+    linear-gradient(180deg, #2b211f 0%, #211918 100%);
+  color: #f8f1e8;
+}
+
+.rf-app-shell--storefront .rf-store-footer--storefront .rf-store-footer__topline {
+  height: 3px;
+  background: linear-gradient(90deg, transparent, #a96f49 28%, #f0d5b8 50%, #a96f49 72%, transparent);
+}
+
+.rf-app-shell--storefront .rf-store-footer--storefront .rf-footer-contact-badges svg,
+.rf-app-shell--storefront .rf-store-footer--storefront .rf-footer-contact svg {
+  color: #e5bd96;
+}
+
+.rf-app-shell--storefront .rf-store-footer--storefront .rf-footer-explore-shortcuts a {
+  border-color: rgba(229, 189, 150, .32);
+  color: #f0d5b8;
+}
+
+.rf-app-shell--storefront .rf-store-footer--storefront .rf-footer-explore-shortcuts a:hover {
+  border-color: rgba(229, 189, 150, .65);
+  background: rgba(229, 189, 150, .1);
+  color: #fffaf4;
+}
+
+@media (max-width: 640px) {
+  .rf-app-shell--storefront .rf-storefront-page--storefront {
+    width: min(100% - 1.25rem, 90rem);
+  }
+
+  .rf-app-shell--storefront .rf-store-hero__inner {
+    min-height: 0;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 1rem;
+    padding: 1.25rem;
+  }
+
+  .rf-app-shell--storefront .rf-store-hero__copy {
+    grid-row: 2;
+  }
+
+  .rf-app-shell--storefront .rf-store-hero__visual {
+    grid-row: 1;
+    width: 5.5rem;
+    justify-self: start;
+    border-radius: 1.15rem;
+  }
+
+  .rf-app-shell--storefront .rf-store-hero__monogram {
+    width: 2.75rem;
+    border-radius: .85rem;
+    font-size: 2rem;
+  }
+
+  .rf-app-shell--storefront .rf-store-hero__title {
+    font-size: clamp(1.8rem, 9vw, 2.65rem);
+  }
+
+  .rf-app-shell--storefront .rf-store-hero__description {
+    font-size: .9rem;
+  }
+
+  .rf-app-shell--storefront .rf-store-hero__browse {
+    width: 100%;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .rf-app-shell--storefront .rf-store-hero__browse,
+  .rf-app-shell--storefront .rf-category-showcase--storefront .rf-category-showcase__tile {
+    transition: none !important;
+    animation: none !important;
+  }
+}

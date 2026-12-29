@@ -39,7 +39,7 @@ export function AppHeader({
     cartAccessibleLabel,
     showLogo,
     setFailedLogoUrl,
-    isNexaCore,
+    isStorefront,
     basePath,
     savedPath,
     comparePath,
@@ -262,18 +262,18 @@ export function AppHeader({
 
   return (
     <>
-      <header ref={headerRef} className={`rf-store-header sticky top-0 z-40 ${isNexaCore ? 'rf-store-header--nexacore' : ''}`}>
+      <header ref={headerRef} className={`rf-store-header sticky top-0 z-40 ${isStorefront ? 'rf-store-header--storefront' : ''}`}>
         <div className="rf-store-header__utility">
           <div className="mx-auto flex max-w-[90rem] items-center justify-between gap-3 px-4 sm:px-6">
-            {isNexaCore ? (
+            {isStorefront ? (
               <>
-                <div className="rf-nexa-utility-links">
+                <div className="rf-sf-utility-links">
                   {store?.contactPhone && <a href={`tel:${store.contactPhone}`} dir="ltr">{isAr ? 'اتصل بنا' : 'Call us'}</a>}
                   {store?.contactPhone && store?.contactEmail && <i aria-hidden="true" />}
                   {store?.contactEmail && <a href={`mailto:${store.contactEmail}`}>{isAr ? 'راسلنا' : 'Email us'}</a>}
                   {!store?.contactPhone && !store?.contactEmail && <span>{isAr ? 'المتجر الإلكتروني' : 'Online store'}</span>}
                 </div>
-                <div className="rf-nexa-utility-meta">
+                <div className="rf-sf-utility-meta">
                   <span><bdi dir="ltr">{store?.currencyCode ?? 'JOD'}</bdi></span>
                 </div>
               </>
@@ -308,25 +308,18 @@ export function AppHeader({
               <a
                 href={basePath}
                 onClick={event => followLocalLink(event, basePath, onNavigate, closeFloatingUi)}
-                className={`rf-store-header__brand ${isNexaCore ? 'rf-store-header__brand--nexa' : ''}`}
-                aria-label={isNexaCore ? (store?.storeName ?? 'RetailFlow') : undefined}
+                className={`rf-store-header__brand ${isStorefront ? 'rf-store-header__brand--storefront' : ''}`}
               >
-                {isNexaCore ? (
-                  <img className="rf-store-header__wordmark" src="/brand/nexacore/logo.svg" alt="NexaCore — Your Tech. Our Core." />
-                ) : (
-                  <>
-                    <span className="rf-store-header__brand-mark">
-                      {showLogo ? <img src={store!.logoUrl!} alt="" onError={() => setFailedLogoUrl(store!.logoUrl!)} /> : <Store className="size-5" aria-hidden="true" />}
-                    </span>
-                    <span className="min-w-0"><bdi dir="auto" className="block truncate">{store?.storeName ?? 'RetailFlow'}</bdi><small>{isAr ? 'المتجر الإلكتروني' : 'ONLINE STORE'}</small></span>
-                  </>
-                )}
+                <span className="rf-store-header__brand-mark">
+                  {showLogo ? <img src={store!.logoUrl!} alt="" onError={() => setFailedLogoUrl(store!.logoUrl!)} /> : <Store className="size-5" aria-hidden="true" />}
+                </span>
+                <span className="min-w-0"><bdi dir="auto" className="block truncate">{store?.storeName ?? 'RetailFlow'}</bdi><small>{isAr ? 'المتجر الإلكتروني' : 'ONLINE STORE'}</small></span>
               </a>
             </div>
 
             <AppHeaderSearch
               isAr={isAr}
-              isNexaCore={isNexaCore}
+              isStorefront={isStorefront}
               locale={locale}
               basePath={basePath}
               searchWrapId={searchWrapId}
@@ -350,7 +343,7 @@ export function AppHeader({
 
             <AppHeaderActions
               isAr={isAr}
-              isNexaCore={isNexaCore}
+              isStorefront={isStorefront}
               user={user}
               activePath={activePath}
               basePath={basePath}
@@ -381,7 +374,7 @@ export function AppHeader({
 
         <AppHeaderCategoryNav
           isAr={isAr}
-          isNexaCore={isNexaCore}
+          isStorefront={isStorefront}
           store={store}
           user={user}
           activePath={activePath}

@@ -256,7 +256,7 @@ public static partial class MerchantEndpoints
                     actorId);
             SetOrderETag(response, order.Version);
             return TypedResults.Ok(order);
-        });
+        }).AddEndpointFilter<RequireStoreManagerEndpointFilter>();
 
         group.MapPost("/orders/{orderId:guid}/cancel", async Task<IResult> (
             Guid orderId,

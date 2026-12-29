@@ -88,9 +88,7 @@ public sealed class PasswordPolicyHardeningTests : IClassFixture<CatalogSqlTestF
 
     private async Task CleanupUsersAsync(params Guid[] userIds)
     {
-        await using var db = _fixture.CreateDbContext();
-        await db.SessionTickets.Where(t => userIds.Contains(t.UserId)).ExecuteDeleteAsync();
-        await db.Users.Where(u => userIds.Contains(u.Id)).ExecuteDeleteAsync();
+        await _fixture.DeleteUsersAsync(userIds);
     }
 
     [Fact]

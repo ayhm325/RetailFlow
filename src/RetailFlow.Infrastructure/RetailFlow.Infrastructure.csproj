@@ -8,6 +8,7 @@
 
   <ItemGroup>
     <InternalsVisibleTo Include="RetailFlow.Api.IntegrationTests" />
+    <InternalsVisibleTo Include="RetailFlow.E2E.Seeder" />
   </ItemGroup>
 
   <ItemGroup>

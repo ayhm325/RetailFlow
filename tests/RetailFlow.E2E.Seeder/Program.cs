@@ -149,6 +149,7 @@ var merchantUser = await EnsureStoreUserAsync(
     "E2E Merchant",
     IdentityRoleNames.MerchantOwner);
 
+await EnsureOwnerMembershipsAsync(db, storeA, merchantUser.Id, now, designateAsFoundingOwner: true);
 await ConfigureTotpMfaAsync(userManager, db, merchantUser, merchantTotpSecret, "merchant");
 
 // Optional equal peer MerchantOwner on Store A for live ownership-lifecycle E2E (ADR-020 / ADR-021).
@@ -177,6 +178,8 @@ if (!string.IsNullOrWhiteSpace(merchantPeerEmail) || !string.IsNullOrWhiteSpace(
         throw new InvalidOperationException(
             $"Failed to update E2E peer merchant owner state: {string.Join(", ", peerUpdateResult.Errors.Select(e => e.Code))}");
     }
+
+    await EnsureOwnerMembershipsAsync(db, storeA, peerUser.Id, now);
 }
 
 // Optional isolated PlatformAdmin identity for CI RBAC & Admin Console E2E (requires all 3 env vars together).
@@ -318,6 +321,161 @@ static async Task<RetailFlowIdentityUser> EnsureStoreUserAsync(
     }
 
     return user;
+}
+
+static async Task EnsureOwnerMembershipsAsync(
+    RetailFlowDbContext db,
+    Store store,
+    Guid userId,
+    DateTimeOffset nowUtc,
+    bool designateAsFoundingOwner = false)
+{
+    var accountMembership = await db.MerchantAccountMemberships
+        .AsNoTracking()
+        .FirstOrDefaultAsync(m => m.MerchantAccountId == store.MerchantAccountId && m.UserId == userId);
+
+    if (accountMembership is not null)
+    {
+        if (accountMembership.Status != MembershipStatus.Active)
+        {
+            throw new InvalidOperationException(
+                $"E2E seeder refused to use non-active MerchantAccountMembership '{accountMembership.Id}' (Status={accountMembership.Status}) for user '{userId}'.");
+        }
+
+        if (accountMembership.Role != MerchantAccountMembershipRole.Owner)
+        {
+            throw new InvalidOperationException(
+                $"E2E seeder refused to use MerchantAccountMembership '{accountMembership.Id}' with unexpected role '{accountMembership.Role}' (expected Owner).");
+        }
+    }
+
+    var storeMembership = accountMembership is null
+        ? null
+        : await db.StoreMemberships
+            .AsNoTracking()
+            .FirstOrDefaultAsync(m => m.StoreId == store.Id && m.MerchantAccountMembershipId == accountMembership.Id);
+
+    if (storeMembership is not null)
+    {
+        if (storeMembership.MerchantAccountId != store.MerchantAccountId)
+        {
+            throw new InvalidOperationException(
+                $"E2E seeder detected inconsistent StoreMembership '{storeMembership.Id}' MerchantAccountId.");
+        }
+
+        if (storeMembership.Status != MembershipStatus.Active)
+        {
+            throw new InvalidOperationException(
+                $"E2E seeder refused to use non-active StoreMembership '{storeMembership.Id}' (Status={storeMembership.Status}) for user '{userId}'.");
+        }
+
+        if (storeMembership.Role != StoreMembershipRole.StoreManager)
+        {
+            throw new InvalidOperationException(
+                $"E2E seeder refused to use StoreMembership '{storeMembership.Id}' with unexpected role '{storeMembership.Role}' (expected StoreManager).");
+        }
+    }
+
+    var needsFoundingOwnerDesignation = false;
+    if (designateAsFoundingOwner)
+    {
+        var currentFoId = await db.MerchantAccounts
+            .AsNoTracking()
+            .Where(a => a.Id == store.MerchantAccountId)
+            .Select(a => a.FoundingOwnerMembershipId)
+            .SingleAsync();
+
+        if (currentFoId.HasValue)
+        {
+            if (accountMembership is null || currentFoId.Value != accountMembership.Id)
+            {
+                throw new InvalidOperationException(
+                    $"E2E seeder refused to overwrite existing FoundingOwnerMembershipId '{currentFoId.Value}' on account '{store.MerchantAccountId}'.");
+            }
+        }
+        else
+        {
+            needsFoundingOwnerDesignation = true;
+        }
+    }
+
+    if (accountMembership is not null && storeMembership is not null && !needsFoundingOwnerDesignation)
+    {
+        return;
+    }
+
+    IMerchantMembershipSystemProvisioning accountService = new MerchantMembershipService(db, TimeProvider.System);
+    IStoreMembershipSystemProvisioning storeService = new StoreMembershipService(db, TimeProvider.System);
+
+    await using var tx = await db.Database.BeginTransactionAsync();
+    if (needsFoundingOwnerDesignation)
+    {
+        await AppLockResourceFactory.AcquireAsync(
+            db,
+            tx,
+            AppLockResourceFactory.MerchantAccountOwnerSet(store.MerchantAccountId),
+            AppLockMode.Exclusive,
+            CancellationToken.None);
+    }
+
+    if (accountMembership is null)
+    {
+        var acctResult = await accountService.CreateForSystemProvisioningAsync(
+            store.MerchantAccountId,
+            userId,
+            MerchantAccountMembershipRole.Owner,
+            candidateHumanActorUserId: null,
+            reason: null,
+            CancellationToken.None);
+        if (!acctResult.Succeeded)
+        {
+            await tx.RollbackAsync();
+            throw new InvalidOperationException(
+                $"E2E seeder failed to create MerchantAccountMembership ({acctResult.ErrorCode}): {acctResult.ErrorMessage}");
+        }
+
+        accountMembership = acctResult.Value!;
+    }
+
+    if (storeMembership is null)
+    {
+        var storeResult = await storeService.AssignForSystemProvisioningAsync(
+            store.MerchantAccountId,
+            store.Id,
+            accountMembership.Id,
+            StoreMembershipRole.StoreManager,
+            candidateHumanActorUserId: null,
+            reason: null,
+            CancellationToken.None);
+        if (!storeResult.Succeeded)
+        {
+            await tx.RollbackAsync();
+            throw new InvalidOperationException(
+                $"E2E seeder failed to assign StoreMembership ({storeResult.ErrorCode}): {storeResult.ErrorMessage}");
+        }
+    }
+
+    if (needsFoundingOwnerDesignation)
+    {
+        var account = await db.MerchantAccounts
+            .SingleAsync(a => a.Id == store.MerchantAccountId);
+        if (account.FoundingOwnerMembershipId.HasValue)
+        {
+            if (account.FoundingOwnerMembershipId.Value != accountMembership.Id)
+            {
+                await tx.RollbackAsync();
+                throw new InvalidOperationException(
+                    $"E2E seeder refused to overwrite existing FoundingOwnerMembershipId '{account.FoundingOwnerMembershipId.Value}' on account '{store.MerchantAccountId}'.");
+            }
+        }
+        else
+        {
+            account.DesignateInitialFoundingOwner(accountMembership);
+            await db.SaveChangesAsync();
+        }
+    }
+
+    await tx.CommitAsync();
 }
 
 static async Task<RetailFlowIdentityUser> EnsurePlatformAdminUserAsync(

@@ -934,6 +934,155 @@ namespace RetailFlow.Infrastructure.Persistence.Migrations
                         });
                 });
 
+            modelBuilder.Entity("RetailFlow.Domain.Identity.LegacyOwnerInvitationProvenance", b =>
+                {
+                    b.Property<Guid>("InvitationId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTimeOffset>("MigratedAtUtc")
+                        .HasPrecision(3)
+                        .HasColumnType("datetimeoffset(3)");
+
+                    b.Property<string>("MigrationId")
+                        .IsRequired()
+                        .HasMaxLength(150)
+                        .HasColumnType("nvarchar(150)");
+
+                    b.HasKey("InvitationId")
+                        .HasName("PK_LegacyOwnerInvitationProvenance");
+
+                    b.ToTable("LegacyOwnerInvitationProvenance", (string)null);
+                });
+
+            modelBuilder.Entity("RetailFlow.Domain.Identity.MembershipAuditLog", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("Action")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<Guid>("ActorUserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTimeOffset>("CreatedAtUtc")
+                        .HasPrecision(3)
+                        .HasColumnType("datetimeoffset(3)");
+
+                    b.Property<Guid>("MerchantAccountId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid?>("MerchantAccountMembershipId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<short?>("NewRole")
+                        .HasColumnType("smallint");
+
+                    b.Property<short?>("NewStatus")
+                        .HasColumnType("smallint");
+
+                    b.Property<short?>("PreviousRole")
+                        .HasColumnType("smallint");
+
+                    b.Property<short?>("PreviousStatus")
+                        .HasColumnType("smallint");
+
+                    b.Property<string>("Reason")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<Guid?>("StoreId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid?>("StoreMembershipId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasKey("Id")
+                        .HasName("PK_MembershipAuditLogs");
+
+                    b.HasIndex("ActorUserId");
+
+                    b.HasIndex("StoreId");
+
+                    b.HasIndex("MerchantAccountId", "CreatedAtUtc")
+                        .HasDatabaseName("IX_MembershipAuditLogs_MerchantAccountId_CreatedAtUtc");
+
+                    b.HasIndex("MerchantAccountMembershipId", "CreatedAtUtc")
+                        .HasDatabaseName("IX_MembershipAuditLogs_AccountMembershipId_CreatedAtUtc");
+
+                    b.HasIndex("StoreMembershipId", "CreatedAtUtc")
+                        .HasDatabaseName("IX_MembershipAuditLogs_StoreMembershipId_CreatedAtUtc");
+
+                    b.ToTable("MembershipAuditLogs", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_MembershipAuditLogs_NewStatus", "[NewStatus] IS NULL OR [NewStatus] IN (1, 2, 3)");
+
+                            t.HasCheckConstraint("CK_MembershipAuditLogs_PreviousStatus", "[PreviousStatus] IS NULL OR [PreviousStatus] IN (1, 2, 3)");
+
+                            t.HasCheckConstraint("CK_MembershipAuditLogs_TargetNotNull", "[MerchantAccountMembershipId] IS NOT NULL OR [StoreMembershipId] IS NOT NULL");
+                        });
+                });
+
+            modelBuilder.Entity("RetailFlow.Domain.Identity.MerchantAccountMembership", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTimeOffset>("CreatedAtUtc")
+                        .HasPrecision(3)
+                        .HasColumnType("datetimeoffset(3)");
+
+                    b.Property<Guid>("MerchantAccountId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<short>("Role")
+                        .HasColumnType("smallint");
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
+                    b.Property<short>("Status")
+                        .HasColumnType("smallint");
+
+                    b.Property<DateTimeOffset?>("StatusChangedAtUtc")
+                        .HasPrecision(3)
+                        .HasColumnType("datetimeoffset(3)");
+
+                    b.Property<string>("StatusReason")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasKey("Id")
+                        .HasName("PK_MerchantAccountMemberships");
+
+                    b.HasAlternateKey("MerchantAccountId", "Id")
+                        .HasName("AK_MerchantAccountMemberships_AccountId_Id");
+
+                    b.HasIndex("MerchantAccountId", "UserId")
+                        .IsUnique()
+                        .HasDatabaseName("UX_MerchantAccountMemberships_MerchantAccountId_UserId");
+
+                    b.HasIndex("UserId", "Status")
+                        .HasDatabaseName("IX_MerchantAccountMemberships_UserId_Status");
+
+                    b.ToTable("MerchantAccountMemberships", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_MerchantAccountMemberships_Role", "[Role] IN (1, 2, 3)");
+
+                            t.HasCheckConstraint("CK_MerchantAccountMemberships_Status", "[Status] IN (1, 2, 3)");
+                        });
+
+                    b.HasAnnotation("SqlServer:UseSqlOutputClause", false);
+                });
+
             modelBuilder.Entity("RetailFlow.Domain.Identity.MerchantInvitation", b =>
                 {
                     b.Property<Guid>("Id")
@@ -956,8 +1105,14 @@ namespace RetailFlow.Infrastructure.Persistence.Migrations
                         .HasMaxLength(256)
                         .HasColumnType("nvarchar(256)");
 
+                    b.Property<short?>("InvitationScope")
+                        .HasColumnType("smallint");
+
                     b.Property<Guid>("InvitedByUserId")
                         .HasColumnType("uniqueidentifier");
+
+                    b.Property<short?>("MerchantAccountRole")
+                        .HasColumnType("smallint");
 
                     b.Property<string>("NormalizedEmail")
                         .IsRequired()
@@ -983,7 +1138,13 @@ namespace RetailFlow.Infrastructure.Persistence.Migrations
                     b.Property<byte>("Status")
                         .HasColumnType("tinyint");
 
-                    b.Property<Guid>("StoreId")
+                    b.Property<Guid?>("StoreId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<short?>("StoreMembershipRole")
+                        .HasColumnType("smallint");
+
+                    b.Property<Guid?>("TargetMerchantAccountId")
                         .HasColumnType("uniqueidentifier");
 
                     b.Property<byte[]>("TokenHash")
@@ -998,20 +1159,31 @@ namespace RetailFlow.Infrastructure.Persistence.Migrations
 
                     b.HasIndex("StoreId", "NormalizedEmail")
                         .IsUnique()
-                        .HasDatabaseName("UX_MerchantInvitations_StoreId_NormalizedEmail_Pending")
-                        .HasFilter("[Status] = 1");
+                        .HasDatabaseName("UX_MerchantInvitations_Store_NormalizedEmail_Pending")
+                        .HasFilter("[Status] = 1 AND [StoreId] IS NOT NULL");
 
                     b.HasIndex("StoreId", "Status")
                         .HasDatabaseName("IX_MerchantInvitations_StoreId_Status");
+
+                    b.HasIndex("TargetMerchantAccountId", "NormalizedEmail")
+                        .IsUnique()
+                        .HasDatabaseName("UX_MerchantInvitations_Account_NormalizedEmail_Pending")
+                        .HasFilter("[Status] = 1 AND [InvitationScope] = 1 AND [TargetMerchantAccountId] IS NOT NULL");
+
+                    b.HasIndex("TargetMerchantAccountId", "StoreId");
 
                     b.ToTable("MerchantInvitations", null, t =>
                         {
                             t.HasCheckConstraint("CK_MerchantInvitations_Role", "[Role] = 2");
 
+                            t.HasCheckConstraint("CK_MerchantInvitations_ScopeAndRoles", "([InvitationScope] IS NULL AND [StoreId] IS NOT NULL AND [MerchantAccountRole] IS NULL AND [StoreMembershipRole] IS NULL) OR ([InvitationScope] IS NOT NULL AND [InvitationScope] = 1 AND [TargetMerchantAccountId] IS NOT NULL AND [StoreId] IS NULL AND [MerchantAccountRole] IS NOT NULL AND [MerchantAccountRole] IN (1, 2, 3) AND [StoreMembershipRole] IS NULL) OR ([InvitationScope] IS NOT NULL AND [InvitationScope] = 2 AND [TargetMerchantAccountId] IS NOT NULL AND [StoreId] IS NOT NULL AND [StoreMembershipRole] IS NOT NULL AND [StoreMembershipRole] IN (1, 2) AND ([MerchantAccountRole] IS NULL OR [MerchantAccountRole] IN (1, 2, 3)))");
+
                             t.HasCheckConstraint("CK_MerchantInvitations_Status", "[Status] IN (1, 2, 3, 4)");
 
                             t.HasCheckConstraint("CK_MerchantInvitations_TokenHash_Len", "DATALENGTH([TokenHash]) = 32");
                         });
+
+                    b.HasAnnotation("SqlServer:UseSqlOutputClause", false);
                 });
 
             modelBuilder.Entity("RetailFlow.Domain.Identity.SessionTicket", b =>
@@ -1060,6 +1232,113 @@ namespace RetailFlow.Infrastructure.Persistence.Migrations
                     b.HasIndex("UserId");
 
                     b.ToTable("SessionTickets", (string)null);
+                });
+
+            modelBuilder.Entity("RetailFlow.Domain.Identity.StoreCustomerProfile", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid?>("AppUserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTimeOffset>("CreatedAtUtc")
+                        .HasPrecision(3)
+                        .HasColumnType("datetimeoffset(3)");
+
+                    b.Property<string>("DisplayName")
+                        .IsRequired()
+                        .HasMaxLength(150)
+                        .HasColumnType("nvarchar(150)");
+
+                    b.Property<string>("Email")
+                        .HasMaxLength(256)
+                        .HasColumnType("nvarchar(256)");
+
+                    b.Property<string>("Phone")
+                        .HasMaxLength(32)
+                        .HasColumnType("nvarchar(32)");
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
+                    b.Property<Guid>("StoreId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasKey("Id")
+                        .HasName("PK_StoreCustomerProfiles");
+
+                    b.HasIndex("StoreId", "AppUserId")
+                        .IsUnique()
+                        .HasDatabaseName("UX_StoreCustomerProfiles_StoreId_AppUserId")
+                        .HasFilter("[AppUserId] IS NOT NULL");
+
+                    b.ToTable("StoreCustomerProfiles", (string)null);
+                });
+
+            modelBuilder.Entity("RetailFlow.Domain.Identity.StoreMembership", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTimeOffset>("CreatedAtUtc")
+                        .HasPrecision(3)
+                        .HasColumnType("datetimeoffset(3)");
+
+                    b.Property<Guid>("MerchantAccountId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("MerchantAccountMembershipId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<short>("Role")
+                        .HasColumnType("smallint");
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
+                    b.Property<short>("Status")
+                        .HasColumnType("smallint");
+
+                    b.Property<DateTimeOffset?>("StatusChangedAtUtc")
+                        .HasPrecision(3)
+                        .HasColumnType("datetimeoffset(3)");
+
+                    b.Property<string>("StatusReason")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<Guid>("StoreId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasKey("Id")
+                        .HasName("PK_StoreMemberships");
+
+                    b.HasIndex("MerchantAccountId", "MerchantAccountMembershipId");
+
+                    b.HasIndex("MerchantAccountId", "StoreId");
+
+                    b.HasIndex("MerchantAccountMembershipId", "Status")
+                        .HasDatabaseName("IX_StoreMemberships_AccountMembershipId_Status");
+
+                    b.HasIndex("StoreId", "MerchantAccountMembershipId")
+                        .IsUnique()
+                        .HasDatabaseName("UX_StoreMemberships_StoreId_AccountMembershipId");
+
+                    b.ToTable("StoreMemberships", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_StoreMemberships_Role", "[Role] IN (1, 2)");
+
+                            t.HasCheckConstraint("CK_StoreMemberships_Status", "[Status] IN (1, 2, 3)");
+                        });
+
+                    b.HasAnnotation("SqlServer:UseSqlOutputClause", false);
                 });
 
             modelBuilder.Entity("RetailFlow.Domain.Inventory.InventoryAdjustment", b =>
@@ -2312,6 +2591,9 @@ namespace RetailFlow.Infrastructure.Persistence.Migrations
                         .HasPrecision(3)
                         .HasColumnType("datetimeoffset(3)");
 
+                    b.Property<Guid?>("FoundingOwnerMembershipId")
+                        .HasColumnType("uniqueidentifier");
+
                     b.Property<string>("Name")
                         .IsRequired()
                         .HasMaxLength(200)
@@ -2330,10 +2612,14 @@ namespace RetailFlow.Infrastructure.Persistence.Migrations
 
                     b.HasKey("Id");
 
+                    b.HasIndex("Id", "FoundingOwnerMembershipId");
+
                     b.ToTable("MerchantAccounts", null, t =>
                         {
                             t.HasCheckConstraint("CK_MerchantAccounts_Status", "[Status] IN (1, 2, 3)");
                         });
+
+                    b.HasAnnotation("SqlServer:UseSqlOutputClause", false);
                 });
 
             modelBuilder.Entity("RetailFlow.Domain.Stores.PlatformAuditLog", b =>
@@ -2495,6 +2781,8 @@ namespace RetailFlow.Infrastructure.Persistence.Migrations
 
                     b.ToTable("Stores", null, t =>
                         {
+                            t.HasCheckConstraint("CK_Stores_Id_NotEmpty", "[Id] <> '00000000-0000-0000-0000-000000000000'");
+
                             t.HasCheckConstraint("CK_Stores_Status", "[Status] IN (1, 2, 3, 4)");
 
                             t.HasCheckConstraint("CK_Stores_StoreType", "[StoreType] IN (1, 2)");
@@ -2728,6 +3016,11 @@ namespace RetailFlow.Infrastructure.Persistence.Migrations
                     b.Property<Guid?>("StoreId")
                         .HasColumnType("uniqueidentifier");
 
+                    b.Property<Guid>("StoreIdForForeignKey")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier")
+                        .HasComputedColumnSql("ISNULL([StoreId], CONVERT(uniqueidentifier, '00000000-0000-0000-0000-000000000000'))", true);
+
                     b.Property<bool>("TwoFactorEnabled")
                         .HasColumnType("bit");
 
@@ -2736,6 +3029,9 @@ namespace RetailFlow.Infrastructure.Persistence.Migrations
                         .HasColumnType("nvarchar(256)");
 
                     b.HasKey("Id");
+
+                    b.HasAlternateKey("StoreIdForForeignKey", "Id")
+                        .HasName("AK_AspNetUsers_StoreIdForFk_Id");
 
                     b.HasIndex("NormalizedEmail")
                         .IsUnique()
@@ -3202,14 +3498,88 @@ namespace RetailFlow.Infrastructure.Persistence.Migrations
                         .HasConstraintName("FK_DeliveryZones_Stores_StoreId");
                 });
 
+            modelBuilder.Entity("RetailFlow.Domain.Identity.LegacyOwnerInvitationProvenance", b =>
+                {
+                    b.HasOne("RetailFlow.Domain.Identity.MerchantInvitation", null)
+                        .WithMany()
+                        .HasForeignKey("InvitationId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("FK_LegacyOwnerInvitationProvenance_MerchantInvitations_InvitationId");
+                });
+
+            modelBuilder.Entity("RetailFlow.Domain.Identity.MembershipAuditLog", b =>
+                {
+                    b.HasOne("RetailFlow.Infrastructure.Identity.RetailFlowIdentityUser", null)
+                        .WithMany()
+                        .HasForeignKey("ActorUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("FK_MembershipAuditLogs_AspNetUsers_ActorUserId");
+
+                    b.HasOne("RetailFlow.Domain.Stores.MerchantAccount", null)
+                        .WithMany()
+                        .HasForeignKey("MerchantAccountId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("FK_MembershipAuditLogs_MerchantAccounts_MerchantAccountId");
+
+                    b.HasOne("RetailFlow.Domain.Identity.MerchantAccountMembership", null)
+                        .WithMany()
+                        .HasForeignKey("MerchantAccountMembershipId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("FK_MembershipAuditLogs_MerchantAccountMemberships_MembershipId");
+
+                    b.HasOne("RetailFlow.Domain.Stores.Store", null)
+                        .WithMany()
+                        .HasForeignKey("StoreId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("FK_MembershipAuditLogs_Stores_StoreId");
+
+                    b.HasOne("RetailFlow.Domain.Identity.StoreMembership", null)
+                        .WithMany()
+                        .HasForeignKey("StoreMembershipId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("FK_MembershipAuditLogs_StoreMemberships_StoreMembershipId");
+                });
+
+            modelBuilder.Entity("RetailFlow.Domain.Identity.MerchantAccountMembership", b =>
+                {
+                    b.HasOne("RetailFlow.Domain.Stores.MerchantAccount", null)
+                        .WithMany()
+                        .HasForeignKey("MerchantAccountId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("FK_MerchantAccountMemberships_MerchantAccounts_MerchantAccountId");
+
+                    b.HasOne("RetailFlow.Infrastructure.Identity.RetailFlowIdentityUser", null)
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("FK_MerchantAccountMemberships_AspNetUsers_UserId");
+                });
+
             modelBuilder.Entity("RetailFlow.Domain.Identity.MerchantInvitation", b =>
                 {
                     b.HasOne("RetailFlow.Domain.Stores.Store", null)
                         .WithMany()
                         .HasForeignKey("StoreId")
                         .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired()
                         .HasConstraintName("FK_MerchantInvitations_Stores_StoreId");
+
+                    b.HasOne("RetailFlow.Domain.Stores.MerchantAccount", null)
+                        .WithMany()
+                        .HasForeignKey("TargetMerchantAccountId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("FK_MerchantInvitations_MerchantAccounts_TargetMerchantAccountId");
+
+                    b.HasOne("RetailFlow.Domain.Stores.Store", null)
+                        .WithMany()
+                        .HasForeignKey("TargetMerchantAccountId", "StoreId")
+                        .HasPrincipalKey("MerchantAccountId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("FK_MerchantInvitations_Stores_TargetMerchantAccountId_StoreId");
                 });
 
             modelBuilder.Entity("RetailFlow.Domain.Identity.SessionTicket", b =>
@@ -3226,6 +3596,42 @@ namespace RetailFlow.Infrastructure.Persistence.Migrations
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired()
                         .HasConstraintName("FK_SessionTickets_AspNetUsers_UserId");
+                });
+
+            modelBuilder.Entity("RetailFlow.Domain.Identity.StoreCustomerProfile", b =>
+                {
+                    b.HasOne("RetailFlow.Domain.Stores.Store", null)
+                        .WithMany()
+                        .HasForeignKey("StoreId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("FK_StoreCustomerProfiles_Stores_StoreId");
+
+                    b.HasOne("RetailFlow.Infrastructure.Identity.RetailFlowIdentityUser", null)
+                        .WithMany()
+                        .HasForeignKey("StoreId", "AppUserId")
+                        .HasPrincipalKey("StoreIdForForeignKey", "Id")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("FK_StoreCustomerProfiles_AspNetUsers_StoreId_AppUserId");
+                });
+
+            modelBuilder.Entity("RetailFlow.Domain.Identity.StoreMembership", b =>
+                {
+                    b.HasOne("RetailFlow.Domain.Identity.MerchantAccountMembership", null)
+                        .WithMany()
+                        .HasForeignKey("MerchantAccountId", "MerchantAccountMembershipId")
+                        .HasPrincipalKey("MerchantAccountId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("FK_StoreMemberships_MerchantAccountMemberships_AccountId_MembershipId");
+
+                    b.HasOne("RetailFlow.Domain.Stores.Store", null)
+                        .WithMany()
+                        .HasForeignKey("MerchantAccountId", "StoreId")
+                        .HasPrincipalKey("MerchantAccountId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("FK_StoreMemberships_Stores_AccountId_StoreId");
                 });
 
             modelBuilder.Entity("RetailFlow.Domain.Inventory.InventoryAdjustment", b =>
@@ -3552,6 +3958,16 @@ namespace RetailFlow.Infrastructure.Persistence.Migrations
                         .HasPrincipalKey("StoreId", "ProductId", "Id")
                         .OnDelete(DeleteBehavior.Restrict)
                         .HasConstraintName("FK_CustomerReturnItems_Variants_StoreId_ProductId_VariantId");
+                });
+
+            modelBuilder.Entity("RetailFlow.Domain.Stores.MerchantAccount", b =>
+                {
+                    b.HasOne("RetailFlow.Domain.Identity.MerchantAccountMembership", null)
+                        .WithMany()
+                        .HasForeignKey("Id", "FoundingOwnerMembershipId")
+                        .HasPrincipalKey("MerchantAccountId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("FK_MerchantAccounts_FoundingOwnerMembership");
                 });
 
             modelBuilder.Entity("RetailFlow.Domain.Stores.Store", b =>

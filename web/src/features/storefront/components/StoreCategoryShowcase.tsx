@@ -50,18 +50,18 @@ function getCategoryImageCandidates(
 
 function CategoryShowcaseArtwork({
   candidates,
-  isNexaCore,
+  isStorefront,
   CategoryIcon,
 }: {
   candidates: string[];
-  isNexaCore: boolean;
+  isStorefront: boolean;
   CategoryIcon: CategoryIconComponent;
 }) {
   const [candidateIndex, setCandidateIndex] = useState(0);
   const currentUrl = candidates[candidateIndex];
 
   if (!currentUrl) {
-    return <CategoryIcon className={isNexaCore ? 'size-11' : 'size-5'} strokeWidth={isNexaCore ? 2.1 : 1.8} />;
+    return <CategoryIcon className={isStorefront ? 'size-11' : 'size-5'} strokeWidth={isStorefront ? 2.1 : 1.8} />;
   }
 
   return (
@@ -80,7 +80,7 @@ function CategoryShowcaseArtwork({
 interface StoreCategoryShowcaseProps {
   categories: CatalogCategoryDto[];
   isAr: boolean;
-  isNexaCore?: boolean;
+  isStorefront?: boolean;
   onSelect: (categorySlug: string) => void;
   onViewAll: () => void;
 }
@@ -88,18 +88,18 @@ interface StoreCategoryShowcaseProps {
 export function StoreCategoryShowcase({
   categories,
   isAr,
-  isNexaCore = false,
+  isStorefront = false,
   onSelect,
   onViewAll,
 }: StoreCategoryShowcaseProps) {
   const [showAll, setShowAll] = useState(false);
   const [visitSeed] = useState(() => Math.floor(Math.random() * 2_147_483_647));
   const trackRef = useRef<HTMLDivElement | null>(null);
-  // NexaCore hides categories that have no published products (productCount includes subcategories).
-  const shownCategories = isNexaCore ? categories.filter(category => (category.productCount ?? 0) > 0) : categories;
+  // Storefront hides categories that have no published products (productCount includes subcategories).
+  const shownCategories = isStorefront ? categories.filter(category => (category.productCount ?? 0) > 0) : categories;
   if (shownCategories.length === 0) return null;
   const sortedCategories = [...shownCategories].sort((a, b) => a.sortOrder - b.sortOrder);
-  const visibleLimit = isNexaCore ? sortedCategories.length : 8;
+  const visibleLimit = isStorefront ? sortedCategories.length : 8;
   const visibleCategories = showAll ? sortedCategories : sortedCategories.slice(0, visibleLimit);
   const ArrowIcon = isAr ? ArrowLeft : ArrowRight;
   const scrollCategories = (direction: -1 | 1) => trackRef.current?.scrollBy({
@@ -108,11 +108,11 @@ export function StoreCategoryShowcase({
   });
 
   return (
-    <section className={`rf-category-showcase ${isNexaCore ? 'rf-category-showcase--nexacore' : ''}`} aria-labelledby="rf-category-showcase-title" id="rf-nexa-categories">
+    <section className={`rf-category-showcase ${isStorefront ? 'rf-category-showcase--storefront' : ''}`} aria-labelledby="rf-category-showcase-title" id="rf-sf-categories">
       <div className="rf-category-showcase__heading">
-        {isNexaCore ? (
-          <div className="rf-nexa-deals__title-wrap">
-            <span className="rf-nexa-deals__icon"><LayoutGrid className="size-5" aria-hidden="true" /></span>
+        {isStorefront ? (
+          <div className="rf-sf-deals__title-wrap">
+            <span className="rf-sf-deals__icon"><LayoutGrid className="size-5" aria-hidden="true" /></span>
             <div>
               <p className="rf-section-eyebrow">{isAr ? 'تصفح حسب القسم' : 'BROWSE DEPARTMENTS'}</p>
               <h2 id="rf-category-showcase-title">{isAr ? 'استكشف أقسامنا' : 'Explore our categories'}</h2>
@@ -126,23 +126,23 @@ export function StoreCategoryShowcase({
           </div>
         )}
         <div className="rf-category-showcase__heading-actions">
-          {!isNexaCore && sortedCategories.length > visibleLimit && (
+          {!isStorefront && sortedCategories.length > visibleLimit && (
             <button type="button" className="rf-category-showcase__all" aria-expanded={showAll} aria-controls="rf-category-showcase-grid" onClick={() => setShowAll(value => !value)}>
               {showAll ? (isAr ? 'عرض أقل' : 'Show less') : (isAr ? 'عرض جميع الأقسام' : 'All categories')}
               {showAll ? <ChevronUp className="size-4" aria-hidden="true" /> : <ChevronDown className="size-4" aria-hidden="true" />}
             </button>
           )}
-          {!isNexaCore && <button type="button" className="rf-category-showcase__all" onClick={onViewAll}>{isAr ? 'عرض كل المنتجات' : 'View all products'} <ArrowIcon className="size-4" aria-hidden="true" /></button>}
-          {isNexaCore && <button type="button" className="rf-category-showcase__view-all" onClick={onViewAll}>{isAr ? 'عرض جميع الأقسام' : 'View all categories'} <ArrowIcon className="size-4" aria-hidden="true" /></button>}
+          {!isStorefront && <button type="button" className="rf-category-showcase__all" onClick={onViewAll}>{isAr ? 'عرض كل المنتجات' : 'View all products'} <ArrowIcon className="size-4" aria-hidden="true" /></button>}
+          {isStorefront && <button type="button" className="rf-category-showcase__view-all" onClick={onViewAll}>{isAr ? 'عرض جميع الأقسام' : 'View all categories'} <ArrowIcon className="size-4" aria-hidden="true" /></button>}
         </div>
       </div>
 
-      <div className={isNexaCore ? 'rf-category-showcase__viewport' : undefined} dir={isNexaCore && isAr ? 'rtl' : 'ltr'}>
-        {isNexaCore && <button type="button" className="rf-category-showcase__scroll" aria-label={isAr ? 'الأقسام السابقة' : 'Previous categories'} onClick={() => scrollCategories(isAr ? 1 : -1)}><ArrowLeft className="size-4" aria-hidden="true" /></button>}
+      <div className={isStorefront ? 'rf-category-showcase__viewport' : undefined} dir={isStorefront && isAr ? 'rtl' : 'ltr'}>
+        {isStorefront && <button type="button" className="rf-category-showcase__scroll" aria-label={isAr ? 'الأقسام السابقة' : 'Previous categories'} onClick={() => scrollCategories(isAr ? 1 : -1)}><ArrowLeft className="size-4" aria-hidden="true" /></button>}
         <div id="rf-category-showcase-grid" ref={trackRef} className="rf-category-showcase__grid">
         {visibleCategories.map((category, index) => {
-          const CategoryIcon = isNexaCore ? getCategoryIcon(category.name, category.slug) : Shapes;
-          const imageCandidates = isNexaCore
+          const CategoryIcon = isStorefront ? getCategoryIcon(category.name, category.slug) : Shapes;
+          const imageCandidates = isStorefront
             ? getCategoryImageCandidates(category, visitSeed, index)
             : [];
           const categoryName = <span className="rf-category-showcase__name">{isAr ? category.nameAr || category.name : category.name}</span>;
@@ -151,7 +151,7 @@ export function StoreCategoryShowcase({
               <CategoryShowcaseArtwork
                 key={imageCandidates.join('\n')}
                 candidates={imageCandidates}
-                isNexaCore={isNexaCore}
+                isStorefront={isStorefront}
                 CategoryIcon={CategoryIcon}
               />
             </span>
@@ -160,19 +160,19 @@ export function StoreCategoryShowcase({
             <button
               key={category.id}
               type="button"
-              className={`rf-category-showcase__tile rf-category-showcase__tile--${index % 3}${isNexaCore ? ' rf-category-showcase__tile--nexa' : ''}`}
+              className={`rf-category-showcase__tile rf-category-showcase__tile--${index % 3}${isStorefront ? ' rf-category-showcase__tile--storefront' : ''}`}
               onClick={() => onSelect(category.slug)}
             >
-              {!isNexaCore && <span className="rf-category-showcase__index">{String(index + 1).padStart(2, '0')}</span>}
-              {isNexaCore && categoryName}
-              {isNexaCore ? <span className="rf-category-showcase__stage">{symbol}</span> : symbol}
-              {!isNexaCore && categoryName}
-              {!isNexaCore && <span className="rf-category-showcase__arrow"><ArrowIcon className="size-4" aria-hidden="true" /></span>}
+              {!isStorefront && <span className="rf-category-showcase__index">{String(index + 1).padStart(2, '0')}</span>}
+              {isStorefront && categoryName}
+              {isStorefront ? <span className="rf-category-showcase__stage">{symbol}</span> : symbol}
+              {!isStorefront && categoryName}
+              {!isStorefront && <span className="rf-category-showcase__arrow"><ArrowIcon className="size-4" aria-hidden="true" /></span>}
             </button>
           );
         })}
         </div>
-        {isNexaCore && <button type="button" className="rf-category-showcase__scroll" aria-label={isAr ? 'الأقسام التالية' : 'Next categories'} onClick={() => scrollCategories(isAr ? -1 : 1)}><ArrowRight className="size-4" aria-hidden="true" /></button>}
+        {isStorefront && <button type="button" className="rf-category-showcase__scroll" aria-label={isAr ? 'الأقسام التالية' : 'Next categories'} onClick={() => scrollCategories(isAr ? -1 : 1)}><ArrowRight className="size-4" aria-hidden="true" /></button>}
       </div>
     </section>
   );

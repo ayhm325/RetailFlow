@@ -459,6 +459,11 @@ public sealed class FinancialOperationsSqlAndSecurityTests : IClassFixture<Catal
         };
         Assert.True((await userManager.CreateAsync(user, password)).Succeeded);
         Assert.True((await userManager.AddToRoleAsync(user, roleName)).Succeeded);
+        if (roleName == IdentityRoleNames.MerchantOwner)
+        {
+            await using var seedDb = _fixture.CreateDbContext();
+            await TestMembershipSeedHelper.EnsureOwnerMembershipAsync(seedDb, storeId, userId);
+        }
         return (userId, email);
     }
 
@@ -473,12 +478,7 @@ public sealed class FinancialOperationsSqlAndSecurityTests : IClassFixture<Catal
 
     private async Task CleanupAsync(Guid[] storeIds, Guid[] userIds)
     {
-        if (userIds.Length > 0)
-        {
-            await using var db = _fixture.CreateDbContext();
-            await db.SessionTickets.Where(t => userIds.Contains(t.UserId)).ExecuteDeleteAsync();
-            await db.Users.Where(u => userIds.Contains(u.Id)).ExecuteDeleteAsync();
-        }
+        await _fixture.DeleteUsersAsync(userIds);
         await _fixture.DeleteStoresAsync(storeIds);
     }
 }

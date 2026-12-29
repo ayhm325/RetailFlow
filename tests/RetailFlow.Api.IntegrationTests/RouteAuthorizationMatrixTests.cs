@@ -126,6 +126,25 @@ public sealed class RouteAuthorizationMatrixTests : IClassFixture<CatalogSqlTest
                 Assert.True((await userManager.AddToRoleAsync(merchUser, IdentityRoleNames.MerchantOwner)).Succeeded);
                 merchAId = merchUser.Id;
 
+                var matrixDb = scope.ServiceProvider.GetRequiredService<RetailFlow.Infrastructure.Persistence.RetailFlowDbContext>();
+                var matrixStoreA = await matrixDb.Stores.AsNoTracking().SingleAsync(s => s.Id == storeA.Id);
+                var merchAccountMem = MerchantAccountMembership.Create(
+                    Guid.NewGuid(),
+                    matrixStoreA.MerchantAccountId,
+                    merchUser.Id,
+                    MerchantAccountMembershipRole.Owner,
+                    DateTimeOffset.UtcNow);
+                var merchStoreMem = StoreMembership.Create(
+                    Guid.NewGuid(),
+                    matrixStoreA.MerchantAccountId,
+                    storeA.Id,
+                    merchAccountMem.Id,
+                    StoreMembershipRole.StoreManager,
+                    DateTimeOffset.UtcNow);
+                matrixDb.MerchantAccountMemberships.Add(merchAccountMem);
+                matrixDb.StoreMemberships.Add(merchStoreMem);
+                await matrixDb.SaveChangesAsync();
+
                 scopeAccessor.SetCurrent(IdentityLookupScope.ForStore(storeB.Id));
                 custBId = (await userManager.FindByEmailAsync(custBEmail))!.Id;
 
@@ -226,13 +245,18 @@ public sealed class RouteAuthorizationMatrixTests : IClassFixture<CatalogSqlTest
         {
             await using var scope = _fixture.CreateAsyncScope();
             var db = scope.ServiceProvider.GetRequiredService<RetailFlow.Infrastructure.Persistence.RetailFlowDbContext>();
-            var ids = new[] { custAId, custBId, merchAId, adminId }.Where(id => id != Guid.Empty).ToArray();
+            var ids = new[] { custAId, custBId, adminId }.Where(id => id != Guid.Empty).ToArray();
             if (ids.Length > 0)
             {
                 await db.Users.Where(u => ids.Contains(u.Id)).ExecuteDeleteAsync();
             }
 
-            await _fixture.DeleteStoresAsync(storeA.Id, storeB.Id);
+            // Stage 2 H17 forbids hard-deleting MerchantAccountMemberships / StoreMemberships;
+            // disposable test databases isolate store/merchant rows across runs.
+            if (merchAId == Guid.Empty)
+            {
+                await _fixture.DeleteStoresAsync(storeA.Id, storeB.Id);
+            }
         }
     }
 }

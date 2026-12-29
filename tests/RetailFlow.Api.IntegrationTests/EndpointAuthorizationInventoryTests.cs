@@ -173,9 +173,16 @@ public sealed class EndpointAuthorizationInventoryTests : IClassFixture<CatalogS
                 // Explicit policy classification for every API route
                 if (pattern.StartsWith("/api/stores/{slug}/merchant", StringComparison.OrdinalIgnoreCase))
                 {
-                    if (!hasAuth || !policies.Contains("MerchantOwner") || hasAllowAnonymous)
+                    if (!hasAuth || !policies.Contains("MerchantPortal") || hasAllowAnonymous)
                     {
-                        policyViolations.Add($"{key} must require policy 'MerchantOwner' and must not allow anonymous access.");
+                        policyViolations.Add($"{key} must require policy 'MerchantPortal' and must not allow anonymous access.");
+                    }
+                }
+                else if (pattern.StartsWith("/api/merchant-accounts/{merchantAccountId:guid}", StringComparison.OrdinalIgnoreCase))
+                {
+                    if (!hasAuth || !policies.Contains("MerchantPortal") || hasAllowAnonymous)
+                    {
+                        policyViolations.Add($"{key} must require policy 'MerchantPortal' and must not allow anonymous access.");
                     }
                 }
                 else if (pattern.StartsWith("/api/stores/{slug}/saved-products", StringComparison.OrdinalIgnoreCase) ||

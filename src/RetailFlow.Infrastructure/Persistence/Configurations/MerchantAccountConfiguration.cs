@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 
+using RetailFlow.Domain.Identity;
 using RetailFlow.Domain.Stores;
 
 namespace RetailFlow.Infrastructure.Persistence.Configurations;
@@ -11,6 +12,7 @@ internal sealed class MerchantAccountConfiguration : IEntityTypeConfiguration<Me
     {
         builder.ToTable("MerchantAccounts", table =>
         {
+            table.UseSqlOutputClause(false);
             table.HasCheckConstraint(
                 "CK_MerchantAccounts_Status",
                 "[Status] IN (1, 2, 3)");
@@ -28,11 +30,21 @@ internal sealed class MerchantAccountConfiguration : IEntityTypeConfiguration<Me
             .HasDefaultValue(MerchantAccountStatus.Active)
             .IsRequired();
 
+        builder.Property(x => x.FoundingOwnerMembershipId);
+
         builder.Property(x => x.CreatedAtUtc)
             .HasPrecision(3)
             .IsRequired();
 
         builder.Property(x => x.RowVersion)
             .IsRowVersion();
+
+        builder.HasOne<MerchantAccountMembership>()
+            .WithMany()
+            .HasForeignKey(x => new { x.Id, x.FoundingOwnerMembershipId })
+            .HasPrincipalKey(m => new { m.MerchantAccountId, m.Id })
+            .HasConstraintName("FK_MerchantAccounts_FoundingOwnerMembership")
+            .OnDelete(DeleteBehavior.Restrict)
+            .IsRequired(false);
     }
 }

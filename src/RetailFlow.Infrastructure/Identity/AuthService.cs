@@ -55,6 +55,11 @@ public sealed partial class AuthService : IAuthService
     private readonly TimeProvider _timeProvider;
     private readonly ILogger<AuthService> _logger;
     private readonly IPlatformAuditLogService _auditLogService;
+    private readonly IMerchantMembershipService _merchantMembershipService;
+    private readonly IStoreMembershipService _storeMembershipService;
+    private readonly IMerchantMembershipSystemProvisioning _merchantMembershipProvisioning;
+    private readonly IStoreMembershipSystemProvisioning _storeMembershipProvisioning;
+    private readonly ICurrentActorAccessor? _currentActorAccessor;
 
     public AuthService(
         RetailFlowDbContext dbContext,
@@ -72,7 +77,10 @@ public sealed partial class AuthService : IAuthService
         IHttpContextAccessor httpContextAccessor,
         TimeProvider timeProvider,
         ILogger<AuthService> logger,
-        IPlatformAuditLogService auditLogService)
+        IPlatformAuditLogService auditLogService,
+        IMerchantMembershipService? merchantMembershipService = null,
+        IStoreMembershipService? storeMembershipService = null,
+        ICurrentActorAccessor? currentActorAccessor = null)
     {
         _dbContext = dbContext;
         _userManager = userManager;
@@ -90,5 +98,12 @@ public sealed partial class AuthService : IAuthService
         _timeProvider = timeProvider;
         _logger = logger;
         _auditLogService = auditLogService;
+        _currentActorAccessor = currentActorAccessor;
+        _merchantMembershipService = merchantMembershipService ?? new MerchantMembershipService(dbContext, timeProvider, currentActorAccessor);
+        _storeMembershipService = storeMembershipService ?? new StoreMembershipService(dbContext, timeProvider, currentActorAccessor);
+        _merchantMembershipProvisioning = _merchantMembershipService as IMerchantMembershipSystemProvisioning
+            ?? new MerchantMembershipService(dbContext, timeProvider, currentActorAccessor);
+        _storeMembershipProvisioning = _storeMembershipService as IStoreMembershipSystemProvisioning
+            ?? new StoreMembershipService(dbContext, timeProvider, currentActorAccessor);
     }
 }

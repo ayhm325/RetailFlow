@@ -335,6 +335,7 @@ END");
         };
         await userManager.CreateAsync(ownerA, "ValidStrong!Password99");
         await userManager.AddToRoleAsync(ownerA, IdentityRoleNames.MerchantOwner);
+        await TestMembershipSeedHelper.EnsureOwnerMembershipAsync(db, storeA.Id, ownerA.Id);
 
         var rawToken = "eo03b-challenge-token";
         var tokenHash = SHA256.HashData(Encoding.UTF8.GetBytes(rawToken));

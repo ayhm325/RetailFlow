@@ -75,7 +75,7 @@ test.describe('Merchant Owners Management — Live Product Host E2E', () => {
     page.on('console', msg => {
       if (msg.type() === 'error') {
         const text = msg.text();
-        if (/status of (401|403|404|409)\b/.test(text)) return;
+        if (/status of (401|403|404|409|410)\b/.test(text)) return;
         consoleErrors.push(text);
       }
     });
@@ -186,7 +186,9 @@ test.describe('Merchant Owners Management — Live Product Host E2E', () => {
     assertNoSensitiveKeys(freshInvList, 'GET owner-invitations after revoke');
     expect(freshInvList.find(i => i.id === createdInv.id)?.status).toBe('Revoked');
 
-    // C-04 (Real UI button clicks + fresh GET persistence verification): peer deactivate & reactivate.
+    // C-04 (Phase 2.3.2 deactivation separation): merchant-side global user deactivation/reactivation
+    // endpoints are intentionally disabled (410 Gone); account-scoped membership revoke/reactivate
+    // is the canonical path under /api/merchant-accounts/{merchantAccountId}/memberships/{membershipId}/*.
     const peerRow = page.getByTestId(`owner-row-${PEER_EMAIL.toLowerCase()}`);
 
     const deactivateTotp = await reserveFreshTotpCode();
@@ -195,38 +197,39 @@ test.describe('Merchant Owners Management — Live Product Host E2E', () => {
     );
     await page.locator('#ownerTotpCode').fill(deactivateTotp);
     await peerRow.getByRole('button', { name: /Deactivate|تعطيل/ }).click();
-    expect((await deactivateRespPromise).status()).toBe(204);
+    const deactivateResp = await deactivateRespPromise;
+    expect(deactivateResp.status()).toBe(410);
+    const deactivateProblem = (await deactivateResp.json()) as { code?: string };
+    expect(deactivateProblem.code).toBe('global_user_deactivation_disabled_for_merchant');
 
-    try {
-      const afterDeactivate = (await (await page.request.get(`/api/stores/${STORE_SLUG}/merchant/owners`)).json()) as Array<{ userId: string; isActive: boolean }>;
-      expect(afterDeactivate.find(o => o.userId === peerOwner!.userId)?.isActive).toBe(false);
-      await expect(peerRow.getByRole('button', { name: /Reactivate|إعادة تفعيل/ })).toBeVisible();
-    } finally {
-      const reactivateTotp = await reserveFreshTotpCode();
-      const reactivateRespPromise = page.waitForResponse(
-        r => r.url().endsWith(`/api/stores/${STORE_SLUG}/merchant/owners/${peerOwner!.userId}/reactivate`) && r.request().method() === 'POST',
-      );
-      await page.locator('#ownerTotpCode').fill(reactivateTotp);
-      await peerRow.getByRole('button', { name: /Reactivate|إعادة تفعيل/ }).click();
-      expect((await reactivateRespPromise).status()).toBe(204);
-    }
+    // Fresh API read confirms peer owner remains active (fail-closed).
+    const afterDeactivate = (await (await page.request.get(`/api/stores/${STORE_SLUG}/merchant/owners`)).json()) as Array<{ userId: string; isActive: boolean }>;
+    expect(afterDeactivate.find(o => o.userId === peerOwner!.userId)?.isActive).toBe(true);
 
-    const afterReactivate = (await (await page.request.get(`/api/stores/${STORE_SLUG}/merchant/owners`)).json()) as Array<{ userId: string; isActive: boolean }>;
-    expect(afterReactivate.find(o => o.userId === peerOwner!.userId)?.isActive).toBe(true);
+    const reactivateTotp = await reserveFreshTotpCode();
+    const reactivateResp = await page.request.post(
+      `/api/stores/${STORE_SLUG}/merchant/owners/${peerOwner!.userId}/reactivate`,
+      {
+        headers: { 'X-CSRF': '1' },
+        data: { twoFactorCode: reactivateTotp, reason: 'Phase 2.3.2 disabled endpoint check' },
+      },
+    );
+    expect(reactivateResp.status()).toBe(410);
+    const reactivateProblem = (await reactivateResp.json()) as { code?: string };
+    expect(reactivateProblem.code).toBe('global_user_reactivation_disabled_for_merchant');
 
-    // C-05 (Authenticated API check): verifies self_deactivation_blocked (NOT last_active_owner_blocked,
-    // which is proven transactionally in MerchantOwnershipLifecycleTests.D02_*).
+    // C-05 (Authenticated API check): legacy self-deactivation endpoint is also 410 Gone.
     const selfTotp = await reserveFreshTotpCode();
     const selfDeactivateResp = await page.request.post(
       `/api/stores/${STORE_SLUG}/merchant/owners/${currentOwner!.userId}/deactivate`,
       {
         headers: { 'X-CSRF': '1' },
-        data: { twoFactorCode: selfTotp, reason: 'RF-18 self-deactivation conflict check' },
+        data: { twoFactorCode: selfTotp, reason: 'Phase 2.3.2 disabled endpoint check' },
       },
     );
-    expect(selfDeactivateResp.status()).toBe(409);
+    expect(selfDeactivateResp.status()).toBe(410);
     const selfProblem = (await selfDeactivateResp.json()) as { code?: string };
-    expect(selfProblem.code).toBe('self_deactivation_blocked');
+    expect(selfProblem.code).toBe('global_user_deactivation_disabled_for_merchant');
 
     // C-06 (Authenticated API check): real cross-store tenant isolation (Store A session -> Store B resources).
     const crossOwnersResp = await page.request.get(`/api/stores/${STORE_B_SLUG}/merchant/owners`);

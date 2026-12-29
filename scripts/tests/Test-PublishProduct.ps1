@@ -14,10 +14,10 @@ $testRoot = Join-Path ([System.IO.Path]::GetTempPath()) ("RetailFlow.PublishProd
 $dist = Join-Path $testRoot "dist"
 $public = Join-Path $testRoot "public"
 $distAssets = Join-Path $dist "assets"
-$distNexaCore = Join-Path (Join-Path $dist "brand") "nexacore"
-$publicNexaCore = Join-Path (Join-Path $public "brand") "nexacore"
-$publicLogo = Join-Path $publicNexaCore "logo-compact.svg"
-$distLogo = Join-Path $distNexaCore "logo-compact.svg"
+$distSampleBrand = Join-Path (Join-Path $dist "brand") "sample"
+$publicSampleBrand = Join-Path (Join-Path $public "brand") "sample"
+$publicLogo = Join-Path $publicSampleBrand "logo-compact.svg"
+$distLogo = Join-Path $distSampleBrand "logo-compact.svg"
 
 function Write-TestFile {
     param(

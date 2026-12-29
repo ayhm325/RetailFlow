@@ -18,6 +18,12 @@ public sealed class RetailFlowIdentityUser : IdentityUser<Guid>
 {
     public Guid? StoreId { get; set; }
 
+    /// <summary>
+    /// Persisted non-null computed column (H22) mapping NULL (PlatformAdmin) to the reserved empty GUID
+    /// so EF Core 10 can enforce a composite alternate key with <c>Id</c>.
+    /// </summary>
+    public Guid StoreIdForForeignKey { get; private set; }
+
     public string DisplayName { get; set; } = string.Empty;
 
     public bool IsActive { get; set; } = true;

@@ -16,10 +16,10 @@ describe('useDocumentMeta', () => {
     document.head.appendChild(existingMeta);
 
     const { unmount } = render(
-      <MetaProbe title="NexaCore — Online Store" description="Shop PC hardware online." />,
+      <MetaProbe title="Storefront — Online Store" description="Shop PC hardware online." />,
     );
 
-    expect(document.title).toBe('NexaCore — Online Store');
+    expect(document.title).toBe('Storefront — Online Store');
     expect(existingMeta.getAttribute('content')).toBe('Shop PC hardware online.');
 
     unmount();

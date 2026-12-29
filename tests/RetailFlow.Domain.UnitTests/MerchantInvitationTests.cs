@@ -82,4 +82,66 @@ public sealed class MerchantInvitationTests
         Assert.Null(revoked.ProtectedDeliveryToken);
         Assert.Throws<InvalidOperationException>(() => revoked.Accept(Guid.NewGuid(), now.AddMinutes(10)));
     }
+
+    [Fact]
+    public void CreateAccountScoped_And_CreateStoreScoped_Set_DualRole_Fields_And_Block_Legacy_Owner_StoreManager()
+    {
+        var now = new DateTimeOffset(2026, 12, 28, 12, 0, 0, TimeSpan.Zero);
+        var accountId = Guid.NewGuid();
+        var storeId = Guid.NewGuid();
+        var inviterId = Guid.NewGuid();
+
+        var accountInv = MerchantInvitation.CreateAccountScoped(
+            Guid.NewGuid(),
+            accountId,
+            MerchantAccountMembershipRole.Admin,
+            "admin@merchant.test",
+            inviterId,
+            ValidHash(),
+            "dp:protected",
+            now,
+            now.AddHours(72));
+
+        Assert.Equal(MerchantInvitationScope.Account, accountInv.InvitationScope);
+        Assert.Equal(accountId, accountInv.TargetMerchantAccountId);
+        Assert.Null(accountInv.StoreId);
+        Assert.Equal(MerchantAccountMembershipRole.Admin, accountInv.MerchantAccountRole);
+        Assert.Null(accountInv.StoreMembershipRole);
+        Assert.Equal(AppRole.MerchantOwner, accountInv.Role);
+
+        var storeInv = MerchantInvitation.CreateStoreScoped(
+            Guid.NewGuid(),
+            accountId,
+            storeId,
+            MerchantAccountMembershipRole.Member,
+            StoreMembershipRole.StoreManager,
+            "manager@merchant.test",
+            inviterId,
+            ValidHash(),
+            "dp:protected",
+            now,
+            now.AddHours(72));
+
+        Assert.Equal(MerchantInvitationScope.Store, storeInv.InvitationScope);
+        Assert.Equal(accountId, storeInv.TargetMerchantAccountId);
+        Assert.Equal(storeId, storeInv.StoreId);
+        Assert.Equal(MerchantAccountMembershipRole.Member, storeInv.MerchantAccountRole);
+        Assert.Equal(StoreMembershipRole.StoreManager, storeInv.StoreMembershipRole);
+        Assert.Equal(AppRole.MerchantOwner, storeInv.Role);
+
+        // H23: Runtime MUST NEVER create legacy (Owner, StoreManager) store-scoped invitations.
+        Assert.Throws<ArgumentException>(() =>
+            MerchantInvitation.CreateStoreScoped(
+                Guid.NewGuid(),
+                accountId,
+                storeId,
+                MerchantAccountMembershipRole.Owner,
+                StoreMembershipRole.StoreManager,
+                "forged@merchant.test",
+                inviterId,
+                ValidHash(),
+                "dp:protected",
+                now,
+                now.AddHours(72)));
+    }
 }

@@ -683,13 +683,16 @@ public sealed class PlatformStoreService : IPlatformStoreService
         var nowUtc = _timeProvider.GetUtcNow();
         store.Suspend(reason, suspensionKind, nowUtc);
 
-        // Rotate SecurityStamp and revoke active SessionTickets for merchant users of this store.
+        // Rotate SecurityStamp and revoke active SessionTickets for active store membership holders.
         var merchantUsers = await (
-            from u in _dbContext.Users
-            join ur in _dbContext.UserRoles on u.Id equals ur.UserId
-            join r in _dbContext.Roles on ur.RoleId equals r.Id
-            where u.StoreId == storeId && r.NormalizedName == IdentityRoleNames.MerchantOwner.ToUpperInvariant()
+            from sm in _dbContext.StoreMemberships
+            join mam in _dbContext.MerchantAccountMemberships on sm.MerchantAccountMembershipId equals mam.Id
+            join u in _dbContext.Users on mam.UserId equals u.Id
+            where sm.StoreId == storeId
+                  && sm.Status == MembershipStatus.Active
+                  && mam.Status == MembershipStatus.Active
             select u)
+            .Distinct()
             .ToListAsync(cancellationToken);
 
         foreach (var merchant in merchantUsers)
@@ -1155,7 +1158,8 @@ public sealed class PlatformStoreService : IPlatformStoreService
 
         return new PlatformMerchantInvitationDto(
             invitation.Id,
-            invitation.StoreId,
+            invitation.StoreId ?? throw new InvalidOperationException(
+                $"Store invitation '{invitation.Id}' is missing StoreId."),
             invitation.IntendedEmail,
             invitation.Role.ToString(),
             effectiveStatus.ToString(),

@@ -7,7 +7,11 @@ public static partial class MerchantEndpoints
 {
     private static void MapCustomerEndpoints(RouteGroupBuilder group)
     {
-        group.MapGet("/customers/count", async Task<IResult> (
+        // M-011..M-015: Customers endpoints are strictly StoreManager-only (StoreStaff never gets bulk customer lists/search).
+        var customerGroup = group.MapGroup(string.Empty)
+            .AddEndpointFilter<RequireStoreManagerEndpointFilter>();
+
+        customerGroup.MapGet("/customers/count", async Task<IResult> (
             IStoreRequestContextAccessor accessor,
             IMerchantStoreService storeService,
             CancellationToken ct) =>
@@ -16,7 +20,7 @@ public static partial class MerchantEndpoints
             return TypedResults.Ok(new { registeredCustomers });
         });
 
-        group.MapGet("/customers", async Task<IResult> (
+        customerGroup.MapGet("/customers", async Task<IResult> (
             bool? hasOrders,
             bool? isActive,
             int? page,
@@ -34,7 +38,7 @@ public static partial class MerchantEndpoints
             return TypedResults.Ok(customers);
         });
 
-        group.MapPost("/customers/search", async Task<IResult> (
+        customerGroup.MapPost("/customers/search", async Task<IResult> (
             MerchantCustomerSearchRequest request,
             IStoreRequestContextAccessor accessor,
             IMerchantStoreService storeService,
@@ -52,7 +56,7 @@ public static partial class MerchantEndpoints
             return TypedResults.Ok(customers);
         });
 
-        group.MapGet("/customers/{customerId:guid}", async Task<IResult> (
+        customerGroup.MapGet("/customers/{customerId:guid}", async Task<IResult> (
             Guid customerId,
             IStoreRequestContextAccessor accessor,
             IMerchantStoreService storeService,
@@ -62,7 +66,7 @@ public static partial class MerchantEndpoints
             return customer is null ? TypedResults.NotFound() : TypedResults.Ok(customer);
         });
 
-        group.MapGet("/customers/{customerId:guid}/orders", async Task<IResult> (
+        customerGroup.MapGet("/customers/{customerId:guid}/orders", async Task<IResult> (
             Guid customerId,
             int? page,
             int? pageSize,

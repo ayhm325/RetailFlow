@@ -26,7 +26,7 @@ function renderShowcase(category: CatalogCategoryDto, strict = false) {
     <StoreCategoryShowcase
       categories={[category]}
       isAr={false}
-      isNexaCore
+      isStorefront
       onSelect={vi.fn()}
       onViewAll={vi.fn()}
     />
@@ -135,7 +135,7 @@ describe('StoreCategoryShowcase image resilience', () => {
           }),
         ]}
         isAr={false}
-        isNexaCore
+        isStorefront
         onSelect={vi.fn()}
         onViewAll={vi.fn()}
       />,
@@ -158,7 +158,7 @@ describe('StoreCategoryShowcase image resilience', () => {
             }),
           ]}
           isAr
-          isNexaCore
+          isStorefront
           onSelect={vi.fn()}
           onViewAll={vi.fn()}
         />

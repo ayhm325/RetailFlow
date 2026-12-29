@@ -167,15 +167,48 @@ public sealed partial class AuthService
             return AccountGovernanceStatus.NotFound;
         }
 
-        if (actorUserId.HasValue && actorUserId.Value == userId)
+        // F-01: Require authenticated active PlatformAdmin actor (no untrusted caller-supplied ID).
+        var (resolvedActorId, actorError) = MerchantGovernanceAuthorization.ResolvePlatformAdminActor(
+            _currentActorAccessor,
+            actorUserId);
+        if (actorError.HasValue || !resolvedActorId.HasValue)
+        {
+            return AccountGovernanceStatus.Forbidden;
+        }
+
+        actorUserId = resolvedActorId.Value;
+
+        if (actorUserId.Value == userId)
         {
             return AccountGovernanceStatus.SelfDeactivationBlocked;
         }
 
+        var storeRow = await _dbContext.Stores
+            .AsNoTracking()
+            .Where(s => s.Id == storeId)
+            .Select(s => new { s.MerchantAccountId, s.Status, s.Slug })
+            .SingleOrDefaultAsync(cancellationToken);
+
+        if (storeRow is null)
+        {
+            return AccountGovernanceStatus.NotFound;
+        }
+
         await using var tx = await _dbContext.Database.BeginTransactionAsync(IsolationLevel.ReadCommitted, cancellationToken);
-        // Consistent lock ordering: always acquire StoreLifecycle BEFORE UserSession.
+        // Canonical lock order: L2 MerchantAccountOwnerSet -> L4 StoreLifecycle -> L6 UserSession.
+        await AppLockResourceFactory.AcquireAsync(
+            _dbContext,
+            tx,
+            AppLockResourceFactory.MerchantAccountOwnerSet(storeRow.MerchantAccountId),
+            AppLockMode.Exclusive,
+            cancellationToken);
         await StoreLifecycleLockHelper.AcquireTransactionLockAsync(_dbContext, tx, storeId, cancellationToken);
         await UserSessionLockHelper.AcquireTransactionLockAsync(_dbContext, tx, userId, cancellationToken);
+
+        if (!await MerchantGovernanceAuthorization.IsActivePlatformAdminAsync(_dbContext, actorUserId.Value, cancellationToken))
+        {
+            return AccountGovernanceStatus.Forbidden;
+        }
 
         var target = await _dbContext.Users
             .AsNoTracking()
@@ -210,11 +243,28 @@ public sealed partial class AuthService
             return AccountGovernanceStatus.Forbidden;
         }
 
+        // Phase 2.3: Never allow legacy Identity deactivation to invalidate the designated Founding Owner.
+        var isFoundingOwner = await (
+            from ma in _dbContext.MerchantAccounts.AsNoTracking()
+            join mam in _dbContext.MerchantAccountMemberships.AsNoTracking()
+                on ma.FoundingOwnerMembershipId equals (Guid?)mam.Id
+            where ma.Id == storeRow.MerchantAccountId
+                  && ma.FoundingOwnerMembershipId != null
+                  && mam.MerchantAccountId == storeRow.MerchantAccountId
+                  && mam.UserId == userId
+            select mam.Id)
+            .AnyAsync(cancellationToken);
+
+        if (isFoundingOwner)
+        {
+            return AccountGovernanceStatus.FoundingOwnerProtected;
+        }
+
         // ADR-021 D-02: An Active Store must never lose its last active MerchantOwner.
-        var storeRow = await _dbContext.Stores
+        storeRow = await _dbContext.Stores
             .AsNoTracking()
             .Where(s => s.Id == storeId)
-            .Select(s => new { s.Status, s.Slug })
+            .Select(s => new { s.MerchantAccountId, s.Status, s.Slug })
             .SingleOrDefaultAsync(cancellationToken);
 
         if (storeRow is null)
@@ -263,8 +313,9 @@ public sealed partial class AuthService
                 throw new InvalidOperationException(BuildSafeIdentityError(stampResult));
             }
 
+            // Store-scoped deactivation revokes only tickets for this store, keeping other stores alive.
             await _dbContext.SessionTickets
-                .Where(t => t.UserId == user.Id)
+                .Where(t => t.UserId == user.Id && t.StoreId == storeId)
                 .ExecuteDeleteAsync(cancellationToken);
 
             var storeSlug = await _dbContext.Stores
@@ -320,10 +371,26 @@ public sealed partial class AuthService
             return AccountGovernanceStatus.NotFound;
         }
 
+        // F-01: Require authenticated active PlatformAdmin actor.
+        var (resolvedActorId, actorError) = MerchantGovernanceAuthorization.ResolvePlatformAdminActor(
+            _currentActorAccessor,
+            actorUserId);
+        if (actorError.HasValue || !resolvedActorId.HasValue)
+        {
+            return AccountGovernanceStatus.Forbidden;
+        }
+
+        actorUserId = resolvedActorId.Value;
+
         await using var tx = await _dbContext.Database.BeginTransactionAsync(IsolationLevel.ReadCommitted, cancellationToken);
         // Consistent lock ordering: always acquire StoreLifecycle BEFORE UserSession.
         await StoreLifecycleLockHelper.AcquireTransactionLockAsync(_dbContext, tx, storeId, cancellationToken);
         await UserSessionLockHelper.AcquireTransactionLockAsync(_dbContext, tx, userId, cancellationToken);
+
+        if (!await MerchantGovernanceAuthorization.IsActivePlatformAdminAsync(_dbContext, actorUserId.Value, cancellationToken))
+        {
+            return AccountGovernanceStatus.Forbidden;
+        }
 
         var target = await _dbContext.Users
             .AsNoTracking()
@@ -427,7 +494,18 @@ public sealed partial class AuthService
             return AccountGovernanceStatus.NotFound;
         }
 
-        if (actorUserId.HasValue && actorUserId.Value == userId)
+        // F-01: Require authenticated active PlatformAdmin actor.
+        var (resolvedActorId, actorError) = MerchantGovernanceAuthorization.ResolvePlatformAdminActor(
+            _currentActorAccessor,
+            actorUserId);
+        if (actorError.HasValue || !resolvedActorId.HasValue)
+        {
+            return AccountGovernanceStatus.Forbidden;
+        }
+
+        actorUserId = resolvedActorId.Value;
+
+        if (actorUserId.Value == userId)
         {
             return AccountGovernanceStatus.SelfDeactivationBlocked;
         }
@@ -440,6 +518,11 @@ public sealed partial class AuthService
             cancellationToken);
 
         await UserSessionLockHelper.AcquireTransactionLockAsync(_dbContext, tx, userId, cancellationToken);
+
+        if (!await MerchantGovernanceAuthorization.IsActivePlatformAdminAsync(_dbContext, actorUserId.Value, cancellationToken))
+        {
+            return AccountGovernanceStatus.Forbidden;
+        }
 
         var target = await _dbContext.Users
             .AsNoTracking()
@@ -630,16 +713,39 @@ public sealed partial class AuthService
                 MfaEnrollmentStatus = MfaEnrollmentStatus.NotEnrolled
             };
 
-            await using var tx = await _dbContext.Database.BeginTransactionAsync(IsolationLevel.ReadCommitted, cancellationToken);
-            await StoreLifecycleLockHelper.AcquireTransactionLockAsync(_dbContext, tx, storeId, cancellationToken);
-
-            var lockedStoreStatus = await _dbContext.Stores
+            var storeAccountId = await _dbContext.Stores
                 .AsNoTracking()
                 .Where(s => s.Id == storeId)
-                .Select(s => (StoreStatus?)s.Status)
+                .Select(s => (Guid?)s.MerchantAccountId)
                 .SingleOrDefaultAsync(cancellationToken);
 
-            if (lockedStoreStatus != StoreStatus.Active)
+            await using var tx = await _dbContext.Database.BeginTransactionAsync(IsolationLevel.ReadCommitted, cancellationToken);
+            // Canonical lock order: L2 MerchantAccountOwnerSet -> L2b MerchantAccountUser -> L4 StoreLifecycle.
+            if (storeAccountId.HasValue)
+            {
+                await AppLockResourceFactory.AcquireAsync(
+                    _dbContext,
+                    tx,
+                    AppLockResourceFactory.MerchantAccountOwnerSet(storeAccountId.Value),
+                    AppLockMode.Exclusive,
+                    cancellationToken);
+                await AppLockResourceFactory.AcquireAsync(
+                    _dbContext,
+                    tx,
+                    AppLockResourceFactory.MerchantAccountUser(storeAccountId.Value, userId),
+                    AppLockMode.Exclusive,
+                    cancellationToken);
+            }
+
+            await StoreLifecycleLockHelper.AcquireTransactionLockAsync(_dbContext, tx, storeId, cancellationToken);
+
+            var lockedStore = await _dbContext.Stores
+                .AsNoTracking()
+                .Where(s => s.Id == storeId)
+                .Select(s => new { s.Status, s.MerchantAccountId })
+                .SingleOrDefaultAsync(cancellationToken);
+
+            if (lockedStore is null || lockedStore.Status != StoreStatus.Active)
             {
                 await tx.RollbackAsync(CancellationToken.None);
                 throw new IdentityOperationException(
@@ -660,6 +766,42 @@ public sealed partial class AuthService
                 throw new IdentityOperationException(
                     "This invitation has already been used or revoked.",
                     isConflict: true);
+            }
+
+            // Phase 2.3: For merchant-issued Owner invitations, revalidate that the issuer is the active
+            // designated Founding Owner. PlatformAdmin-issued invitations remain governed separately.
+            var isPlatformAdminInviter = await (
+                from ur in _dbContext.UserRoles.AsNoTracking()
+                join r in _dbContext.Roles.AsNoTracking() on ur.RoleId equals r.Id
+                where ur.UserId == invitation.InvitedByUserId
+                      && r.NormalizedName == IdentityRoleNames.PlatformAdmin.ToUpperInvariant()
+                select ur.UserId)
+                .AnyAsync(cancellationToken);
+
+            if (!isPlatformAdminInviter)
+            {
+                var inviterIsFoundingOwner = await (
+                    from ma in _dbContext.MerchantAccounts.AsNoTracking()
+                    join mam in _dbContext.MerchantAccountMemberships.AsNoTracking()
+                        on ma.FoundingOwnerMembershipId equals (Guid?)mam.Id
+                    where ma.Id == lockedStore.MerchantAccountId
+                          && ma.FoundingOwnerMembershipId != null
+                          && mam.MerchantAccountId == lockedStore.MerchantAccountId
+                          && mam.UserId == invitation.InvitedByUserId
+                          && mam.Role == MerchantAccountMembershipRole.Owner
+                          && mam.Status == MembershipStatus.Active
+                    select mam.Id)
+                    .AnyAsync(cancellationToken);
+
+                if (!inviterIsFoundingOwner)
+                {
+                    invitation.Revoke(_timeProvider.GetUtcNow());
+                    await _dbContext.SaveChangesAsync(cancellationToken);
+                    await tx.CommitAsync(cancellationToken);
+                    throw new IdentityOperationException(
+                        "This invitation was revoked because the issuer does not have Founding Owner authority.",
+                        isConflict: true);
+                }
             }
 
             nowUtc = _timeProvider.GetUtcNow();
@@ -688,6 +830,60 @@ public sealed partial class AuthService
             {
                 await tx.RollbackAsync(CancellationToken.None);
                 throw BuildIdentityOperationException(roleResult);
+            }
+
+            var invitedStoreId = invitation.StoreId
+                ?? throw new InvalidOperationException($"Invitation '{invitation.Id}' is missing StoreId.");
+            var merchantAccountId = await _dbContext.Stores
+                .AsNoTracking()
+                .Where(s => s.Id == invitedStoreId)
+                .Select(s => (Guid?)s.MerchantAccountId)
+                .SingleOrDefaultAsync(cancellationToken);
+            if (!merchantAccountId.HasValue)
+            {
+                await tx.RollbackAsync(CancellationToken.None);
+                throw new InvalidOperationException($"Store '{invitedStoreId}' was not found.");
+            }
+
+            // H-02: Provision within the already-locked transaction (L2 Excl -> L2b Excl -> L4 Excl)
+            // without reacquiring lower-level locks or acquiring L3 under L4.
+            var accountMembershipResult = await _merchantMembershipProvisioning
+                .CreateForSystemProvisioningWithinLockedTransactionAsync(
+                    tx.TransactionId,
+                    merchantAccountId.Value,
+                    user.Id,
+                    MerchantAccountMembershipRole.Owner,
+                    invitation.InvitedByUserId,
+                    reason: null,
+                    cancellationToken);
+            if (!accountMembershipResult.Succeeded)
+            {
+                await tx.RollbackAsync(CancellationToken.None);
+                throw new InvalidOperationException(
+                    $"Failed to provision MerchantAccountMembership ({accountMembershipResult.ErrorCode}): {accountMembershipResult.ErrorMessage}");
+            }
+
+            var lockedScope = new LockedStoreMembershipScope(
+                MerchantAccountMembershipId: accountMembershipResult.Value!.Id,
+                StoreId: invitedStoreId,
+                StoreMembershipId: null,
+                TransactionId: tx.TransactionId);
+
+            var storeMembershipResult = await _storeMembershipProvisioning
+                .AssignForSystemProvisioningWithinLockedTransactionAsync(
+                    lockedScope,
+                    merchantAccountId.Value,
+                    invitedStoreId,
+                    accountMembershipResult.Value!.Id,
+                    StoreMembershipRole.StoreManager,
+                    invitation.InvitedByUserId,
+                    reason: null,
+                    cancellationToken);
+            if (!storeMembershipResult.Succeeded)
+            {
+                await tx.RollbackAsync(CancellationToken.None);
+                throw new InvalidOperationException(
+                    $"Failed to provision StoreMembership ({storeMembershipResult.ErrorCode}): {storeMembershipResult.ErrorMessage}");
             }
 
             invitation.Accept(user.Id, nowUtc);

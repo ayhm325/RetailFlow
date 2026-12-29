@@ -191,21 +191,58 @@ public sealed class Stage1MerchantFoundationMigrationTests
             Assert.Equal(547, restrictEx.Number);
         }
 
-        // Verify EF Core explicit & legacy Store creation persistence
-        await using (var db = CreateDbContext(database.TargetConnectionString))
+        // Verify Stage 1 schema persistence using parameterized SQL for the historical Stage 1 columns
+        // (avoids querying later-added columns such as Phase 2.2 FoundingOwnerMembershipId on the Stage 1 table).
+        await using (var conn = new SqlConnection(database.TargetConnectionString))
         {
-            var account = MerchantAccount.Create(Guid.NewGuid(), "EF Account", t0);
-            var explicitStore = Store.Create(Guid.NewGuid(), account.Id, "EF Store", "stage1-ef", StoreType.OnlineOnly, StoreStatus.Active, t0);
-            db.MerchantAccounts.Add(account);
-            db.Stores.Add(explicitStore);
-
+            await conn.OpenAsync();
+            var explicitAccount = MerchantAccount.Create(Guid.NewGuid(), "EF Account", t0);
+            var explicitStore = Store.Create(Guid.NewGuid(), explicitAccount.Id, "EF Store", "stage1-ef", StoreType.OnlineOnly, StoreStatus.Active, t0);
             var legacyStore = Store.Create(Guid.NewGuid(), "Legacy EF", "stage1-legacy-ef", StoreType.Physical, StoreStatus.PendingApproval, t0);
-            db.Stores.Add(legacyStore);
 
-            await db.SaveChangesAsync();
+            foreach (var acct in new[] { (explicitAccount.Id, explicitAccount.Name, (short)explicitAccount.Status, explicitAccount.CreatedAtUtc), (legacyStore.MerchantAccountId, legacyStore.Name, (short)MerchantAccountStatus.Active, t0) })
+            {
+                await using var cmd = conn.CreateCommand();
+                cmd.CommandText = """
+                    INSERT INTO dbo.MerchantAccounts (Id, Name, Status, CreatedAtUtc)
+                    VALUES (@Id, @Name, @Status, @CreatedAtUtc);
+                    """;
+                cmd.Parameters.AddWithValue("@Id", acct.Item1);
+                cmd.Parameters.AddWithValue("@Name", acct.Item2);
+                cmd.Parameters.AddWithValue("@Status", acct.Item3);
+                cmd.Parameters.AddWithValue("@CreatedAtUtc", acct.Item4);
+                await cmd.ExecuteNonQueryAsync();
+            }
 
-            Assert.Equal(5, await db.MerchantAccounts.CountAsync());
-            Assert.Equal(5, await db.Stores.CountAsync());
+            foreach (var st in new[] { explicitStore, legacyStore })
+            {
+                await using var cmd = conn.CreateCommand();
+                cmd.CommandText = """
+                    INSERT INTO dbo.Stores (Id, MerchantAccountId, Name, Slug, StoreType, Status, SuspensionKind, CreatedAtUtc)
+                    VALUES (@Id, @MerchantAccountId, @Name, @Slug, @StoreType, @Status, @SuspensionKind, @CreatedAtUtc);
+                    """;
+                cmd.Parameters.AddWithValue("@Id", st.Id);
+                cmd.Parameters.AddWithValue("@MerchantAccountId", st.MerchantAccountId);
+                cmd.Parameters.AddWithValue("@Name", st.Name);
+                cmd.Parameters.AddWithValue("@Slug", st.Slug);
+                cmd.Parameters.AddWithValue("@StoreType", (short)st.StoreType);
+                cmd.Parameters.AddWithValue("@Status", (short)st.Status);
+                cmd.Parameters.AddWithValue("@SuspensionKind", (short)st.SuspensionKind);
+                cmd.Parameters.AddWithValue("@CreatedAtUtc", st.CreatedAtUtc);
+                await cmd.ExecuteNonQueryAsync();
+            }
+
+            await using (var acctCount = conn.CreateCommand())
+            {
+                acctCount.CommandText = "SELECT COUNT(*) FROM dbo.MerchantAccounts;";
+                Assert.Equal(5, (int)(await acctCount.ExecuteScalarAsync())!);
+            }
+
+            await using (var storeCount = conn.CreateCommand())
+            {
+                storeCount.CommandText = "SELECT COUNT(*) FROM dbo.Stores;";
+                Assert.Equal(5, (int)(await storeCount.ExecuteScalarAsync())!);
+            }
         }
 
         // Roll back to previous migration and confirm original Stores remain intact

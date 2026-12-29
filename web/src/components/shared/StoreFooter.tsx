@@ -5,7 +5,7 @@ import type { CatalogCategoryDto, PublicStoreIdentityDto } from '@/api/contracts
 import { storePublicApi } from '@/api/endpoints';
 import { shouldHandleSpaNavigation } from '@/lib/navigation';
 import { useAppPreferences } from '@/lib/app-preferences';
-import { isNexaCoreStore } from '@/lib/store-brand';
+import { isGenericStorefront } from '@/lib/store-brand';
 import { getMotionSafeScrollBehavior } from '@/lib/motion';
 
 interface StoreFooterProps {
@@ -18,7 +18,7 @@ export function StoreFooter({ slug, store, onNavigate }: StoreFooterProps) {
   const { isAr } = useAppPreferences();
   const basePath = `/s/${encodeURIComponent(slug)}`;
   const currentYear = new Date().getFullYear();
-  const isNexaCore = isNexaCoreStore(store, slug);
+  const isStorefront = isGenericStorefront();
   const [categories, setCategories] = useState<CatalogCategoryDto[]>([]);
 
   useEffect(() => {
@@ -42,19 +42,18 @@ export function StoreFooter({ slug, store, onNavigate }: StoreFooterProps) {
   };
 
   return (
-    <footer className={`rf-store-footer ${isNexaCore ? "rf-store-footer--nexacore" : ""}`}>
-      <div className="rf-store-footer__topline" />
-      <div className={`mx-auto max-w-[90rem] px-4 sm:px-6 ${isNexaCore ? "py-6 lg:py-7" : "py-10 lg:py-14"}`}>
+    <footer className={`rf-store-footer ${isStorefront ? "rf-store-footer--storefront" : ""}`}>
+      <div className="mx-auto max-w-[90rem] px-4 py-10 sm:px-6 lg:py-12">
         <div className={`rf-footer-grid rf-footer-grid--complete grid gap-7 sm:grid-cols-2 lg:gap-8`}>
           <section className="rf-footer-intro space-y-4">
             <a href={basePath} onClick={localLink(basePath)} className="rf-footer-brand">
-              <span className="rf-footer-brand__mark">{isNexaCore ? <img src="/brand/nexacore/logo-compact.svg" alt="" /> : <Store className="size-5" />}</span>
-              <span><bdi dir="auto">{store?.storeName ?? 'RetailFlow'}</bdi><small>{isNexaCore ? (isAr ? 'كل ما يحتاجه عالمك التقني' : 'YOUR TECH. OUR CORE.') : (isAr ? 'المتجر الإلكتروني' : 'ONLINE STORE')}</small></span>
+              <span className="rf-footer-brand__mark">{store?.logoUrl ? <img src={store.logoUrl} alt="" /> : <Store className="size-5" aria-hidden="true" />}</span>
+              <span><bdi dir="auto">{store?.storeName ?? 'RetailFlow'}</bdi><small>{isAr ? 'المتجر الإلكتروني' : 'ONLINE STORE'}</small></span>
             </a>
-            <p className="max-w-sm text-sm leading-7 text-[var(--sidebar-muted)]">
+            <p className="max-w-sm text-sm leading-7">
               {isAr
-                ? 'اكتشف منتجاتك التقنية، قارن المواصفات، واحفظ اختياراتك وأكمل طلبك بسهولة.'
-                : 'Discover your next tech upgrade, compare product specifications, save your picks, and complete your order with ease.'}
+                ? 'تصفّح تشكيلة المتجر، واكتشف ما يناسبك، وأكمل طلبك بسهولة.'
+                : 'Explore the store collection, discover what suits you, and enjoy a simple shopping experience.'}
             </p>
             <div className="rf-footer-contact-badges">
               {store?.deliveryEnabled && <span><Truck className="size-3.5" />{isAr ? 'خيارات توصيل' : 'Delivery options'}</span>}
@@ -114,20 +113,24 @@ export function StoreFooter({ slug, store, onNavigate }: StoreFooterProps) {
               {store?.contactEmail && <li><Mail className="size-4" /><a href={`mailto:${store.contactEmail}`}>{store.contactEmail}</a></li>}
               {store?.publicAddress && <li><MapPin className="size-4 shrink-0" /><span>{store.publicAddress}</span></li>}
               {!store?.contactPhone && !store?.contactEmail && !store?.publicAddress && (
-                <li className="text-sm text-[var(--sidebar-muted)]">{isAr ? 'بيانات التواصل غير متاحة حالياً.' : 'Contact details are not available yet.'}</li>
+                <li className="text-sm">{isAr ? 'بيانات التواصل غير متاحة حالياً.' : 'Contact details are not available yet.'}</li>
               )}
             </ul>
             <div className="rf-footer-explore-shortcuts">
-              <a href={`${basePath}/categories`} onClick={localLink(`${basePath}/categories`)}><PackageSearch className="size-4" />{isAr ? 'تصفح الأقسام' : 'Browse departments'}</a>
+              <a href={`${basePath}/categories`} onClick={localLink(`${basePath}/categories`)}><PackageSearch className="size-4" />{isAr ? 'تصفح الأقسام' : 'Browse categories'}</a>
               <a href={`${basePath}/deals`} onClick={localLink(`${basePath}/deals`)}><Tag className="size-4" />{isAr ? 'اكتشف العروض' : 'Explore offers'}</a>
             </div>
           </section>
         </div>
 
-        <div className={`rf-store-footer__bottom ${isNexaCore ? "mt-6" : "mt-10"} flex flex-col gap-4 pt-5 sm:flex-row sm:items-center sm:justify-between`}>
-          <p>© {currentYear} <bdi dir="auto">{store?.storeName ?? 'RetailFlow'}</bdi>. {isAr ? 'جميع الحقوق محفوظة.' : 'All rights reserved.'}</p>
+        <div className="rf-store-footer__bottom mt-8 flex flex-col gap-4 pt-5 sm:flex-row sm:items-center sm:justify-between">
+          <p>
+            <bdi dir="ltr">© {currentYear}</bdi>{' '}
+            <bdi dir="auto">{store?.storeName ?? 'RetailFlow'}</bdi>
+            {isAr ? ' — جميع الحقوق محفوظة.' : '. All rights reserved.'}
+          </p>
           <div className="flex items-center justify-between gap-4 sm:justify-end">
-            <span>{isAr ? 'مدعوم بواسطة' : 'Powered by'} <b className="text-[var(--specular-rim)]">RetailFlow</b></span>
+            <span>{isAr ? 'مدعوم بواسطة' : 'Powered by'} <b>RetailFlow</b></span>
             <button type="button" onClick={() => window.scrollTo({ top: 0, behavior: getMotionSafeScrollBehavior() })} className="rf-footer-top" aria-label={isAr ? 'العودة إلى الأعلى' : 'Back to top'}><ArrowUp className="size-4" /></button>
           </div>
         </div>

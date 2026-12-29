@@ -19,7 +19,15 @@ public sealed class MerchantInvitation
 
     public Guid Id { get; private set; }
 
-    public Guid StoreId { get; private set; }
+    public Guid? StoreId { get; private set; }
+
+    public MerchantInvitationScope? InvitationScope { get; private set; }
+
+    public Guid? TargetMerchantAccountId { get; private set; }
+
+    public MerchantAccountMembershipRole? MerchantAccountRole { get; private set; }
+
+    public StoreMembershipRole? StoreMembershipRole { get; private set; }
 
     public string IntendedEmail { get; private set; }
 
@@ -110,6 +118,169 @@ public sealed class MerchantInvitation
             CreatedAtUtc = createdUtc,
             ExpiresAtUtc = expiresUtc
         };
+    }
+
+    public static MerchantInvitation CreateAccountScoped(
+        Guid id,
+        Guid targetMerchantAccountId,
+        MerchantAccountMembershipRole merchantAccountRole,
+        string intendedEmail,
+        Guid invitedByUserId,
+        byte[] tokenHash,
+        string? protectedDeliveryToken,
+        DateTimeOffset createdAtUtc,
+        DateTimeOffset expiresAtUtc)
+    {
+        if (targetMerchantAccountId == Guid.Empty)
+        {
+            throw new ArgumentException("TargetMerchantAccountId cannot be empty.", nameof(targetMerchantAccountId));
+        }
+
+        if (!Enum.IsDefined(merchantAccountRole))
+        {
+            throw new ArgumentOutOfRangeException(nameof(merchantAccountRole), merchantAccountRole, "Invalid merchant account role.");
+        }
+
+        var (trimmedEmail, createdUtc, expiresUtc) = ValidateCommonCreationArgs(
+            id,
+            intendedEmail,
+            invitedByUserId,
+            tokenHash,
+            createdAtUtc,
+            expiresAtUtc);
+
+        return new MerchantInvitation
+        {
+            Id = id,
+            StoreId = null,
+            InvitationScope = MerchantInvitationScope.Account,
+            TargetMerchantAccountId = targetMerchantAccountId,
+            MerchantAccountRole = merchantAccountRole,
+            StoreMembershipRole = null,
+            IntendedEmail = trimmedEmail,
+            NormalizedEmail = trimmedEmail.ToUpperInvariant(),
+            Role = AppRole.MerchantOwner,
+            InvitedByUserId = invitedByUserId,
+            Status = MerchantInvitationStatus.Pending,
+            TokenHash = [.. tokenHash],
+            ProtectedDeliveryToken = protectedDeliveryToken,
+            CreatedAtUtc = createdUtc,
+            ExpiresAtUtc = expiresUtc
+        };
+    }
+
+    public static MerchantInvitation CreateStoreScoped(
+        Guid id,
+        Guid targetMerchantAccountId,
+        Guid storeId,
+        MerchantAccountMembershipRole merchantAccountRole,
+        StoreMembershipRole storeMembershipRole,
+        string intendedEmail,
+        Guid invitedByUserId,
+        byte[] tokenHash,
+        string? protectedDeliveryToken,
+        DateTimeOffset createdAtUtc,
+        DateTimeOffset expiresAtUtc)
+    {
+        if (targetMerchantAccountId == Guid.Empty)
+        {
+            throw new ArgumentException("TargetMerchantAccountId cannot be empty.", nameof(targetMerchantAccountId));
+        }
+
+        if (storeId == Guid.Empty)
+        {
+            throw new ArgumentException("StoreId cannot be empty.", nameof(storeId));
+        }
+
+        if (!Enum.IsDefined(merchantAccountRole))
+        {
+            throw new ArgumentOutOfRangeException(nameof(merchantAccountRole), merchantAccountRole, "Invalid merchant account role.");
+        }
+
+        if (!Enum.IsDefined(storeMembershipRole))
+        {
+            throw new ArgumentOutOfRangeException(nameof(storeMembershipRole), storeMembershipRole, "Invalid store membership role.");
+        }
+
+        // H23: Runtime callers MUST NEVER create legacy (Owner, StoreManager) store-scoped invitations.
+        if (merchantAccountRole == MerchantAccountMembershipRole.Owner &&
+            storeMembershipRole == Domain.Identity.StoreMembershipRole.StoreManager)
+        {
+            throw new ArgumentException(
+                "Legacy (Owner, StoreManager) store-scoped invitation combination is forbidden for runtime creation.");
+        }
+
+        var (trimmedEmail, createdUtc, expiresUtc) = ValidateCommonCreationArgs(
+            id,
+            intendedEmail,
+            invitedByUserId,
+            tokenHash,
+            createdAtUtc,
+            expiresAtUtc);
+
+        return new MerchantInvitation
+        {
+            Id = id,
+            StoreId = storeId,
+            InvitationScope = MerchantInvitationScope.Store,
+            TargetMerchantAccountId = targetMerchantAccountId,
+            MerchantAccountRole = merchantAccountRole,
+            StoreMembershipRole = storeMembershipRole,
+            IntendedEmail = trimmedEmail,
+            NormalizedEmail = trimmedEmail.ToUpperInvariant(),
+            Role = AppRole.MerchantOwner,
+            InvitedByUserId = invitedByUserId,
+            Status = MerchantInvitationStatus.Pending,
+            TokenHash = [.. tokenHash],
+            ProtectedDeliveryToken = protectedDeliveryToken,
+            CreatedAtUtc = createdUtc,
+            ExpiresAtUtc = expiresUtc
+        };
+    }
+
+    private static (string TrimmedEmail, DateTimeOffset CreatedUtc, DateTimeOffset ExpiresUtc) ValidateCommonCreationArgs(
+        Guid id,
+        string intendedEmail,
+        Guid invitedByUserId,
+        byte[] tokenHash,
+        DateTimeOffset createdAtUtc,
+        DateTimeOffset expiresAtUtc)
+    {
+        if (id == Guid.Empty)
+        {
+            throw new ArgumentException("Invitation id cannot be empty.", nameof(id));
+        }
+
+        if (invitedByUserId == Guid.Empty)
+        {
+            throw new ArgumentException("InvitedByUserId cannot be empty.", nameof(invitedByUserId));
+        }
+
+        if (string.IsNullOrWhiteSpace(intendedEmail))
+        {
+            throw new ArgumentException("IntendedEmail is required.", nameof(intendedEmail));
+        }
+
+        var trimmedEmail = intendedEmail.Trim();
+        if (trimmedEmail.Length > 256)
+        {
+            throw new ArgumentException("IntendedEmail cannot exceed 256 characters.", nameof(intendedEmail));
+        }
+
+        ArgumentNullException.ThrowIfNull(tokenHash);
+        if (tokenHash.Length != 32)
+        {
+            throw new ArgumentException("TokenHash must be exactly 32 bytes.", nameof(tokenHash));
+        }
+
+        var createdUtc = createdAtUtc.ToUniversalTime();
+        var expiresUtc = expiresAtUtc.ToUniversalTime();
+        if (expiresUtc <= createdUtc)
+        {
+            throw new ArgumentException("ExpiresAtUtc must be after CreatedAtUtc.", nameof(expiresAtUtc));
+        }
+
+        return (trimmedEmail, createdUtc, expiresUtc);
     }
 
     public void RefreshForResend(

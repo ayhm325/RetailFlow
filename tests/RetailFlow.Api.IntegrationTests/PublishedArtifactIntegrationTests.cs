@@ -110,8 +110,6 @@ public sealed class PublishedArtifactIntegrationTests : IClassFixture<CatalogSql
         }
 
         await AssertPublicAssetAsync(client, "/favicon.svg", "image/svg+xml");
-        await AssertPublicAssetAsync(client, "/brand/nexacore/logo-compact.svg", "image/svg+xml");
-        await AssertPublicAssetAsync(client, "/images/nexacore/hero-banner.webp", "image/webp");
 
         using var deepLinkRequest = new HttpRequestMessage(HttpMethod.Get, "/store-a/catalog");
         deepLinkRequest.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("text/html"));

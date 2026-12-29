@@ -13,3 +13,6 @@ description: Apply to security-sensitive code, authentication, authorization, te
 - Name feature branches `feature/**` (not `feat/**`); `.github/workflows/ci.yml` push triggers only match `main`, `feature/**`, `fix/**`, and `security/**`.
 - Because `ci.yml` uses `cancel-in-progress: true`, never report a cancelled CI run as passed, and avoid pushing new commits while verifying an active run unless fixing a confirmed failure.
 - For SQL Server `sp_getapplock` concurrency tests, avoid `Task.Delay`; verify waiting sessions via `sys.dm_tran_locks` (`resource_database_id = DB_ID()`, `resource_type = 'APPLICATION'`, `request_status = 'WAIT'`) instead of matching truncated `resource_description`.
+- Follow **PoC + TDD (`Red → Green → Refactor`)** for non-trivial code changes, bug fixes, migrations, concurrency, and security work:
+  - **PoC:** Validate high-risk architectural, SQL, locking, or security assumptions in an isolated proof/test before modifying Product Host contracts; never equate a PoC with Product Host implementation.
+  - **TDD:** Write a failing test first (`RED`), implement the minimal compliant fix (`GREEN`), then refactor cleanly with tests re-run; report both `RED` and `GREEN` evidence in the task summary.

@@ -121,11 +121,27 @@ public static partial class ProductHostExtensions
             .AddPolicy("Customer", policy => policy.RequireRole(nameof(AppRole.Customer)))
             .AddPolicy("PlatformAdminEnrollment", policy => policy.RequireRole(nameof(AppRole.PlatformAdmin)));
 
+        services.AddHttpContextAccessor();
         services.AddSingleton<Microsoft.AspNetCore.Authorization.IAuthorizationMiddlewareResultHandler, RetailFlowAuthorizationResultHandler>();
+        services.AddScoped<RetailFlow.Api.Merchant.MerchantAuthorizationCache>();
+        services.AddScoped<Microsoft.AspNetCore.Authorization.IAuthorizationHandler, RetailFlow.Api.Merchant.StoreOperationAuthHandler>();
+        services.AddScoped<Microsoft.AspNetCore.Authorization.IAuthorizationHandler, RetailFlow.Api.Merchant.MerchantAccountAuthHandler>();
 
         services.AddOptions<Microsoft.AspNetCore.Authorization.AuthorizationOptions>()
             .Configure<IOptions<PlatformSecurityOptions>>((options, platformSecurity) =>
             {
+                options.AddPolicy("MerchantPortal", policy =>
+                {
+                    // Dual-actor-safe: do NOT reject Customer role; Customer-only users fail Layer 3 with 403.
+                    policy.RequireAuthenticatedUser();
+                    policy.RequireAssertion(context => !context.User.IsInRole(nameof(AppRole.PlatformAdmin)));
+                    if (platformSecurity.Value.RequireMerchantMfa)
+                    {
+                        policy.RequireClaim("mfa_enrolled", "true");
+                        policy.RequireClaim("amr", "mfa");
+                    }
+                });
+
                 options.AddPolicy("MerchantOwner", policy =>
                 {
                     policy.RequireRole(nameof(AppRole.MerchantOwner));
