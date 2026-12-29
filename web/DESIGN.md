@@ -8,6 +8,10 @@ RetailFlow uses **Tailwind CSS v4** (`@theme inline` in `src/styles/base/tokens.
 
 ## 1. Style Scopes
 
+Storefront composition is vertical-neutral: the store identity, category taxonomy, product imagery, brands, pricing, and service availability come from the resolved public store/catalog data. Do not introduce electronics, fashion, grocery, or other industry assumptions into shared storefront copy or layout defaults.
+
+The public Storefront uses a Modern Editorial Commerce visual layer: warm paper and cream surfaces, deep wine primary actions, clay accents, muted sage service cues, restrained gradients, subtle depth, and motion-safe micro-interactions. Keep the visual system vertical-neutral and let merchant identity/catalog imagery remain the dominant brand signal.
+
 Do not mix tokens across scopes. Each surface overrides `:root` intentionally:
 
 | Scope | Selector | Source | Character |
@@ -16,7 +20,7 @@ Do not mix tokens across scopes. Each surface overrides `:root` intentionally:
 | **Editorial Density** | `[data-density="editorial"]` | `src/styles/base/tokens.css` | Crisp surface, tighter radii for dense tables |
 | **Merchant Workbench** | `.rf-app-shell--merchant` / `.rf-merchant-shell` | `src/styles/features/merchant-workspace.css` | **RetailFlow Warm Editorial** (soft Cream / Butter Yellow / Pale Peach gradient canvas, full-width sticky `#1F1D1A` header with brand/search/preview/lang/bell, `220px` collapsible charcoal sidebar with floating edge toggle & `#E8C98A` section labels, `#FFFFFF` / `#FFFDF9` surfaces, `#22201D` obsidian CTAs) |
 | **Platform Admin Console** | `:root[data-console="platform"]` | `src/styles/features/platform-admin-console.css` | Cool slate/indigo console |
-| **Storefront Storefront** | `.rf-app-shell--storefront` | `src/styles/themes/storefront/refresh.css`, `white-shell-polish.css` | White canvas, retail red accent |
+| **Multi-vertical Storefront** | `.rf-app-shell--storefront` | `src/styles/themes/storefront/multi-vertical-foundation.css` plus commerce theme layers | Warm neutral foundation; merchant identity and catalog-driven merchandising; no industry-specific default |
 
 ---
 
@@ -46,18 +50,18 @@ Use semantic utility classes (`bg-primary`, `bg-card`, `bg-well`, `text-muted-fo
 
 ### Scoped Overrides
 
-| Token | Merchant (Warm Editorial) | Platform Admin | Storefront Storefront |
+| Token | Merchant (Warm Editorial) | Platform Admin | Multi-vertical Storefront |
 | --- | --- | --- | --- |
-| `--background` | `#fbf3e4` + `--merchant-canvas-gradient` (Cream / Soft Butter Yellow / Pale Peach) | `#f4f5fa` | `#ffffff` (pinned in `white-shell-polish.css`) |
-| `--card` / `--popover` | `#ffffff` / `#fffdf9` | `#ffffff` | `#ffffff` |
-| `--well` (`--merchant-surface-secondary`) | `#f6f2ea` | `#eef0f7` | `#f1f3f6` |
-| `--border` / `--input` | `#e7e0d4` / `#d3c9b8` | `#e3e6f0` | `#e2e6ec` |
-| `--primary` / `--primary-foreground` | `#22201d` / `#fffdf9` (hover `#34302b`, active `#171513`) | `#3b3fc4` | `#cf2638` |
+| `--background` | `#fbf3e4` + `--merchant-canvas-gradient` (Cream / Soft Butter Yellow / Pale Peach) | `#f4f5fa` | Warm neutral surfaces derived from the base palette; scoped to public store routes |
+| `--card` / `--popover` | `#ffffff` / `#fffdf9` | `#ffffff` | `#fffdfa` |
+| `--well` (`--merchant-surface-secondary`) | `#f6f2ea` | `#eef0f7` | `#eee7dd` |
+| `--border` / `--input` | `#e7e0d4` / `#d3c9b8` | `#e3e6f0` | `#e4dacf` |
+| `--primary` / `--primary-foreground` | `#22201d` / `#fffdf9` (hover `#34302b`, active `#171513`) | `#3b3fc4` | `#842b3b` / `#fffaf6` |
 | `--sidebar-bg` / `--sidebar-fg` | `#1f1d1a` / `#f7f3ec` (muted `#b8b0a4`, active `#322e29`, accent `#e8c98a`) | — | — |
-| `--accent` | `#efe9de` (gold `#7f530e`, amber `#b86b35`) | `#0b7a70` | `#e44a58` |
-| `--destructive` | `#a32622` | `#c42b3c` | `#c92536` |
-| `--ok-bg` / `--ok-ink` | `#e3f4ea` / `#165238` (border `#b8dfc8`) | `#e6f6ef` / `#146142` | `#eaf6ef` / `#267349` |
-| `--warn-bg` / `--warn-ink` | `#fceecc` / `#7a4508` (border `#ecd296`) | `#fdf3e1` / `#8a5300` | `#fff5e5` / `#91601b` |
+| `--accent` | `#efe9de` (gold `#7f530e`, amber `#b86b35`) | `#0b7a70` | `#a96f49` |
+| `--destructive` | `#a32622` | `#c42b3c` | `#a62d35` |
+| `--ok-bg` / `--ok-ink` | `#e3f4ea` / `#165238` (border `#b8dfc8`) | `#e6f6ef` / `#146142` | `#e8f1e9` / `#315b3d` |
+| `--warn-bg` / `--warn-ink` | `#fceecc` / `#7a4508` (border `#ecd296`) | `#fdf3e1` / `#8a5300` | `#fbf0db` / `#81551d` |
 | `--err-bg` / `--err-ink` | `#fde8e5` / `#921f1c` (border `#f2c4bd`) | — | — |
 | `--info-bg` / `--info-ink` | `#e3f0f8` / `#1c4e6b` (border `#bdd6e8`) | — | — |
 | `--merchant-text-primary` / `-secondary` / `-muted` | `#1f1d1a` / `#474139` / `#635a4f` | — | — |
@@ -224,3 +228,23 @@ All shared primitives are built on the installed unified `radix-ui` (`^1.8.2`) p
   - `MobileFilterSheet` (`src/features/merchant/components/shared/MobileFilterSheet.tsx`): backed by `Sheet side="bottom"` with `rf-merchant-portal` applied at the call site. **Feature-owned Draft architecture:** each feature owns its typed draft state (no global filter engine). Opening snapshots applied filters; editing modifies draft only (zero URL updates, zero API requests); `Reset` with `closeOnReset={false}` resets draft only and keeps the Sheet open; `Apply` commits once and resets `page` to `1` where applicable; `Cancel`/`Escape`/backdrop discards the draft; external applied-state changes (`popstate`, Saved Views, external reset, store switch) synchronously invalidate stale drafts.
   - `MerchantActiveFilterChips` (`src/features/merchant/components/shared/MerchantActiveFilterChips.tsx`): WCAG 2.2 SC 2.5.8 target sizing (`size-6` / `24×24px` remove button, `min-h-8 sm:min-h-6` `Clear all`), `<bdi dir="auto">` values, and a single dedicated `sr-only` `role="status" aria-live="polite" aria-atomic="true"` announcement region outside the chips container (no nested live regions).
 - **DEV-Only Verification Harness:** `?preview=design-system` (`src/app/DesignSystemPreview.tsx`) mounts interactive showcases for overlays, `Tooltip`/`Tabs`, `Checkbox`/`RadioGroup`/`Switch`, `Popover`/`Sheet` (including nested `Popover`), `MobileFilterSheet`, and `MerchantActiveFilterChips`, verified absent from production JS bundles (`PROD_BUNDLE_HARNESS_HITS=0`) and covered by `e2e/ui-primitives-phase02a.spec.ts` (`8/8` Playwright + `@axe-core/playwright`).
+
+## Storefront S2.1 — Commerce discovery and product details
+
+- Keep collection discovery consistent across shop, category, brand, deals, and new-arrivals views: clear heading/count, category context, filters, search/sort, result state, and pagination.
+- Keep product pages conversion-oriented and asset-resilient: product media remains prominent, while title, availability, price, variants, quantity, and purchase action are easy to scan. Do not assume one product vertical or one image ratio.
+- Product description and specifications use the existing `components/ui/tabs.tsx` primitive. Do not recreate tab semantics or keyboard navigation in feature components. Set direction explicitly for Arabic RTL / English LTR.
+- New Storefront CSS must remain scoped beneath `.rf-app-shell--storefront`. Preserve locked typography and the Warm Editorial palette; respect reduced motion.
+- Design references: [Shopify theme design principles](https://shopify.dev/docs/storefronts/themes/best-practices/design), [Shopify Dawn](https://github.com/Shopify/dawn), [Radix Tabs](https://www.radix-ui.com/primitives/docs/components/tabs), and [WCAG 2.2](https://www.w3.org/TR/WCAG22/). These inform patterns only; no external theme or dependency is imported.
+
+## Storefront S2.2 — Complete customer journey finish
+
+The Storefront theme layer now covers the full public customer journey inside `.rf-app-shell--storefront`: header/navigation/search, home merchandising, category and brand discovery, product archive and filters, product details, saved items, product comparison, customer account, order history, order tracking, cart and checkout.
+
+- Keep customer-facing route composition consistent: the same warm paper surfaces, wine primary actions, clay accents, sage status cues, typography scale, border rhythm, and focus treatment.
+- Keep all styling selectors beneath `.rf-app-shell--storefront`; do not use global `body`, `html`, or `:root` overrides for Storefront appearance.
+- Product and order progress must reflect the actual data model. Order tracking currently renders five fulfillment milestones; the visual grid must accommodate five steps without truncation.
+- On small screens, preserve all key actions and information, allow comparison tables to scroll within their own container, and avoid page-level horizontal overflow.
+- Avoid adding another UI library. Use the installed Radix-backed primitives, Tailwind CSS v4, and Lucide icons already published in this repository.
+- Reference patterns: [Shopify theme design](https://shopify.dev/docs/storefronts/themes/best-practices/design), [Shopify theme performance](https://shopify.dev/docs/storefronts/themes/best-practices/performance), [Shopify Dawn](https://github.com/Shopify/dawn), [Radix Tabs](https://www.radix-ui.com/primitives/docs/components/tabs), and [WCAG 2.2](https://www.w3.org/TR/WCAG22/).
+

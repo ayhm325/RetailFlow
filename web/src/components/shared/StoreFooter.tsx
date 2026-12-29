@@ -42,7 +42,7 @@ export function StoreFooter({ slug, store, onNavigate }: StoreFooterProps) {
   };
 
   return (
-    <footer className={`rf-store-footer ${isStorefront ? "rf-store-footer--Storefront" : ""}`}>
+    <footer className={`rf-store-footer ${isStorefront ? "rf-store-footer--Storefront rf-store-footer--storefront" : ""}`}>
       <div className="rf-store-footer__topline" />
       <div className={`mx-auto max-w-[90rem] px-4 sm:px-6 ${isStorefront ? "py-6 lg:py-7" : "py-10 lg:py-14"}`}>
         <div className={`rf-footer-grid rf-footer-grid--complete grid gap-7 sm:grid-cols-2 lg:gap-8`}>
@@ -53,8 +53,8 @@ export function StoreFooter({ slug, store, onNavigate }: StoreFooterProps) {
             </a>
             <p className="max-w-sm text-sm leading-7 text-[var(--sidebar-muted)]">
               {isAr
-                ? 'اكتشف منتجاتك التقنية، قارن المواصفات، واحفظ اختياراتك وأكمل طلبك بسهولة.'
-                : 'Discover your next tech upgrade, compare product specifications, save your picks, and complete your order with ease.'}
+                ? 'تصفّح تشكيلة المتجر، واكتشف ما يناسبك، وأكمل طلبك بسهولة.'
+                : 'Explore the store collection, discover what suits you, and enjoy a simple shopping experience.'}
             </p>
             <div className="rf-footer-contact-badges">
               {store?.deliveryEnabled && <span><Truck className="size-3.5" />{isAr ? 'خيارات توصيل' : 'Delivery options'}</span>}
@@ -118,7 +118,7 @@ export function StoreFooter({ slug, store, onNavigate }: StoreFooterProps) {
               )}
             </ul>
             <div className="rf-footer-explore-shortcuts">
-              <a href={`${basePath}/categories`} onClick={localLink(`${basePath}/categories`)}><PackageSearch className="size-4" />{isAr ? 'تصفح الأقسام' : 'Browse departments'}</a>
+              <a href={`${basePath}/categories`} onClick={localLink(`${basePath}/categories`)}><PackageSearch className="size-4" />{isAr ? 'تصفح الأقسام' : 'Browse categories'}</a>
               <a href={`${basePath}/deals`} onClick={localLink(`${basePath}/deals`)}><Tag className="size-4" />{isAr ? 'اكتشف العروض' : 'Explore offers'}</a>
             </div>
           </section>

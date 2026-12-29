@@ -125,10 +125,11 @@ describe('DES-01 StorefrontPage & ProductImage', () => {
     await waitFor(() => expect(screen.getAllByText('Arabic Coffee').length).toBeGreaterThan(0));
 
     // Store logo renders and falls back cleanly on image error
-    const logoImg = screen.getByAltText('Cedar Craft');
+    const logoImg = container.querySelector<HTMLImageElement>('.rf-store-hero__visual img');
     expect(logoImg).toHaveAttribute('src', '/images/cedar-logo.png');
-    fireEvent.error(logoImg);
-    expect(screen.queryByAltText('Cedar Craft')).not.toBeInTheDocument();
+    fireEvent.error(logoImg!);
+    expect(container.querySelector('.rf-store-hero__visual img')).not.toBeInTheDocument();
+    expect(container.querySelector('.rf-store-hero__monogram')).toBeInTheDocument();
 
     // Product image renders and falls back to Image unavailable on error
     const prodImg = screen.getAllByAltText('Arabic Coffee')[0];

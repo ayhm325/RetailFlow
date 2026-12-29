@@ -31,6 +31,7 @@ import { ApiErrorBanner } from '@/components/shared/ApiErrorBanner';
 import { ProductImage } from '@/components/shared/ProductImage';
 import { StoreBreadcrumbs } from '@/components/shared/StoreBreadcrumbs';
 import { StoreProductCard } from '@/features/storefront/components/StoreProductCard';
+import { ProductInformationTabs } from '@/features/storefront/components/ProductInformationTabs';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -95,7 +96,6 @@ export function ProductDetailsPage({
   const [recentlyAddedProductId, setRecentlyAddedProductId] = useState<string | null>(null);
   const [relatedProductsState, setRelatedProductsState] = useState<{ productId: string; items: CatalogProductSummaryDto[] } | null>(null);
   const [brandProductsState, setBrandProductsState] = useState<{ productId: string; items: CatalogProductSummaryDto[] } | null>(null);
-  const [activeInfoTab, setActiveInfoTab] = useState<'description' | 'specifications'>('description');
   const [error, setError] = useState<ApiError | null>(null);
   const [feedback, setFeedback] = useState<string | null>(null);
   const [reloadTick, setReloadTick] = useState(0);
@@ -176,7 +176,6 @@ export function ProductDetailsPage({
         if (!controller.signal.aborted) {
           setDetail(result);
           setQuantity(1);
-          setActiveInfoTab('description');
         }
       })
       .catch(err => {
@@ -490,28 +489,7 @@ export function ProductDetailsPage({
                 </div>
               )}
 
-              <section className="rf-product-info-tabs" aria-label={isAr ? 'معلومات المنتج' : 'Product information'}>
-                <div className="rf-product-info-tabs__list" role="tablist" aria-label={isAr ? 'تفاصيل المنتج' : 'Product details'}>
-                  <button type="button" role="tab" aria-selected={activeInfoTab === 'description'} className={activeInfoTab === 'description' ? 'is-active' : ''} onClick={() => setActiveInfoTab('description')}>{isAr ? 'الوصف والميزات' : 'Description & features'}</button>
-                  <button type="button" role="tab" aria-selected={activeInfoTab === 'specifications'} className={activeInfoTab === 'specifications' ? 'is-active' : ''} onClick={() => setActiveInfoTab('specifications')}>{isAr ? 'المواصفات' : 'Specifications'}</button>
-                </div>
-                {activeInfoTab === 'description' ? (
-                  <div className="rf-product-info-tabs__panel" role="tabpanel">
-                    <h2>{isAr ? 'نظرة عامة' : 'Overview'}</h2>
-                    <p dir="auto">{detail.description?.trim() || (isAr ? 'لم تتم إضافة وصف لهذا المنتج بعد.' : 'A description has not been added for this product yet.')}</p>
-                    {detail.features && detail.features.length > 0 && <ul className="rf-product-feature-list">{detail.features.map((feature, index) => <li key={`${index}-${feature}`}><CheckCircle2 className="size-4" />{feature}</li>)}</ul>}
-                  </div>
-                ) : (
-                  <div className="rf-product-info-tabs__panel" role="tabpanel">
-                    {detail.specificationGroups && detail.specificationGroups.length > 0 ? detail.specificationGroups.map(group => (
-                      <section className="rf-product-spec-group" key={group.title}>
-                        <h3>{group.title}</h3>
-                        <dl>{group.items.map(item => <div key={`${group.title}-${item.label}`}><dt>{item.label}</dt><dd>{item.value}</dd></div>)}</dl>
-                      </section>
-                    )) : <p className="rf-product-info-empty">{isAr ? 'لم يضف المتجر مواصفات منظمة لهذا المنتج بعد.' : 'Structured specifications have not been provided for this product yet.'}</p>}
-                  </div>
-                )}
-              </section>
+              <ProductInformationTabs {...detail} isAr={isAr} />
 
               <div className="rf-product-detail-actions">
                 <div className="rf-product-quantity" role="group" aria-label={isAr ? 'الكمية' : 'Quantity'}>

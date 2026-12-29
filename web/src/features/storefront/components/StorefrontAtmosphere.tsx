@@ -1,4 +1,6 @@
 import { useEffect, useState } from 'react';
+import '@/styles/themes/storefront/multi-vertical-foundation.css';
+import '@/styles/themes/storefront/modern-editorial-commerce.css';
 import WebThreads from '@/components/effects/WebThreads';
 
 const COMPACT_QUERY = '(max-width: 700px)';
