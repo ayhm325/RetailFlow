@@ -24,7 +24,54 @@
 .rf-bento-meter__seg {
   height: 100%;
   background: var(--merchant-primary);
-  transition: width 0.5s var(--bento-ease);
+  transform-origin: left center;
+  transition: transform 0.5s var(--bento-ease);
+}
+
+:dir(rtl) .rf-bento-meter__seg {
+  transform-origin: right center;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .rf-bento-meter__seg {
+    transition: none;
+  }
+}
+
+.rf-chart-dot-grid {
+  background-image: radial-gradient(
+    circle,
+    color-mix(in oklab, var(--border) 82%, transparent) 1px,
+    transparent 1px
+  );
+  background-size: 16px 16px;
+}
+
+.rf-detail-tag {
+  --tag-color: var(--merchant-primary);
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  border-radius: 999px;
+  padding: 0.16rem 0.55rem;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.4;
+  color: var(--tag-color);
+  background-color: color-mix(in oklab, var(--tag-color) 11%, transparent);
+  border: 1px solid color-mix(in oklab, var(--tag-color) 24%, transparent);
+}
+
+.rf-detail-tag[data-tone='success'] {
+  --tag-color: var(--merchant-success);
+}
+
+.rf-detail-tag[data-tone='warning'] {
+  --tag-color: var(--merchant-warning);
+}
+
+.rf-detail-tag[data-tone='neutral'] {
+  --tag-color: var(--merchant-text-secondary);
 }
 
 .rf-bento-stat {
@@ -100,6 +147,7 @@
 .rf-bento-segment__btn {
   flex: 0 0 auto;
   white-space: nowrap;
+  touch-action: manipulation;
   padding: 0.28rem 0.78rem;
   border-radius: var(--merchant-btn-radius, 9999px);
   font-size: 11.5px;
@@ -108,7 +156,19 @@
   transition:
     color var(--merchant-btn-duration, 240ms) var(--merchant-btn-ease, ease),
     background-color var(--merchant-btn-duration, 240ms) var(--merchant-btn-ease, ease),
-    box-shadow var(--merchant-btn-duration, 240ms) var(--merchant-btn-ease, ease);
+    box-shadow var(--merchant-btn-duration, 240ms) var(--merchant-btn-ease, ease),
+    transform 120ms var(--bento-ease);
+}
+
+.rf-bento-segment__btn:active {
+  transform: scale(0.97);
+  transition-duration: 0ms;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .rf-bento-segment__btn:active {
+    transform: none;
+  }
 }
 
 .rf-bento-segment__btn:hover {
