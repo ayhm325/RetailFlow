@@ -111,13 +111,13 @@ public sealed class MerchantAccountInvitationService : IMerchantAccountInvitatio
 
         await using var tx = await _dbContext.Database.BeginTransactionAsync(IsolationLevel.ReadCommitted, cancellationToken);
 
-        var accountStatus = await _dbContext.MerchantAccounts
+        var accountRow = await _dbContext.MerchantAccounts
             .AsNoTracking()
             .Where(a => a.Id == merchantAccountId)
-            .Select(a => (MerchantAccountStatus?)a.Status)
+            .Select(a => new { a.Status, a.FoundingOwnerMembershipId })
             .SingleOrDefaultAsync(cancellationToken);
 
-        if (accountStatus != MerchantAccountStatus.Active)
+        if (accountRow is null || accountRow.Status != MerchantAccountStatus.Active)
         {
             await tx.RollbackAsync(CancellationToken.None);
             return MembershipOperationResult<CreatedMerchantAccountInvitation>.Failure(
@@ -147,20 +147,21 @@ public sealed class MerchantAccountInvitationService : IMerchantAccountInvitatio
                     "StoreManagerGrantForbidden",
                     "Delegated store invitations cannot grant StoreManager role.");
             }
+        }
 
-            var inviterEmail = await _dbContext.Users
-                .AsNoTracking()
-                .Where(u => u.Id == invitedByUserId)
-                .Select(u => u.NormalizedEmail)
-                .SingleOrDefaultAsync(cancellationToken);
-            if (!string.IsNullOrEmpty(inviterEmail) &&
-                string.Equals(inviterEmail, normalizedEmail, StringComparison.Ordinal))
-            {
-                await tx.RollbackAsync(CancellationToken.None);
-                return MembershipOperationResult<CreatedMerchantAccountInvitation>.Failure(
-                    "SelfInvitationForbidden",
-                    "Users cannot invite themselves to a store.");
-            }
+        // Phase 2.3 Governance: Self-invitation is forbidden across both Account and Store scopes.
+        var inviterEmail = await _dbContext.Users
+            .AsNoTracking()
+            .Where(u => u.Id == invitedByUserId)
+            .Select(u => u.NormalizedEmail)
+            .SingleOrDefaultAsync(cancellationToken);
+        if (!string.IsNullOrEmpty(inviterEmail) &&
+            string.Equals(inviterEmail, normalizedEmail, StringComparison.Ordinal))
+        {
+            await tx.RollbackAsync(CancellationToken.None);
+            return MembershipOperationResult<CreatedMerchantAccountInvitation>.Failure(
+                "SelfInvitationForbidden",
+                "Users cannot invite themselves.");
         }
 
         var inviterMembership = await _dbContext.MerchantAccountMemberships
@@ -180,7 +181,18 @@ public sealed class MerchantAccountInvitationService : IMerchantAccountInvitatio
                 "Inviter does not have active authority to issue this invitation.");
         }
 
-        // L3 Shared on inviter membership, L6 Shared on inviter session (canonical order: L3 -> L6).
+        // Canonical lock order: L2 Shared (serializes Founding Owner designation checks) -> L3 Shared -> L6 Shared.
+        if (request.MerchantAccountRole == MerchantAccountMembershipRole.Owner ||
+            request.Scope == MerchantInvitationScope.Store)
+        {
+            await AppLockResourceFactory.AcquireAsync(
+                _dbContext,
+                tx,
+                AppLockResourceFactory.MerchantAccountOwnerSet(merchantAccountId),
+                AppLockMode.Shared,
+                cancellationToken);
+        }
+
         await AppLockResourceFactory.AcquireAsync(
             _dbContext,
             tx,
@@ -195,14 +207,22 @@ public sealed class MerchantAccountInvitationService : IMerchantAccountInvitatio
             AppLockMode.Shared,
             cancellationToken);
 
-        // Re-check inviter authority under lock.
+        // Re-check inviter authority and Founding Owner designation under lock.
+        var lockedAccount = await _dbContext.MerchantAccounts
+            .AsNoTracking()
+            .Where(a => a.Id == merchantAccountId)
+            .Select(a => new { a.Status, a.FoundingOwnerMembershipId })
+            .SingleOrDefaultAsync(cancellationToken);
+
         var lockedInviter = await _dbContext.MerchantAccountMemberships
             .AsNoTracking()
             .Where(m => m.Id == inviterMembership.Id)
-            .Select(m => new { m.Status, m.Role })
+            .Select(m => new { m.Id, m.Status, m.Role })
             .SingleOrDefaultAsync(cancellationToken);
 
-        if (lockedInviter is null ||
+        if (lockedAccount is null ||
+            lockedAccount.Status != MerchantAccountStatus.Active ||
+            lockedInviter is null ||
             lockedInviter.Status != MembershipStatus.Active ||
             !HasIssuerAuthority(lockedInviter.Role, request.MerchantAccountRole))
         {
@@ -212,7 +232,31 @@ public sealed class MerchantAccountInvitationService : IMerchantAccountInvitatio
                 "Inviter does not have active authority to issue this invitation.");
         }
 
-        if (request.Scope == MerchantInvitationScope.Store)
+        var inviterIsFoundingOwner =
+            lockedInviter.Role == MerchantAccountMembershipRole.Owner &&
+            lockedAccount.FoundingOwnerMembershipId.HasValue &&
+            lockedInviter.Id == lockedAccount.FoundingOwnerMembershipId.Value;
+
+        if (request.MerchantAccountRole == MerchantAccountMembershipRole.Owner)
+        {
+            if (!lockedAccount.FoundingOwnerMembershipId.HasValue)
+            {
+                await tx.RollbackAsync(CancellationToken.None);
+                return MembershipOperationResult<CreatedMerchantAccountInvitation>.Failure(
+                    MerchantGovernanceErrors.FoundingOwnerDesignationMissing,
+                    "A Founding Owner must be designated for this merchant account before issuing Owner invitations.");
+            }
+
+            if (!inviterIsFoundingOwner)
+            {
+                await tx.RollbackAsync(CancellationToken.None);
+                return MembershipOperationResult<CreatedMerchantAccountInvitation>.Failure(
+                    MerchantGovernanceErrors.FoundingOwnerRequired,
+                    "Only the designated Founding Owner may issue Owner invitations.");
+            }
+        }
+
+        if (request.Scope == MerchantInvitationScope.Store && !inviterIsFoundingOwner)
         {
             var hasInviterStoreManager = await _dbContext.StoreMemberships
                 .AsNoTracking()
@@ -227,7 +271,7 @@ public sealed class MerchantAccountInvitationService : IMerchantAccountInvitatio
                 await tx.RollbackAsync(CancellationToken.None);
                 return MembershipOperationResult<CreatedMerchantAccountInvitation>.Failure(
                     "Forbidden",
-                    "Inviter must hold active StoreManager membership on the target store.");
+                    "Inviter must be the Founding Owner or hold active StoreManager membership on the target store.");
             }
         }
 
@@ -329,17 +373,28 @@ public sealed class MerchantAccountInvitationService : IMerchantAccountInvitatio
         }
 
         await AppLockResourceFactory.AcquireAsync(
+            _dbContext, tx, AppLockResourceFactory.MerchantAccountOwnerSet(merchantAccountId), AppLockMode.Shared, cancellationToken);
+        await AppLockResourceFactory.AcquireAsync(
             _dbContext, tx, AppLockResourceFactory.MerchantAccountMembership(actorMembership.Id), AppLockMode.Shared, cancellationToken);
         await AppLockResourceFactory.AcquireAsync(
             _dbContext, tx, AppLockResourceFactory.UserSession(actorUserId), AppLockMode.Shared, cancellationToken);
 
+        var lockedAccount = await _dbContext.MerchantAccounts
+            .AsNoTracking()
+            .Where(a => a.Id == merchantAccountId)
+            .Select(a => new { a.Status, a.FoundingOwnerMembershipId })
+            .SingleOrDefaultAsync(cancellationToken);
+
         var lockedActor = await _dbContext.MerchantAccountMemberships
             .AsNoTracking()
             .Where(m => m.Id == actorMembership.Id)
-            .Select(m => new { m.Status, m.Role })
+            .Select(m => new { m.Id, m.Status, m.Role })
             .SingleOrDefaultAsync(cancellationToken);
 
-        if (lockedActor is null || lockedActor.Status != MembershipStatus.Active)
+        if (lockedAccount is null ||
+            lockedAccount.Status != MerchantAccountStatus.Active ||
+            lockedActor is null ||
+            lockedActor.Status != MembershipStatus.Active)
         {
             await tx.RollbackAsync(CancellationToken.None);
             return MembershipOperationResult<CreatedMerchantAccountInvitation>.Failure("Forbidden", "Actor lacks active authority.");
@@ -360,8 +415,33 @@ public sealed class MerchantAccountInvitationService : IMerchantAccountInvitatio
             return MembershipOperationResult<CreatedMerchantAccountInvitation>.Failure("Forbidden", "Actor lacks authority to resend this invitation.");
         }
 
+        var actorIsFoundingOwner =
+            lockedActor.Role == MerchantAccountMembershipRole.Owner &&
+            lockedAccount.FoundingOwnerMembershipId.HasValue &&
+            lockedActor.Id == lockedAccount.FoundingOwnerMembershipId.Value;
+
+        if (invitation.MerchantAccountRole == MerchantAccountMembershipRole.Owner)
+        {
+            if (!lockedAccount.FoundingOwnerMembershipId.HasValue)
+            {
+                await tx.RollbackAsync(CancellationToken.None);
+                return MembershipOperationResult<CreatedMerchantAccountInvitation>.Failure(
+                    MerchantGovernanceErrors.FoundingOwnerDesignationMissing,
+                    "A Founding Owner must be designated for this merchant account before resending Owner invitations.");
+            }
+
+            if (!actorIsFoundingOwner)
+            {
+                await tx.RollbackAsync(CancellationToken.None);
+                return MembershipOperationResult<CreatedMerchantAccountInvitation>.Failure(
+                    MerchantGovernanceErrors.FoundingOwnerRequired,
+                    "Only the designated Founding Owner may resend Owner invitations.");
+            }
+        }
+
         if (invitation.InvitationScope == MerchantInvitationScope.Store &&
             invitation.StoreId.HasValue &&
+            !actorIsFoundingOwner &&
             !await _dbContext.StoreMemberships
                 .AsNoTracking()
                 .AnyAsync(sm =>
@@ -374,7 +454,7 @@ public sealed class MerchantAccountInvitationService : IMerchantAccountInvitatio
             await tx.RollbackAsync(CancellationToken.None);
             return MembershipOperationResult<CreatedMerchantAccountInvitation>.Failure(
                 "Forbidden",
-                "Actor must hold active StoreManager membership on the target store to resend this invitation.");
+                "Actor must be the Founding Owner or hold active StoreManager membership on the target store to resend this invitation.");
         }
 
         if (invitation.Status != MerchantInvitationStatus.Pending)
@@ -428,14 +508,22 @@ public sealed class MerchantAccountInvitationService : IMerchantAccountInvitatio
         }
 
         await AppLockResourceFactory.AcquireAsync(
+            _dbContext, tx, AppLockResourceFactory.MerchantAccountOwnerSet(merchantAccountId), AppLockMode.Shared, cancellationToken);
+        await AppLockResourceFactory.AcquireAsync(
             _dbContext, tx, AppLockResourceFactory.MerchantAccountMembership(actorMembership.Id), AppLockMode.Shared, cancellationToken);
         await AppLockResourceFactory.AcquireAsync(
             _dbContext, tx, AppLockResourceFactory.UserSession(actorUserId), AppLockMode.Shared, cancellationToken);
 
+        var lockedAccount = await _dbContext.MerchantAccounts
+            .AsNoTracking()
+            .Where(a => a.Id == merchantAccountId)
+            .Select(a => new { a.FoundingOwnerMembershipId })
+            .SingleOrDefaultAsync(cancellationToken);
+
         var lockedActor = await _dbContext.MerchantAccountMemberships
             .AsNoTracking()
             .Where(m => m.Id == actorMembership.Id)
-            .Select(m => new { m.Status, m.Role })
+            .Select(m => new { m.Id, m.Status, m.Role })
             .SingleOrDefaultAsync(cancellationToken);
 
         if (lockedActor is null || lockedActor.Status != MembershipStatus.Active)
@@ -459,8 +547,33 @@ public sealed class MerchantAccountInvitationService : IMerchantAccountInvitatio
             return MembershipOperationResult<MerchantAccountInvitationSummary>.Failure("Forbidden", "Actor lacks authority to revoke this invitation.");
         }
 
+        var actorIsFoundingOwner =
+            lockedActor.Role == MerchantAccountMembershipRole.Owner &&
+            lockedAccount?.FoundingOwnerMembershipId.HasValue == true &&
+            lockedActor.Id == lockedAccount.FoundingOwnerMembershipId.Value;
+
+        if (invitation.MerchantAccountRole == MerchantAccountMembershipRole.Owner)
+        {
+            if (lockedAccount?.FoundingOwnerMembershipId.HasValue != true)
+            {
+                await tx.RollbackAsync(CancellationToken.None);
+                return MembershipOperationResult<MerchantAccountInvitationSummary>.Failure(
+                    MerchantGovernanceErrors.FoundingOwnerDesignationMissing,
+                    "A Founding Owner must be designated for this merchant account before revoking Owner invitations.");
+            }
+
+            if (!actorIsFoundingOwner)
+            {
+                await tx.RollbackAsync(CancellationToken.None);
+                return MembershipOperationResult<MerchantAccountInvitationSummary>.Failure(
+                    MerchantGovernanceErrors.FoundingOwnerRequired,
+                    "Only the designated Founding Owner may revoke Owner invitations.");
+            }
+        }
+
         if (invitation.InvitationScope == MerchantInvitationScope.Store &&
             invitation.StoreId.HasValue &&
+            !actorIsFoundingOwner &&
             !await _dbContext.StoreMemberships
                 .AsNoTracking()
                 .AnyAsync(sm =>
@@ -473,7 +586,7 @@ public sealed class MerchantAccountInvitationService : IMerchantAccountInvitatio
             await tx.RollbackAsync(CancellationToken.None);
             return MembershipOperationResult<MerchantAccountInvitationSummary>.Failure(
                 "Forbidden",
-                "Actor must hold active StoreManager membership on the target store to revoke this invitation.");
+                "Actor must be the Founding Owner or hold active StoreManager membership on the target store to revoke this invitation.");
         }
 
         if (invitation.Status != MerchantInvitationStatus.Pending)
@@ -565,15 +678,14 @@ public sealed class MerchantAccountInvitationService : IMerchantAccountInvitatio
             await using var tx = await _dbContext.Database.BeginTransactionAsync(IsolationLevel.ReadCommitted, cancellationToken);
 
             // Canonical 7-level lock order: L2 -> L2b -> L3 (GUID-sorted) -> L4 -> L5 -> L6
-            if (invitedAccountRole == MerchantAccountMembershipRole.Owner)
-            {
-                await AppLockResourceFactory.AcquireAsync(
-                    _dbContext,
-                    tx,
-                    AppLockResourceFactory.MerchantAccountOwnerSet(merchantAccountId),
-                    AppLockMode.Exclusive,
-                    cancellationToken);
-            }
+            await AppLockResourceFactory.AcquireAsync(
+                _dbContext,
+                tx,
+                AppLockResourceFactory.MerchantAccountOwnerSet(merchantAccountId),
+                invitedAccountRole == MerchantAccountMembershipRole.Owner
+                    ? AppLockMode.Exclusive
+                    : AppLockMode.Shared,
+                cancellationToken);
 
             // L2b Exclusive: serializes creation/reactivation for (merchantAccountId, inviteeUserId).
             await AppLockResourceFactory.AcquireAsync(
@@ -654,13 +766,13 @@ public sealed class MerchantAccountInvitationService : IMerchantAccountInvitatio
                 return MembershipOperationResult<MerchantInvitationAcceptanceResult>.Failure("Expired", "This invitation has expired.");
             }
 
-            var accountStatus = await _dbContext.MerchantAccounts
+            var accountRow = await _dbContext.MerchantAccounts
                 .AsNoTracking()
                 .Where(a => a.Id == merchantAccountId)
-                .Select(a => (MerchantAccountStatus?)a.Status)
+                .Select(a => new { a.Status, a.FoundingOwnerMembershipId })
                 .SingleOrDefaultAsync(cancellationToken);
 
-            if (accountStatus != MerchantAccountStatus.Active)
+            if (accountRow is null || accountRow.Status != MerchantAccountStatus.Active)
             {
                 await tx.RollbackAsync(CancellationToken.None);
                 return MembershipOperationResult<MerchantInvitationAcceptanceResult>.Failure(
@@ -705,7 +817,7 @@ public sealed class MerchantAccountInvitationService : IMerchantAccountInvitatio
                     "This invitation was issued for a different email address.");
             }
 
-            // Re-verify inviter authority under L3 Shared lock.
+            // Re-verify inviter authority under L2/L3 locks.
             var inviter = inviterMembershipId.HasValue
                 ? await _dbContext.MerchantAccountMemberships
                     .AsNoTracking()
@@ -714,19 +826,34 @@ public sealed class MerchantAccountInvitationService : IMerchantAccountInvitatio
                     .SingleOrDefaultAsync(cancellationToken)
                 : null;
 
+            var inviterIsFoundingOwner =
+                inviter is not null &&
+                inviter.Status == MembershipStatus.Active &&
+                inviter.Role == MerchantAccountMembershipRole.Owner &&
+                accountRow.FoundingOwnerMembershipId.HasValue &&
+                inviter.Id == accountRow.FoundingOwnerMembershipId.Value;
+
+            var inviterAuthorizedForOwner =
+                invitedAccountRole != MerchantAccountMembershipRole.Owner || inviterIsFoundingOwner;
+
+            var inviterAuthorizedForStore =
+                invitation.InvitationScope != MerchantInvitationScope.Store ||
+                !invitation.StoreId.HasValue ||
+                inviterIsFoundingOwner ||
+                (inviter is not null && await _dbContext.StoreMemberships
+                    .AsNoTracking()
+                    .AnyAsync(
+                        sm => sm.StoreId == invitation.StoreId.Value &&
+                              sm.MerchantAccountMembershipId == inviter.Id &&
+                              sm.Status == MembershipStatus.Active &&
+                              sm.Role == StoreMembershipRole.StoreManager,
+                        cancellationToken));
+
             if (inviter is null ||
                 inviter.Status != MembershipStatus.Active ||
                 !HasIssuerAuthority(inviter.Role, invitedAccountRole) ||
-                (invitation.InvitationScope == MerchantInvitationScope.Store &&
-                 invitation.StoreId.HasValue &&
-                 !await _dbContext.StoreMemberships
-                     .AsNoTracking()
-                     .AnyAsync(
-                         sm => sm.StoreId == invitation.StoreId.Value &&
-                               sm.MerchantAccountMembershipId == inviter.Id &&
-                               sm.Status == MembershipStatus.Active &&
-                               sm.Role == StoreMembershipRole.StoreManager,
-                         cancellationToken)))
+                !inviterAuthorizedForOwner ||
+                !inviterAuthorizedForStore)
             {
                 // H12: Auto-revoke pending invitation when issuer lost authority.
                 invitation.Revoke(nowUtc);
@@ -796,12 +923,18 @@ public sealed class MerchantAccountInvitationService : IMerchantAccountInvitatio
             }
             else
             {
-                var prevStatus = accountMembership.Status;
-                var prevRole = accountMembership.Role;
+                // Phase 2.3 Governance: Accepting an invitation MUST NOT silently reactivate
+                // a Revoked or Suspended MerchantAccountMembership.
                 if (accountMembership.Status != MembershipStatus.Active)
                 {
-                    accountMembership.Reactivate(nowUtc, "InvitationAccepted");
+                    await tx.RollbackAsync(CancellationToken.None);
+                    return MembershipOperationResult<MerchantInvitationAcceptanceResult>.Failure(
+                        "MerchantMembershipRevoked",
+                        "A revoked or suspended merchant account membership cannot be reactivated automatically by accepting an invitation.");
                 }
+
+                var prevStatus = accountMembership.Status;
+                var prevRole = accountMembership.Role;
 
                 // Never downgrade: only upgrade when invited role has higher privilege (smaller numeric value).
                 if (invitedAccountRole < accountMembership.Role)

@@ -1,3 +1,4 @@
+using RetailFlow.Domain.Identity;
 using RetailFlow.Domain.Stores;
 
 namespace RetailFlow.Domain.UnitTests;
@@ -122,5 +123,232 @@ public sealed class MerchantAccountDomainTests
 
         store.Reactivate(createdAt.AddMinutes(15));
         Assert.Equal(StoreStatus.Active, store.Status);
+    }
+
+    private static MerchantAccountMembership CreateMembership(
+        Guid accountId,
+        MerchantAccountMembershipRole role = MerchantAccountMembershipRole.Owner,
+        MembershipStatus status = MembershipStatus.Active)
+    {
+        var t0 = DateTimeOffset.UtcNow;
+        var membership = MerchantAccountMembership.Create(
+            Guid.NewGuid(),
+            accountId,
+            Guid.NewGuid(),
+            role,
+            t0);
+
+        if (status == MembershipStatus.Suspended)
+        {
+            membership.Suspend("Test suspension", t0.AddMinutes(1));
+        }
+        else if (status == MembershipStatus.Revoked)
+        {
+            membership.Revoke("Test revocation", t0.AddMinutes(1));
+        }
+
+        return membership;
+    }
+
+    [Fact]
+    public void Create_LeavesFoundingOwnerMembershipIdNullForBootstrapAndLegacyTransition()
+    {
+        var account = MerchantAccount.Create(Guid.NewGuid(), "Bootstrap Store", DateTimeOffset.UtcNow);
+
+        Assert.Null(account.FoundingOwnerMembershipId);
+    }
+
+    [Fact]
+    public void DesignateInitialFoundingOwner_WhenNullAndEligibleOwner_SetsMembershipId()
+    {
+        var account = MerchantAccount.Create(Guid.NewGuid(), "Al-Noor Retail", DateTimeOffset.UtcNow);
+        var owner = CreateMembership(account.Id);
+
+        account.DesignateInitialFoundingOwner(owner);
+
+        Assert.Equal(owner.Id, account.FoundingOwnerMembershipId);
+    }
+
+    [Fact]
+    public void DesignateInitialFoundingOwner_WithNullMembership_ThrowsArgumentNullException()
+    {
+        var account = MerchantAccount.Create(Guid.NewGuid(), "Al-Noor Retail", DateTimeOffset.UtcNow);
+
+        var ex = Assert.Throws<ArgumentNullException>(() => account.DesignateInitialFoundingOwner(null!));
+
+        Assert.Equal("membership", ex.ParamName);
+        Assert.Null(account.FoundingOwnerMembershipId);
+    }
+
+    [Fact]
+    public void DesignateInitialFoundingOwner_WithMembershipFromAnotherAccount_ThrowsInvalidOperationException()
+    {
+        var account = MerchantAccount.Create(Guid.NewGuid(), "Al-Noor Retail", DateTimeOffset.UtcNow);
+        var foreignOwner = CreateMembership(Guid.NewGuid());
+
+        Assert.Throws<InvalidOperationException>(() => account.DesignateInitialFoundingOwner(foreignOwner));
+        Assert.Null(account.FoundingOwnerMembershipId);
+    }
+
+    [Theory]
+    [InlineData(MerchantAccountMembershipRole.Admin)]
+    [InlineData(MerchantAccountMembershipRole.Member)]
+    public void DesignateInitialFoundingOwner_WithNonOwnerRole_ThrowsInvalidOperationException(
+        MerchantAccountMembershipRole role)
+    {
+        var account = MerchantAccount.Create(Guid.NewGuid(), "Al-Noor Retail", DateTimeOffset.UtcNow);
+        var nonOwner = CreateMembership(account.Id, role: role);
+
+        Assert.Throws<InvalidOperationException>(() => account.DesignateInitialFoundingOwner(nonOwner));
+        Assert.Null(account.FoundingOwnerMembershipId);
+    }
+
+    [Theory]
+    [InlineData(MembershipStatus.Suspended)]
+    [InlineData(MembershipStatus.Revoked)]
+    public void DesignateInitialFoundingOwner_WithInactiveOwner_ThrowsInvalidOperationException(
+        MembershipStatus status)
+    {
+        var account = MerchantAccount.Create(Guid.NewGuid(), "Al-Noor Retail", DateTimeOffset.UtcNow);
+        var inactiveOwner = CreateMembership(account.Id, status: status);
+
+        Assert.Throws<InvalidOperationException>(() => account.DesignateInitialFoundingOwner(inactiveOwner));
+        Assert.Null(account.FoundingOwnerMembershipId);
+    }
+
+    [Fact]
+    public void DesignateInitialFoundingOwner_WhenAlreadyDesignated_ThrowsInvalidOperationException()
+    {
+        var account = MerchantAccount.Create(Guid.NewGuid(), "Al-Noor Retail", DateTimeOffset.UtcNow);
+        var first = CreateMembership(account.Id);
+        var second = CreateMembership(account.Id);
+        account.DesignateInitialFoundingOwner(first);
+
+        Assert.Throws<InvalidOperationException>(() => account.DesignateInitialFoundingOwner(second));
+        Assert.Equal(first.Id, account.FoundingOwnerMembershipId);
+    }
+
+    [Fact]
+    public void ReplaceFoundingOwner_WithMatchingPreviousIdAndEligibleOwner_UpdatesDesignation()
+    {
+        var account = MerchantAccount.Create(Guid.NewGuid(), "Al-Noor Retail", DateTimeOffset.UtcNow);
+        var first = CreateMembership(account.Id);
+        var second = CreateMembership(account.Id);
+        account.DesignateInitialFoundingOwner(first);
+
+        account.ReplaceFoundingOwner(first.Id, second);
+
+        Assert.Equal(second.Id, account.FoundingOwnerMembershipId);
+    }
+
+    [Fact]
+    public void ReplaceFoundingOwner_WithEmptyPreviousIdOrNullNewMembership_Throws()
+    {
+        var account = MerchantAccount.Create(Guid.NewGuid(), "Al-Noor Retail", DateTimeOffset.UtcNow);
+        var first = CreateMembership(account.Id);
+        var second = CreateMembership(account.Id);
+        account.DesignateInitialFoundingOwner(first);
+
+        var prevEx = Assert.Throws<ArgumentException>(() => account.ReplaceFoundingOwner(Guid.Empty, second));
+        Assert.Equal("expectedPreviousMembershipId", prevEx.ParamName);
+
+        var newEx = Assert.Throws<ArgumentNullException>(() => account.ReplaceFoundingOwner(first.Id, null!));
+        Assert.Equal("newMembership", newEx.ParamName);
+
+        Assert.Equal(first.Id, account.FoundingOwnerMembershipId);
+    }
+
+    [Fact]
+    public void ReplaceFoundingOwner_WithForeignNonOwnerOrInactiveCandidate_ThrowsInvalidOperationException()
+    {
+        var account = MerchantAccount.Create(Guid.NewGuid(), "Al-Noor Retail", DateTimeOffset.UtcNow);
+        var first = CreateMembership(account.Id);
+        account.DesignateInitialFoundingOwner(first);
+
+        var foreign = CreateMembership(Guid.NewGuid());
+        var admin = CreateMembership(account.Id, role: MerchantAccountMembershipRole.Admin);
+        var member = CreateMembership(account.Id, role: MerchantAccountMembershipRole.Member);
+        var suspended = CreateMembership(account.Id, status: MembershipStatus.Suspended);
+        var revoked = CreateMembership(account.Id, status: MembershipStatus.Revoked);
+
+        Assert.Throws<InvalidOperationException>(() => account.ReplaceFoundingOwner(first.Id, foreign));
+        Assert.Throws<InvalidOperationException>(() => account.ReplaceFoundingOwner(first.Id, admin));
+        Assert.Throws<InvalidOperationException>(() => account.ReplaceFoundingOwner(first.Id, member));
+        Assert.Throws<InvalidOperationException>(() => account.ReplaceFoundingOwner(first.Id, suspended));
+        Assert.Throws<InvalidOperationException>(() => account.ReplaceFoundingOwner(first.Id, revoked));
+        Assert.Equal(first.Id, account.FoundingOwnerMembershipId);
+    }
+
+    [Fact]
+    public void ReplaceFoundingOwner_WhenNotYetDesignated_ThrowsInvalidOperationException()
+    {
+        var account = MerchantAccount.Create(Guid.NewGuid(), "Al-Noor Retail", DateTimeOffset.UtcNow);
+        var candidate = CreateMembership(account.Id);
+
+        Assert.Throws<InvalidOperationException>(() => account.ReplaceFoundingOwner(Guid.NewGuid(), candidate));
+        Assert.Null(account.FoundingOwnerMembershipId);
+    }
+
+    [Fact]
+    public void ReplaceFoundingOwner_WithMismatchedPreviousId_ThrowsInvalidOperationException()
+    {
+        var account = MerchantAccount.Create(Guid.NewGuid(), "Al-Noor Retail", DateTimeOffset.UtcNow);
+        var first = CreateMembership(account.Id);
+        var second = CreateMembership(account.Id);
+        account.DesignateInitialFoundingOwner(first);
+
+        Assert.Throws<InvalidOperationException>(() => account.ReplaceFoundingOwner(Guid.NewGuid(), second));
+        Assert.Equal(first.Id, account.FoundingOwnerMembershipId);
+    }
+
+    [Fact]
+    public void ReplaceFoundingOwner_WithSameMembershipId_ThrowsInvalidOperationException()
+    {
+        var account = MerchantAccount.Create(Guid.NewGuid(), "Al-Noor Retail", DateTimeOffset.UtcNow);
+        var first = CreateMembership(account.Id);
+        account.DesignateInitialFoundingOwner(first);
+
+        Assert.Throws<InvalidOperationException>(() => account.ReplaceFoundingOwner(first.Id, first));
+        Assert.Equal(first.Id, account.FoundingOwnerMembershipId);
+    }
+
+    [Fact]
+    public void IsFoundingOwner_WithMembership_ValidatesDesignationAccountRoleAndStatus()
+    {
+        var account = MerchantAccount.Create(Guid.NewGuid(), "Al-Noor Retail", DateTimeOffset.UtcNow);
+        var otherAccountId = Guid.NewGuid();
+        var owner = CreateMembership(account.Id);
+        var secondOwner = CreateMembership(account.Id);
+        var foreignOwner = CreateMembership(otherAccountId);
+
+        Assert.False(account.IsFoundingOwner(owner));
+        Assert.False(account.IsFoundingOwner(owner.Id));
+        Assert.False(account.IsFoundingOwner(null));
+        Assert.False(account.IsFoundingOwner(Guid.Empty));
+
+        account.DesignateInitialFoundingOwner(owner);
+
+        Assert.True(account.IsFoundingOwner(owner));
+        Assert.True(account.IsFoundingOwner(owner.Id));
+        Assert.False(account.IsFoundingOwner(secondOwner));
+        Assert.False(account.IsFoundingOwner(secondOwner.Id));
+        Assert.False(account.IsFoundingOwner(foreignOwner));
+        Assert.False(account.IsFoundingOwner(null));
+        Assert.False(account.IsFoundingOwner(Guid.Empty));
+
+        owner.Suspend("SuspendedForTest", DateTimeOffset.UtcNow);
+        Assert.False(account.IsFoundingOwner(owner));
+    }
+
+    [Fact]
+    public void IsFoundingOwner_WhenMembershipDemotedFromOwner_ReturnsFalse()
+    {
+        var account = MerchantAccount.Create(Guid.NewGuid(), "Al-Noor Retail", DateTimeOffset.UtcNow);
+        var owner = CreateMembership(account.Id);
+        account.DesignateInitialFoundingOwner(owner);
+
+        owner.ChangeRole(MerchantAccountMembershipRole.Admin, DateTimeOffset.UtcNow, "Demoted");
+
+        Assert.False(account.IsFoundingOwner(owner));
     }
 }

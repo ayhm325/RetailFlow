@@ -200,6 +200,29 @@ public sealed class MerchantMembershipService : IMerchantMembershipService
             var previousStatus = membership.Status;
 
             if (previousRole == MerchantAccountMembershipRole.Owner &&
+                newRole != MerchantAccountMembershipRole.Owner)
+            {
+                var isFoundingOwner = await _dbContext.MerchantAccounts
+                    .AsNoTracking()
+                    .AnyAsync(
+                        a => a.Id == membership.MerchantAccountId &&
+                             a.FoundingOwnerMembershipId == membership.Id,
+                        cancellationToken);
+
+                if (isFoundingOwner)
+                {
+                    if (ownsTx)
+                    {
+                        await activeTx.RollbackAsync(cancellationToken);
+                    }
+
+                    return MembershipOperationResult<MerchantAccountMembership>.Failure(
+                        MerchantGovernanceErrors.FoundingOwnerProtected,
+                        "The designated Founding Owner membership cannot be demoted.");
+                }
+            }
+
+            if (previousRole == MerchantAccountMembershipRole.Owner &&
                 newRole != MerchantAccountMembershipRole.Owner &&
                 previousStatus == MembershipStatus.Active)
             {
@@ -279,7 +302,19 @@ public sealed class MerchantMembershipService : IMerchantMembershipService
                         cancellationToken);
                 }
 
-                await _dbContext.SaveChangesAsync(cancellationToken);
+                try
+                {
+                    await _dbContext.SaveChangesAsync(cancellationToken);
+                }
+                catch (DbUpdateException ex) when (MerchantGovernanceAuthorization.TryMapGovernanceSqlError(ex, out var code, out var message))
+                {
+                    if (ownsTx)
+                    {
+                        await activeTx.RollbackAsync(cancellationToken);
+                    }
+
+                    return MembershipOperationResult<MerchantAccountMembership>.Failure(code, message);
+                }
             }
 
             if (ownsTx)
@@ -423,6 +458,29 @@ public sealed class MerchantMembershipService : IMerchantMembershipService
             var previousStatus = membership.Status;
 
             if (targetStatus is MembershipStatus.Suspended or MembershipStatus.Revoked &&
+                membership.Role == MerchantAccountMembershipRole.Owner)
+            {
+                var isFoundingOwner = await _dbContext.MerchantAccounts
+                    .AsNoTracking()
+                    .AnyAsync(
+                        a => a.Id == membership.MerchantAccountId &&
+                             a.FoundingOwnerMembershipId == membership.Id,
+                        cancellationToken);
+
+                if (isFoundingOwner)
+                {
+                    if (ownsTx)
+                    {
+                        await activeTx.RollbackAsync(cancellationToken);
+                    }
+
+                    return MembershipOperationResult<MerchantAccountMembership>.Failure(
+                        MerchantGovernanceErrors.FoundingOwnerProtected,
+                        "The designated Founding Owner membership cannot be suspended or revoked.");
+                }
+            }
+
+            if (targetStatus is MembershipStatus.Suspended or MembershipStatus.Revoked &&
                 membership.Role == MerchantAccountMembershipRole.Owner &&
                 previousStatus == MembershipStatus.Active)
             {
@@ -547,7 +605,19 @@ public sealed class MerchantMembershipService : IMerchantMembershipService
                     }
                 }
 
-                await _dbContext.SaveChangesAsync(cancellationToken);
+                try
+                {
+                    await _dbContext.SaveChangesAsync(cancellationToken);
+                }
+                catch (DbUpdateException ex) when (MerchantGovernanceAuthorization.TryMapGovernanceSqlError(ex, out var code, out var message))
+                {
+                    if (ownsTx)
+                    {
+                        await activeTx.RollbackAsync(cancellationToken);
+                    }
+
+                    return MembershipOperationResult<MerchantAccountMembership>.Failure(code, message);
+                }
             }
 
             if (ownsTx)

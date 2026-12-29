@@ -342,7 +342,8 @@ public enum AccountGovernanceStatus
     SelfDeactivationBlocked = 3,
     LastPlatformAdminBlocked = 4,
     WrongScopeOrRole = 5,
-    LastActiveOwnerBlocked = 6
+    LastActiveOwnerBlocked = 6,
+    FoundingOwnerProtected = 7
 }
 
 public enum FreshTotpVerificationStatus

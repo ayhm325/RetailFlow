@@ -578,6 +578,11 @@ public static class PlatformAdminEndpoints
             detail: "An Active store must retain at least one active MerchantOwner account.",
             statusCode: StatusCodes.Status409Conflict,
             extensions: new Dictionary<string, object?> { ["code"] = "last_active_owner_blocked" }),
+        AccountGovernanceStatus.FoundingOwnerProtected => TypedResults.Problem(
+            title: "Founding Owner protected",
+            detail: "The designated Founding Owner cannot be deactivated through this operation. Replace the Founding Owner first.",
+            statusCode: StatusCodes.Status409Conflict,
+            extensions: new Dictionary<string, object?> { ["code"] = "founding_owner_protected" }),
         _ => TypedResults.Problem(
             title: "Account governance operation failed",
             statusCode: StatusCodes.Status409Conflict)

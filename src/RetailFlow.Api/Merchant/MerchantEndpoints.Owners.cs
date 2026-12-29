@@ -13,10 +13,13 @@ public static partial class MerchantEndpoints
 
     private static void MapOwnerEndpoints(RouteGroupBuilder rootGroup)
     {
-        var group = rootGroup.MapGroup("")
+        var readGroup = rootGroup.MapGroup("")
             .AddEndpointFilter<RequireMerchantAccountOwnerEndpointFilter>();
 
-        group.MapGet("/owners", async Task<IResult> (
+        var mutateGroup = rootGroup.MapGroup("")
+            .AddEndpointFilter<RequireFoundingOwnerEndpointFilter>();
+
+        readGroup.MapGet("/owners", async Task<IResult> (
             IStoreRequestContextAccessor accessor,
             IPlatformStoreService storeService,
             CancellationToken ct) =>
@@ -25,7 +28,7 @@ public static partial class MerchantEndpoints
             return owners is null ? TypedResults.NotFound() : TypedResults.Ok(owners);
         });
 
-        group.MapGet("/owner-invitations", async Task<IResult> (
+        readGroup.MapGet("/owner-invitations", async Task<IResult> (
             IStoreRequestContextAccessor accessor,
             IPlatformStoreService storeService,
             CancellationToken ct) =>
@@ -34,7 +37,7 @@ public static partial class MerchantEndpoints
             return invitations is null ? TypedResults.NotFound() : TypedResults.Ok(invitations);
         });
 
-        group.MapPost("/owner-invitations", async Task<IResult> (
+        mutateGroup.MapPost("/owner-invitations", async Task<IResult> (
             MerchantInviteOwnerRequest request,
             HttpContext httpContext,
             ClaimsPrincipal user,
@@ -67,7 +70,7 @@ public static partial class MerchantEndpoints
                 : TypedResults.Created($"/api/stores/{accessor.Current.StoreSlug}/merchant/owner-invitations/{invitation.Id}", invitation);
         });
 
-        group.MapPost("/owner-invitations/{invitationId:guid}/resend", async Task<IResult> (
+        mutateGroup.MapPost("/owner-invitations/{invitationId:guid}/resend", async Task<IResult> (
             Guid invitationId,
             MerchantOwnerStepUpRequest request,
             HttpContext httpContext,
@@ -94,7 +97,7 @@ public static partial class MerchantEndpoints
             return resent is null ? TypedResults.NotFound() : TypedResults.Ok(resent);
         });
 
-        group.MapPost("/owner-invitations/{invitationId:guid}/revoke", async Task<IResult> (
+        mutateGroup.MapPost("/owner-invitations/{invitationId:guid}/revoke", async Task<IResult> (
             Guid invitationId,
             HttpContext httpContext,
             ClaimsPrincipal user,
@@ -112,74 +115,30 @@ public static partial class MerchantEndpoints
             return revoked ? TypedResults.NoContent() : TypedResults.NotFound();
         });
 
-        group.MapPost("/owners/{userId:guid}/deactivate", async Task<IResult> (
-            Guid userId,
-            MerchantOwnerStepUpRequest request,
-            HttpContext httpContext,
-            ClaimsPrincipal user,
-            IStoreRequestContextAccessor accessor,
-            IAuthService authService,
-            CancellationToken ct) =>
+        // Phase 2.3.2 (Option 1): Global user deactivation/reactivation is a PlatformAdmin-only operation.
+        // Merchant-side governance must use account-scoped membership revocation/reactivation (A-006 / A-007).
+        mutateGroup.MapPost("/owners/{userId:guid}/deactivate", (HttpContext httpContext) =>
         {
-            var storeId = accessor.Current!.StoreId;
-            if (!TryGetActor(httpContext, user, out var actorId, out var actor))
-            {
-                return TypedResults.Forbid();
-            }
-
-            var stepUp = await authService.VerifyFreshTotpForMerchantOperationAsync(
-                storeId, actorId, request.TwoFactorCode, ct);
-            if (stepUp != FreshTotpVerificationStatus.Succeeded)
-            {
-                return MapFreshTotpFailure(httpContext, stepUp);
-            }
-
-            var status = await authService.DeactivateMerchantOwnerAsync(
-                storeId,
-                userId,
-                actor.UserId,
-                actor.Email,
-                ct,
-                reason: request.Reason,
-                correlationId: actor.CorrelationId,
-                ipAddress: actor.IpAddress);
-
-            return MapMerchantGovernanceResult(status);
+            httpContext.Response.Headers.CacheControl = "no-store";
+            return TypedResults.Problem(
+                statusCode: StatusCodes.Status410Gone,
+                title: "Global user deactivation disabled for merchant workflows",
+                detail: "Merchant governance cannot deactivate global user accounts. Use POST /api/merchant-accounts/{merchantAccountId}/memberships/{membershipId}/revoke instead.",
+                type: "about:blank",
+                instance: httpContext.Request.Path,
+                extensions: new Dictionary<string, object?> { ["code"] = "global_user_deactivation_disabled_for_merchant" });
         });
 
-        group.MapPost("/owners/{userId:guid}/reactivate", async Task<IResult> (
-            Guid userId,
-            MerchantOwnerStepUpRequest request,
-            HttpContext httpContext,
-            ClaimsPrincipal user,
-            IStoreRequestContextAccessor accessor,
-            IAuthService authService,
-            CancellationToken ct) =>
+        mutateGroup.MapPost("/owners/{userId:guid}/reactivate", (HttpContext httpContext) =>
         {
-            var storeId = accessor.Current!.StoreId;
-            if (!TryGetActor(httpContext, user, out var actorId, out var actor))
-            {
-                return TypedResults.Forbid();
-            }
-
-            var stepUp = await authService.VerifyFreshTotpForMerchantOperationAsync(
-                storeId, actorId, request.TwoFactorCode, ct);
-            if (stepUp != FreshTotpVerificationStatus.Succeeded)
-            {
-                return MapFreshTotpFailure(httpContext, stepUp);
-            }
-
-            var status = await authService.ReactivateMerchantOwnerAsync(
-                storeId,
-                userId,
-                actor.UserId,
-                actor.Email,
-                ct,
-                reason: request.Reason,
-                correlationId: actor.CorrelationId,
-                ipAddress: actor.IpAddress);
-
-            return MapMerchantGovernanceResult(status);
+            httpContext.Response.Headers.CacheControl = "no-store";
+            return TypedResults.Problem(
+                statusCode: StatusCodes.Status410Gone,
+                title: "Global user reactivation disabled for merchant workflows",
+                detail: "Merchant governance cannot reactivate global user accounts. Use POST /api/merchant-accounts/{merchantAccountId}/memberships/{membershipId}/reactivate instead.",
+                type: "about:blank",
+                instance: httpContext.Request.Path,
+                extensions: new Dictionary<string, object?> { ["code"] = "global_user_reactivation_disabled_for_merchant" });
         });
     }
 
@@ -251,6 +210,11 @@ public static partial class MerchantEndpoints
             title: "Last Active Owner Protected",
             detail: "An Active store must retain at least one active MerchantOwner account.",
             extensions: new Dictionary<string, object?> { ["code"] = "last_active_owner_blocked" }),
+        AccountGovernanceStatus.FoundingOwnerProtected => TypedResults.Problem(
+            statusCode: StatusCodes.Status409Conflict,
+            title: "Founding Owner Protected",
+            detail: "The designated Founding Owner cannot be deactivated through this operation.",
+            extensions: new Dictionary<string, object?> { ["code"] = MerchantGovernanceErrors.FoundingOwnerProtected }),
         _ => TypedResults.Problem(
             statusCode: StatusCodes.Status409Conflict,
             title: "Ownership Governance Operation Failed")

@@ -2591,6 +2591,9 @@ namespace RetailFlow.Infrastructure.Persistence.Migrations
                         .HasPrecision(3)
                         .HasColumnType("datetimeoffset(3)");
 
+                    b.Property<Guid?>("FoundingOwnerMembershipId")
+                        .HasColumnType("uniqueidentifier");
+
                     b.Property<string>("Name")
                         .IsRequired()
                         .HasMaxLength(200)
@@ -2609,10 +2612,14 @@ namespace RetailFlow.Infrastructure.Persistence.Migrations
 
                     b.HasKey("Id");
 
+                    b.HasIndex("Id", "FoundingOwnerMembershipId");
+
                     b.ToTable("MerchantAccounts", null, t =>
                         {
                             t.HasCheckConstraint("CK_MerchantAccounts_Status", "[Status] IN (1, 2, 3)");
                         });
+
+                    b.HasAnnotation("SqlServer:UseSqlOutputClause", false);
                 });
 
             modelBuilder.Entity("RetailFlow.Domain.Stores.PlatformAuditLog", b =>
@@ -3951,6 +3958,16 @@ namespace RetailFlow.Infrastructure.Persistence.Migrations
                         .HasPrincipalKey("StoreId", "ProductId", "Id")
                         .OnDelete(DeleteBehavior.Restrict)
                         .HasConstraintName("FK_CustomerReturnItems_Variants_StoreId_ProductId_VariantId");
+                });
+
+            modelBuilder.Entity("RetailFlow.Domain.Stores.MerchantAccount", b =>
+                {
+                    b.HasOne("RetailFlow.Domain.Identity.MerchantAccountMembership", null)
+                        .WithMany()
+                        .HasForeignKey("Id", "FoundingOwnerMembershipId")
+                        .HasPrincipalKey("MerchantAccountId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("FK_MerchantAccounts_FoundingOwnerMembership");
                 });
 
             modelBuilder.Entity("RetailFlow.Domain.Stores.Store", b =>

@@ -194,6 +194,11 @@ public sealed class Stage2WorkPackages05To08Tests
         db.MerchantAccountMemberships.AddRange(ownerMem, adminMem);
         await db.SaveChangesAsync();
 
+        // Phase 2.3: Owner invitations require an explicit Founding Owner designation.
+        var account = await db.MerchantAccounts.SingleAsync(a => a.Id == accountId);
+        account.DesignateInitialFoundingOwner(ownerMem);
+        await db.SaveChangesAsync();
+
         var dp = DataProtectionProvider.Create("RetailFlow.Tests");
         var invSvc = new MerchantAccountInvitationService(db, dp, TimeProvider.System);
         var created = await invSvc.CreateAsync(
@@ -397,6 +402,11 @@ public sealed class Stage2WorkPackages05To08Tests
         var ownerMem = MerchantAccountMembership.Create(Guid.NewGuid(), accountId, ownerId, MerchantAccountMembershipRole.Owner, now);
         var adminMem = MerchantAccountMembership.Create(Guid.NewGuid(), accountId, adminId, MerchantAccountMembershipRole.Admin, now);
         db.MerchantAccountMemberships.AddRange(ownerMem, adminMem);
+        await db.SaveChangesAsync();
+
+        // Phase 2.3: Owner invitations require an explicit Founding Owner designation.
+        var account = await db.MerchantAccounts.SingleAsync(a => a.Id == accountId);
+        account.DesignateInitialFoundingOwner(ownerMem);
         await db.SaveChangesAsync();
 
         var dp = DataProtectionProvider.Create("RetailFlow.Tests");

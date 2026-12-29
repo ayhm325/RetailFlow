@@ -3,6 +3,7 @@ using System.Security.Claims;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.EntityFrameworkCore;
 
+using RetailFlow.Application.Identity;
 using RetailFlow.Application.Stores;
 using RetailFlow.Domain.Identity;
 using RetailFlow.Domain.Stores;
@@ -20,7 +21,8 @@ public sealed record StoreOperationResource(
     bool IsReadOnly);
 
 public sealed record MerchantAccountOperationRequirement(
-    MerchantAccountMembershipRole MinimumRole = MerchantAccountMembershipRole.Admin) : IAuthorizationRequirement;
+    MerchantAccountMembershipRole MinimumRole = MerchantAccountMembershipRole.Admin,
+    bool RequireFoundingOwner = false) : IAuthorizationRequirement;
 
 public sealed record MerchantAccountResource(Guid MerchantAccountId);
 
@@ -28,7 +30,20 @@ public sealed record CachedAccountAccess(
     MerchantAccountStatus AccountStatus,
     Guid? MembershipId,
     MerchantAccountMembershipRole? Role,
-    MembershipStatus? MembershipStatus);
+    MembershipStatus? MembershipStatus,
+    Guid? FoundingOwnerMembershipId = null)
+{
+    public bool IsMerchantAccountOwner =>
+        AccountStatus == MerchantAccountStatus.Active &&
+        MembershipStatus == Domain.Identity.MembershipStatus.Active &&
+        Role == MerchantAccountMembershipRole.Owner;
+
+    public bool IsFoundingOwner =>
+        IsMerchantAccountOwner &&
+        FoundingOwnerMembershipId.HasValue &&
+        MembershipId.HasValue &&
+        MembershipId.Value == FoundingOwnerMembershipId.Value;
+}
 
 public sealed record CachedStoreAccess(
     MerchantAccountStatus AccountStatus,
@@ -69,6 +84,7 @@ public sealed class MerchantAuthorizationCache
             .Select(ma => new
             {
                 ma.Status,
+                ma.FoundingOwnerMembershipId,
                 Membership = _dbContext.MerchantAccountMemberships
                     .Where(mam => mam.MerchantAccountId == merchantAccountId && mam.UserId == userId)
                     .Select(mam => new { mam.Id, mam.Role, mam.Status })
@@ -77,12 +93,13 @@ public sealed class MerchantAuthorizationCache
             .SingleOrDefaultAsync(cancellationToken);
 
         var result = row is null
-            ? new CachedAccountAccess(MerchantAccountStatus.Suspended, null, null, null)
+            ? new CachedAccountAccess(MerchantAccountStatus.Suspended, null, null, null, null)
             : new CachedAccountAccess(
                 row.Status,
                 row.Membership?.Id,
                 row.Membership?.Role,
-                row.Membership?.Status);
+                row.Membership?.Status,
+                row.FoundingOwnerMembershipId);
 
         _accountCache[key] = result;
         return result;
@@ -242,6 +259,16 @@ public sealed class MerchantAccountAuthHandler
 
         if (access.MembershipStatus != MembershipStatus.Active || !access.Role.HasValue)
         {
+            return;
+        }
+
+        if (requirement.RequireFoundingOwner)
+        {
+            if (access.IsFoundingOwner)
+            {
+                context.Succeed(requirement);
+            }
+
             return;
         }
 
@@ -409,10 +436,10 @@ public sealed class RequireStoreManagerEndpointFilter(
 }
 
 /// <summary>
-/// ARCH-SEC-001 Phase 1 guard: restricts legacy store-scoped owner-management endpoints
-/// (/api/stores/{slug}/merchant/owners* and /owner-invitations*) to active account-level Owners
-/// rather than the default StoreStaff floor.
-/// Distinguishing FoundingOwner from AdditionalOwner requires the deferred FoundingOwnerMembershipId schema.
+/// ARCH-SEC-001 guard for read-only legacy store-scoped owner endpoints
+/// (GET /api/stores/{slug}/merchant/owners and /owner-invitations): restricts visibility
+/// to active account-level Owners rather than the default StoreStaff floor.
+/// Mutating owner-governance routes must use <see cref="RequireFoundingOwnerEndpointFilter"/>.
 /// </summary>
 public sealed class RequireMerchantAccountOwnerEndpointFilter(
     IAuthorizationService authorizationService,
@@ -440,6 +467,71 @@ public sealed class RequireMerchantAccountOwnerEndpointFilter(
                 title: "Merchant Owner required",
                 detail: "This operation requires an active account-level Owner membership.",
                 extensions: new Dictionary<string, object?> { ["code"] = "merchant_owner_required" });
+        }
+
+        return await next(context);
+    }
+}
+
+/// <summary>
+/// Phase 2.3 guard for mutating merchant ownership-governance endpoints on legacy store-scoped routes.
+/// Fails closed with 409 (<c>founding_owner_designation_missing</c>) when FoundingOwnerMembershipId is NULL
+/// and with 403 (<c>founding_owner_required</c>) when the caller is not the designated Founding Owner.
+/// </summary>
+public sealed class RequireFoundingOwnerEndpointFilter(
+    MerchantAuthorizationCache cache,
+    IStoreRequestContextAccessor storeRequestContextAccessor) : IEndpointFilter
+{
+    public async ValueTask<object?> InvokeAsync(
+        EndpointFilterInvocationContext context,
+        EndpointFilterDelegate next)
+    {
+        var store = storeRequestContextAccessor.Current;
+        if (store is null)
+        {
+            return TypedResults.Forbid();
+        }
+
+        var user = context.HttpContext.User;
+        if (user.Identity?.IsAuthenticated != true ||
+            user.IsInRole(nameof(AppRole.PlatformAdmin)) ||
+            !Guid.TryParse(user.FindFirstValue(ClaimTypes.NameIdentifier), out var userId) ||
+            userId == Guid.Empty)
+        {
+            return TypedResults.Forbid();
+        }
+
+        var access = await cache.GetAccountAccessAsync(
+            userId,
+            store.MerchantAccountId,
+            context.HttpContext.RequestAborted);
+
+        if (access.AccountStatus != MerchantAccountStatus.Active ||
+            access.MembershipStatus != MembershipStatus.Active)
+        {
+            return TypedResults.Problem(
+                statusCode: StatusCodes.Status403Forbidden,
+                title: "Access denied",
+                detail: "You do not have active membership authority for this merchant account.",
+                extensions: new Dictionary<string, object?> { ["code"] = "membership_forbidden" });
+        }
+
+        if (!access.FoundingOwnerMembershipId.HasValue)
+        {
+            return TypedResults.Problem(
+                statusCode: StatusCodes.Status409Conflict,
+                title: "Founding Owner designation missing",
+                detail: "A Founding Owner must be designated for this merchant account before performing this governance operation.",
+                extensions: new Dictionary<string, object?> { ["code"] = MerchantGovernanceErrors.FoundingOwnerDesignationMissing });
+        }
+
+        if (!access.IsFoundingOwner)
+        {
+            return TypedResults.Problem(
+                statusCode: StatusCodes.Status403Forbidden,
+                title: "Founding Owner required",
+                detail: "Only the designated Founding Owner may perform this governance operation.",
+                extensions: new Dictionary<string, object?> { ["code"] = MerchantGovernanceErrors.FoundingOwnerRequired });
         }
 
         return await next(context);

@@ -546,7 +546,7 @@ public sealed class MerchantOwnershipLifecycleTests
         await using var testDb = await DisposableSqlTestDatabase.CreateAsync();
         await using var factory = CreateDevelopmentFactory(testDb.TargetConnectionString);
 
-        var adminId = Guid.NewGuid();
+        Guid adminId;
         Guid storeId;
         Guid invId;
         string tokenA;
@@ -558,6 +558,13 @@ public sealed class MerchantOwnershipLifecycleTests
         {
             var db = setup.ServiceProvider.GetRequiredService<RetailFlowDbContext>();
             await db.Database.MigrateAsync();
+
+            var authService = setup.ServiceProvider.GetRequiredService<IAuthService>();
+            adminId = (await authService.EnsurePlatformAdminAsync(
+                "admin@rf15.test",
+                "RFPM02 Admin",
+                "ValidStrong!Password99",
+                CancellationToken.None))!.Value;
 
             var storeService = setup.ServiceProvider.GetRequiredService<IPlatformStoreService>();
             var actor = new PlatformAuditActor(adminId, "admin@rf15.test", "corr-rfpm02-setup", "127.0.0.1");

@@ -1,3 +1,5 @@
+using RetailFlow.Domain.Identity;
+
 namespace RetailFlow.Domain.Stores;
 
 /// <summary>
@@ -20,6 +22,12 @@ public sealed class MerchantAccount
     public string Name { get; private set; }
 
     public MerchantAccountStatus Status { get; private set; } = MerchantAccountStatus.Active;
+
+    /// <summary>
+    /// Designated Founding Owner membership (<see cref="Identity.MerchantAccountMembership"/>)
+    /// belonging to this account. Nullable during legacy transition and two-step atomic bootstrap.
+    /// </summary>
+    public Guid? FoundingOwnerMembershipId { get; private set; }
 
     public DateTimeOffset CreatedAtUtc { get; private set; }
 
@@ -96,6 +104,119 @@ public sealed class MerchantAccount
         }
 
         Status = MerchantAccountStatus.Active;
+    }
+
+    /// <summary>
+    /// Sets the initial Founding Owner membership when none is currently designated.
+    /// Validates same-account, active, <c>Owner</c> role invariants in the domain.
+    /// Callers must execute under the canonical transaction lock (<c>L2</c>);
+    /// SQL Server composite FK and triggers enforce the invariant at persistence time.
+    /// </summary>
+    public void DesignateInitialFoundingOwner(MerchantAccountMembership membership)
+    {
+        ValidateEligibleFoundingOwner(membership, nameof(membership));
+
+        if (FoundingOwnerMembershipId.HasValue)
+        {
+            throw new InvalidOperationException(
+                "A Founding Owner is already designated for this merchant account. Use ReplaceFoundingOwner instead.");
+        }
+
+        FoundingOwnerMembershipId = membership.Id;
+    }
+
+    /// <summary>
+    /// Replaces the currently designated Founding Owner membership after verifying the expected previous id.
+    /// Validates same-account, active, <c>Owner</c> role invariants in the domain.
+    /// Callers must execute under the canonical transaction lock (<c>L2</c>);
+    /// SQL Server composite FK and triggers enforce the invariant at persistence time.
+    /// </summary>
+    public void ReplaceFoundingOwner(
+        Guid expectedPreviousMembershipId,
+        MerchantAccountMembership newMembership)
+    {
+        if (expectedPreviousMembershipId == Guid.Empty)
+        {
+            throw new ArgumentException(
+                "Expected previous Founding Owner membership id cannot be empty.",
+                nameof(expectedPreviousMembershipId));
+        }
+
+        ValidateEligibleFoundingOwner(newMembership, nameof(newMembership));
+
+        if (!FoundingOwnerMembershipId.HasValue)
+        {
+            throw new InvalidOperationException(
+                "No Founding Owner is currently designated for this merchant account. Use DesignateInitialFoundingOwner instead.");
+        }
+
+        if (FoundingOwnerMembershipId.Value != expectedPreviousMembershipId)
+        {
+            throw new InvalidOperationException(
+                "Expected previous Founding Owner membership id does not match the current designation.");
+        }
+
+        if (newMembership.Id == FoundingOwnerMembershipId.Value)
+        {
+            throw new InvalidOperationException(
+                "New Founding Owner membership id must be different from the current designation.");
+        }
+
+        FoundingOwnerMembershipId = newMembership.Id;
+    }
+
+    /// <summary>
+    /// Returns <c>true</c> only when <see cref="FoundingOwnerMembershipId"/> is set and matches
+    /// an active <see cref="MerchantAccountMembershipRole.Owner"/> membership belonging to this account.
+    /// Returns <c>false</c> when no Founding Owner is designated (transitional NULL state).
+    /// </summary>
+    public bool IsFoundingOwner(MerchantAccountMembership? membership) =>
+        FoundingOwnerMembershipId.HasValue &&
+        membership is not null &&
+        membership.Id != Guid.Empty &&
+        membership.Id == FoundingOwnerMembershipId.Value &&
+        membership.MerchantAccountId == Id &&
+        membership.Role == MerchantAccountMembershipRole.Owner &&
+        membership.Status == MembershipStatus.Active;
+
+    /// <summary>
+    /// Returns <c>true</c> only when <see cref="FoundingOwnerMembershipId"/> is set and equals
+    /// <paramref name="membershipId"/>. Callers must still verify same-account, active status,
+    /// and <see cref="MerchantAccountMembershipRole.Owner"/> role.
+    /// </summary>
+    public bool IsFoundingOwner(Guid membershipId) =>
+        FoundingOwnerMembershipId.HasValue &&
+        membershipId != Guid.Empty &&
+        FoundingOwnerMembershipId.Value == membershipId;
+
+    private void ValidateEligibleFoundingOwner(MerchantAccountMembership membership, string paramName)
+    {
+        ArgumentNullException.ThrowIfNull(membership, paramName);
+
+        if (membership.Id == Guid.Empty)
+        {
+            throw new ArgumentException(
+                "Founding Owner membership id cannot be empty.",
+                paramName);
+        }
+
+        if (membership.MerchantAccountId != Id)
+        {
+            throw new InvalidOperationException(
+                "Founding Owner membership must belong to this merchant account.");
+        }
+
+        if (membership.Role != MerchantAccountMembershipRole.Owner)
+        {
+            throw new InvalidOperationException(
+                "Founding Owner membership must have the Owner role.");
+        }
+
+        if (membership.Status != MembershipStatus.Active)
+        {
+            throw new InvalidOperationException(
+                "Founding Owner membership must be active.");
+        }
     }
 
     public static string ValidateStatusReason(string? reason)

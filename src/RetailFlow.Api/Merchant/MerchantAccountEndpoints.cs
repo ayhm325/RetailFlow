@@ -120,6 +120,7 @@ public static class MerchantAccountEndpoints
             ClaimsPrincipal user,
             IAuthorizationService authz,
             IAuthService authService,
+            MerchantAuthorizationCache authCache,
             IMerchantAccountInvitationService invitationService,
             CancellationToken ct) =>
         {
@@ -131,6 +132,15 @@ public static class MerchantAccountEndpoints
                 !await AuthorizeAccountAsync(user, authz, merchantAccountId, requiredRole))
             {
                 return TypedResults.Forbid();
+            }
+
+            if (request.MerchantAccountRole == MerchantAccountMembershipRole.Owner)
+            {
+                var foError = await CheckFoundingOwnerEndpointAsync(httpContext, authCache, merchantAccountId, actorId, ct);
+                if (foError is not null)
+                {
+                    return foError;
+                }
             }
 
             var stepUp = await VerifyFreshMfaAsync(user, authService, actorId, request.TwoFactorCode, ct);
@@ -217,6 +227,7 @@ public static class MerchantAccountEndpoints
             ClaimsPrincipal user,
             IAuthorizationService authz,
             IAuthService authService,
+            MerchantAuthorizationCache authCache,
             RetailFlowDbContext db,
             IMerchantMembershipService membershipService,
             CancellationToken ct) =>
@@ -227,12 +238,32 @@ public static class MerchantAccountEndpoints
                 return TypedResults.Forbid();
             }
 
-            var belongsToAccount = await db.MerchantAccountMemberships
+            var target = await db.MerchantAccountMemberships
                 .AsNoTracking()
-                .AnyAsync(m => m.Id == membershipId && m.MerchantAccountId == merchantAccountId, ct);
-            if (!belongsToAccount)
+                .Where(m => m.Id == membershipId && m.MerchantAccountId == merchantAccountId)
+                .Select(m => new { m.Id, m.Role })
+                .SingleOrDefaultAsync(ct);
+            if (target is null)
             {
                 return TypedResults.NotFound(new { code = "NotFound", message = "Membership was not found in this merchant account." });
+            }
+
+            if (target.Role == MerchantAccountMembershipRole.Owner)
+            {
+                var (foError, access) = await CheckFoundingOwnerEndpointWithAccessAsync(httpContext, authCache, merchantAccountId, actorId, ct);
+                if (foError is not null)
+                {
+                    return foError;
+                }
+
+                if (access.FoundingOwnerMembershipId == target.Id)
+                {
+                    return TypedResults.Problem(
+                        statusCode: StatusCodes.Status409Conflict,
+                        title: "Founding Owner Protected",
+                        detail: "The designated Founding Owner membership cannot be revoked.",
+                        extensions: new Dictionary<string, object?> { ["code"] = MerchantGovernanceErrors.FoundingOwnerProtected });
+                }
             }
 
             var stepUp = await VerifyFreshMfaAsync(user, authService, actorId, request.TwoFactorCode, ct);
@@ -261,6 +292,7 @@ public static class MerchantAccountEndpoints
             ClaimsPrincipal user,
             IAuthorizationService authz,
             IAuthService authService,
+            MerchantAuthorizationCache authCache,
             RetailFlowDbContext db,
             IMerchantMembershipService membershipService,
             CancellationToken ct) =>
@@ -271,12 +303,23 @@ public static class MerchantAccountEndpoints
                 return TypedResults.Forbid();
             }
 
-            var belongsToAccount = await db.MerchantAccountMemberships
+            var target = await db.MerchantAccountMemberships
                 .AsNoTracking()
-                .AnyAsync(m => m.Id == membershipId && m.MerchantAccountId == merchantAccountId, ct);
-            if (!belongsToAccount)
+                .Where(m => m.Id == membershipId && m.MerchantAccountId == merchantAccountId)
+                .Select(m => new { m.Id, m.Role })
+                .SingleOrDefaultAsync(ct);
+            if (target is null)
             {
                 return TypedResults.NotFound(new { code = "NotFound", message = "Membership was not found in this merchant account." });
+            }
+
+            if (target.Role == MerchantAccountMembershipRole.Owner)
+            {
+                var foError = await CheckFoundingOwnerEndpointAsync(httpContext, authCache, merchantAccountId, actorId, ct);
+                if (foError is not null)
+                {
+                    return foError;
+                }
             }
 
             var stepUp = await VerifyFreshMfaAsync(user, authService, actorId, request.TwoFactorCode, ct);
@@ -315,25 +358,42 @@ public static class MerchantAccountEndpoints
                 return TypedResults.Forbid();
             }
 
-            // Phase 1 Governance: Delegated ordinary callers (Additional Owner / Admin) may only grant StoreStaff
-            // inside Stores where they hold active StoreManager access. Granting StoreManager requires Founding Owner
-            // (schema deferred) or controlled PlatformAdmin workflow.
+            // Phase 2.3 Governance:
+            // - StoreStaff grants only (never StoreManager).
+            // - Founding Owner may grant StoreStaff on any Store in their own MerchantAccount.
+            // - Additional Owner / Admin may grant StoreStaff ONLY on Stores where they hold active StoreManager access.
             if (request.Role != StoreMembershipRole.StoreStaff)
             {
                 return TypedResults.Problem(
                     statusCode: StatusCodes.Status403Forbidden,
                     title: "Forbidden",
                     detail: "Delegated callers cannot grant StoreManager membership.",
-                    extensions: new Dictionary<string, object?> { ["code"] = "store_manager_grant_forbidden" });
+                    extensions: new Dictionary<string, object?> { ["code"] = MerchantGovernanceErrors.StoreManagerGrantForbidden });
             }
 
-            var hasStoreManagerAccess = await authz.AuthorizeAsync(
-                user,
-                new StoreOperationResource(storeId, merchantAccountId, IsReadOnly: false),
-                new StoreOperationRequirement(StoreMembershipRole.StoreManager));
-            if (!hasStoreManagerAccess.Succeeded)
+            var storeBelongsToAccount = await db.Stores
+                .AsNoTracking()
+                .AnyAsync(s => s.Id == storeId && s.MerchantAccountId == merchantAccountId, ct);
+            if (!storeBelongsToAccount)
             {
-                return TypedResults.Forbid();
+                return TypedResults.NotFound(new { code = "StoreNotFound", message = "Store was not found in this merchant account." });
+            }
+
+            var isFoundingOwner = await authz.AuthorizeAsync(
+                user,
+                new MerchantAccountResource(merchantAccountId),
+                new MerchantAccountOperationRequirement(MerchantAccountMembershipRole.Owner, RequireFoundingOwner: true));
+
+            if (!isFoundingOwner.Succeeded)
+            {
+                var hasStoreManagerAccess = await authz.AuthorizeAsync(
+                    user,
+                    new StoreOperationResource(storeId, merchantAccountId, IsReadOnly: false),
+                    new StoreOperationRequirement(StoreMembershipRole.StoreManager));
+                if (!hasStoreManagerAccess.Succeeded)
+                {
+                    return TypedResults.Forbid();
+                }
             }
 
             var targetMembership = await db.MerchantAccountMemberships
@@ -452,15 +512,76 @@ public static class MerchantAccountEndpoints
             extensions: new Dictionary<string, object?> { ["code"] = "invalid_totp" })
     };
 
+    private static async Task<IResult?> CheckFoundingOwnerEndpointAsync(
+        HttpContext httpContext,
+        MerchantAuthorizationCache authCache,
+        Guid merchantAccountId,
+        Guid actorId,
+        CancellationToken ct)
+    {
+        var (error, _) = await CheckFoundingOwnerEndpointWithAccessAsync(httpContext, authCache, merchantAccountId, actorId, ct);
+        return error;
+    }
+
+    private static async Task<(IResult? Error, CachedAccountAccess Access)> CheckFoundingOwnerEndpointWithAccessAsync(
+        HttpContext httpContext,
+        MerchantAuthorizationCache authCache,
+        Guid merchantAccountId,
+        Guid actorId,
+        CancellationToken ct)
+    {
+        var access = await authCache.GetAccountAccessAsync(actorId, merchantAccountId, ct);
+
+        if (access.AccountStatus != Domain.Stores.MerchantAccountStatus.Active ||
+            access.MembershipStatus != MembershipStatus.Active)
+        {
+            return (TypedResults.Forbid(), access);
+        }
+
+        if (!access.FoundingOwnerMembershipId.HasValue)
+        {
+            return (TypedResults.Problem(
+                statusCode: StatusCodes.Status409Conflict,
+                title: "Founding Owner designation missing",
+                detail: "A Founding Owner must be designated for this merchant account before performing this governance operation.",
+                instance: httpContext.Request.Path,
+                extensions: new Dictionary<string, object?> { ["code"] = MerchantGovernanceErrors.FoundingOwnerDesignationMissing }), access);
+        }
+
+        if (!access.IsFoundingOwner)
+        {
+            return (TypedResults.Problem(
+                statusCode: StatusCodes.Status403Forbidden,
+                title: "Founding Owner required",
+                detail: "Only the designated Founding Owner may perform this governance operation.",
+                instance: httpContext.Request.Path,
+                extensions: new Dictionary<string, object?> { ["code"] = MerchantGovernanceErrors.FoundingOwnerRequired }), access);
+        }
+
+        return (null, access);
+    }
+
     private static IResult MapMembershipError(string? code, string? message) => code switch
     {
         "NotFound" or "StoreNotFound" => TypedResults.NotFound(new { code, message }),
-        "Forbidden" or "ForbiddenLegacyCombination" => TypedResults.Problem(
+        "Forbidden" or "ForbiddenLegacyCombination" or
+        MerchantGovernanceErrors.FoundingOwnerRequired or
+        MerchantGovernanceErrors.StoreManagerGrantForbidden or
+        MerchantGovernanceErrors.SelfGrantForbidden or
+        "StoreManagerGrantForbidden" or
+        "SelfInvitationForbidden" or
+        "SelfGrantForbidden" => TypedResults.Problem(
             statusCode: StatusCodes.Status403Forbidden,
             title: "Forbidden",
             detail: message,
             extensions: new Dictionary<string, object?> { ["code"] = code }),
-        "ConcurrencyConflict" or "DuplicatePendingInvitation" or "LastActiveOwner" or "AlreadyExists" =>
+        "ConcurrencyConflict" or "DuplicatePendingInvitation" or "LastActiveOwner" or "AlreadyExists" or
+        MerchantGovernanceErrors.FoundingOwnerDesignationMissing or
+        MerchantGovernanceErrors.FoundingOwnerProtected or
+        MerchantGovernanceErrors.InvalidFoundingOwnerDesignation or
+        MerchantGovernanceErrors.MembershipRevoked or
+        "MerchantMembershipRevoked" or
+        "StoreMembershipRevoked" =>
             TypedResults.Problem(
                 statusCode: StatusCodes.Status409Conflict,
                 title: "Conflict",
