@@ -509,6 +509,268 @@ public sealed class Stage2AuthzRemediationPhase1Tests
              sm.MerchantAccountMembershipId == results[1].Value!.MerchantAccountMembership.Id)));
     }
 
+    [Fact]
+    public async Task LockedContract_Enforces_Transaction_HeldAppLocks_DecoratedDI_And_Rejects_NonLockedWrapper()
+    {
+        await using var database = await DisposableSqlTestDatabase.CreateAsync();
+        await using var db = CreateDbContext(database.TargetConnectionString);
+        await db.Database.MigrateAsync();
+
+        var (accountId, storeId, _) = await SeedAccountAndTwoStoresAsync(db, "p1-contract");
+        var ownerId = await SeedUserAsync(db, storeId, "owner@p1contract.test");
+        var memberId = await SeedUserAsync(db, storeId, "member@p1contract.test");
+        var acctSvc = new MerchantMembershipService(db, TimeProvider.System);
+        var storeSvc = new StoreMembershipService(db, TimeProvider.System);
+        var dp = new EphemeralDataProtectionProvider();
+
+        var ownerAm = (await acctSvc.CreateAsync(accountId, ownerId, MerchantAccountMembershipRole.Owner, ownerId, "Setup", CancellationToken.None)).Value!;
+        var memberAm = (await acctSvc.CreateAsync(accountId, memberId, MerchantAccountMembershipRole.Member, ownerId, "Setup", CancellationToken.None)).Value!;
+
+        // 1. Standalone AssignAsync & ChangeRoleAsync preserve existing behavior and own transactions.
+        var standaloneAssign = await storeSvc.AssignAsync(accountId, storeId, ownerAm.Id, StoreMembershipRole.StoreStaff, ownerId, "StandaloneAssign", CancellationToken.None);
+        Assert.True(standaloneAssign.Succeeded, standaloneAssign.ErrorMessage);
+        var standaloneChange = await storeSvc.ChangeRoleAsync(standaloneAssign.Value!.Id, StoreMembershipRole.StoreManager, ownerId, "StandaloneChange", CancellationToken.None);
+        Assert.True(standaloneChange.Succeeded, standaloneChange.ErrorMessage);
+        Assert.Equal(StoreMembershipRole.StoreManager, standaloneChange.Value!.Role);
+
+        // 2. Non-locked decorator passed directly to MerchantAccountInvitationService MUST fail fast (no silent fallback).
+        var wrapper = new PassThroughStoreMembershipDecorator(storeSvc);
+        Assert.Throws<InvalidOperationException>(() =>
+            new MerchantAccountInvitationService(db, dp, TimeProvider.System, wrapper));
+
+        // 3. Decorated IStoreMembershipService in DI does NOT break IMerchantAccountInvitationService:
+        //    DI resolves IStoreMembershipLockedOperations directly with the safe locked contract.
+        var services = new ServiceCollection();
+        services.AddSingleton<IConfiguration>(new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["ConnectionStrings:RetailFlow"] = database.TargetConnectionString,
+                ["RETAILFLOW_CONNECTION"] = database.TargetConnectionString,
+                ["Email:RequireConfiguredInProduction"] = "false",
+                ["RateLimiting:UseRedis"] = "false",
+                ["BreachedPassword:Enabled"] = "false"
+            })
+            .Build());
+        services.AddSingleton<IDataProtectionProvider>(dp);
+        services.AddSingleton(TimeProvider.System);
+        services.AddDbContext<RetailFlowDbContext>(o => o.UseSqlServer(database.TargetConnectionString));
+        services.AddScoped<StoreMembershipService>();
+        services.AddScoped<IStoreMembershipLockedOperations>(sp => sp.GetRequiredService<StoreMembershipService>());
+        services.AddScoped<IStoreMembershipService>(sp => new PassThroughStoreMembershipDecorator(sp.GetRequiredService<StoreMembershipService>()));
+        services.AddScoped<IMerchantAccountInvitationService>(sp =>
+            MerchantAccountInvitationService.CreateWithLockedOperations(
+                sp.GetRequiredService<RetailFlowDbContext>(),
+                sp.GetRequiredService<IDataProtectionProvider>(),
+                sp.GetRequiredService<TimeProvider>(),
+                sp.GetRequiredService<IStoreMembershipLockedOperations>()));
+        using (var sp = services.BuildServiceProvider())
+        using (var scope = sp.CreateScope())
+        {
+            var resolvedInv = scope.ServiceProvider.GetRequiredService<IMerchantAccountInvitationService>();
+            var resolvedStore = scope.ServiceProvider.GetRequiredService<IStoreMembershipService>();
+            Assert.IsType<PassThroughStoreMembershipDecorator>(resolvedStore);
+            Assert.IsType<MerchantAccountInvitationService>(resolvedInv);
+        }
+
+        // 4. Locked helpers MUST throw without an active caller-owned transaction.
+        IStoreMembershipLockedOperations lockedOps = storeSvc;
+        var bogusScope = new LockedStoreMembershipScope(memberAm.Id, storeId, null, Guid.NewGuid());
+        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            lockedOps.AssignWithinLockedTransactionAsync(bogusScope, accountId, storeId, memberAm.Id, StoreMembershipRole.StoreStaff, ownerId, "NoTx", CancellationToken.None));
+        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            lockedOps.ChangeRoleWithinLockedTransactionAsync(bogusScope, standaloneAssign.Value.Id, StoreMembershipRole.StoreStaff, ownerId, "NoTx", CancellationToken.None));
+
+        // 5. Locked helpers MUST throw inside an active transaction when required SQL app locks are missing.
+        await using (var tx = await db.Database.BeginTransactionAsync(CancellationToken.None))
+        {
+            var scopeMissingLocks = new LockedStoreMembershipScope(memberAm.Id, storeId, standaloneAssign.Value.Id, tx.TransactionId);
+            await Assert.ThrowsAsync<InvalidOperationException>(() =>
+                lockedOps.AssignWithinLockedTransactionAsync(scopeMissingLocks, accountId, storeId, memberAm.Id, StoreMembershipRole.StoreStaff, ownerId, "NoL4", CancellationToken.None));
+            await Assert.ThrowsAsync<InvalidOperationException>(() =>
+                lockedOps.ChangeRoleWithinLockedTransactionAsync(scopeMissingLocks, standaloneAssign.Value.Id, StoreMembershipRole.StoreStaff, ownerId, "NoL5", CancellationToken.None));
+            await tx.RollbackAsync(CancellationToken.None);
+        }
+
+        // 6. AssignWithinLockedTransactionAsync throws if L4 is held but neither L3 nor Exclusive L2b is held.
+        await using (var tx = await db.Database.BeginTransactionAsync(CancellationToken.None))
+        {
+            await AppLockResourceFactory.AcquireAsync(db, tx, AppLockResourceFactory.StoreLifecycle(storeId), AppLockMode.Shared, CancellationToken.None);
+            var scopeOnlyL4 = new LockedStoreMembershipScope(memberAm.Id, storeId, null, tx.TransactionId);
+            await Assert.ThrowsAsync<InvalidOperationException>(() =>
+                lockedOps.AssignWithinLockedTransactionAsync(scopeOnlyL4, accountId, storeId, memberAm.Id, StoreMembershipRole.StoreStaff, ownerId, "NoL3OrL2b", CancellationToken.None));
+            await tx.RollbackAsync(CancellationToken.None);
+        }
+
+        // 7. ChangeRoleWithinLockedTransactionAsync throws if L5 is held only in Shared mode (Exclusive required).
+        await using (var tx = await db.Database.BeginTransactionAsync(CancellationToken.None))
+        {
+            await AppLockResourceFactory.AcquireAsync(db, tx, AppLockResourceFactory.StoreMembership(standaloneAssign.Value.Id), AppLockMode.Shared, CancellationToken.None);
+            var scopeSharedL5 = new LockedStoreMembershipScope(ownerAm.Id, storeId, standaloneAssign.Value.Id, tx.TransactionId);
+            await Assert.ThrowsAsync<InvalidOperationException>(() =>
+                lockedOps.ChangeRoleWithinLockedTransactionAsync(scopeSharedL5, standaloneAssign.Value.Id, StoreMembershipRole.StoreStaff, ownerId, "SharedNotExclusive", CancellationToken.None));
+            await tx.RollbackAsync(CancellationToken.None);
+        }
+
+        // 8. ChangeRoleWithinLockedTransactionAsync throws if locked L5 StoreMembershipId mismatches target ID.
+        var memberSm = (await storeSvc.AssignAsync(accountId, storeId, memberAm.Id, StoreMembershipRole.StoreStaff, ownerId, "SetupMember", CancellationToken.None)).Value!;
+        await using (var tx = await db.Database.BeginTransactionAsync(CancellationToken.None))
+        {
+            await AppLockResourceFactory.AcquireAsync(db, tx, AppLockResourceFactory.StoreMembership(standaloneAssign.Value.Id), AppLockMode.Exclusive, CancellationToken.None);
+            var mismatchedScope = new LockedStoreMembershipScope(memberAm.Id, storeId, standaloneAssign.Value.Id, tx.TransactionId);
+            await Assert.ThrowsAsync<InvalidOperationException>(() =>
+                lockedOps.ChangeRoleWithinLockedTransactionAsync(mismatchedScope, memberSm.Id, StoreMembershipRole.StoreManager, ownerId, "WrongL5", CancellationToken.None));
+            await tx.RollbackAsync(CancellationToken.None);
+        }
+    }
+
+    [Fact]
+    public async Task Invitation_ExistingInvitee_RoleUpgrade_L5BeforeL6_And_ConcurrentRevocation_AreSerialized()
+    {
+        await using var database = await DisposableSqlTestDatabase.CreateAsync();
+        await using var db = CreateDbContext(database.TargetConnectionString);
+        await db.Database.MigrateAsync();
+
+        var (accountId, storeId, _) = await SeedAccountAndTwoStoresAsync(db, "p1-l5order");
+        var ownerId = await SeedUserAsync(db, storeId, "owner@p1l5.test");
+        var existingNoStoreId = await SeedUserAsync(db, storeId, "nostore@p1l5.test");
+        var upgradeUserId = await SeedUserAsync(db, storeId, "upgrade@p1l5.test");
+        var raceUserId = await SeedUserAsync(db, storeId, "race@p1l5.test");
+
+        var acctSvc = new MerchantMembershipService(db, TimeProvider.System);
+        var storeSvc = new StoreMembershipService(db, TimeProvider.System);
+        var dp = new EphemeralDataProtectionProvider();
+
+        var ownerAm = (await acctSvc.CreateAsync(accountId, ownerId, MerchantAccountMembershipRole.Owner, ownerId, "Setup", CancellationToken.None)).Value!;
+        Assert.True((await storeSvc.AssignAsync(accountId, storeId, ownerAm.Id, StoreMembershipRole.StoreManager, ownerId, "Setup", CancellationToken.None)).Succeeded);
+
+        // 1. Existing invitee WITHOUT StoreMembership: canonical lock order holds L3 before L4 and succeeds.
+        _ = (await acctSvc.CreateAsync(accountId, existingNoStoreId, MerchantAccountMembershipRole.Member, ownerId, "Setup", CancellationToken.None)).Value!;
+        var invSvc = new MerchantAccountInvitationService(db, dp, TimeProvider.System, storeSvc);
+        var invNoStore = await invSvc.CreateAsync(
+            accountId,
+            ownerId,
+            new CreateMerchantAccountInvitationRequest("nostore@p1l5.test", MerchantInvitationScope.Store, MerchantAccountMembershipRole.Member, storeId, StoreMembershipRole.StoreStaff),
+            CancellationToken.None);
+        Assert.True(invNoStore.Succeeded);
+
+        var targetDbName = new Microsoft.Data.SqlClient.SqlConnectionStringBuilder(database.TargetConnectionString).InitialCatalog;
+        var captureNoStore = new SqlClientAppLockObserver(targetDbName);
+        using (System.Diagnostics.DiagnosticListener.AllListeners.Subscribe(captureNoStore))
+        {
+            await using var d = CreateDbContext(database.TargetConnectionString);
+            var s = new MerchantAccountInvitationService(d, dp, TimeProvider.System, new StoreMembershipService(d, TimeProvider.System));
+            var r = await s.AcceptForExistingUserAsync(invNoStore.Value!.RawToken, existingNoStoreId, CancellationToken.None);
+            Assert.True(r.Succeeded, r.ErrorMessage);
+        }
+
+        AssertNonDecreasingLockOrder(captureNoStore.Resources);
+
+        // 2. Existing invitee WITH StoreMembership (StoreStaff) upgraded via StoreManager invitation (seeded directly to bypass runtime StoreManager grant guard):
+        //    proves L5 Exclusive is acquired strictly before L6 Shared and upgrade succeeds atomically.
+        var upgradeAm = (await acctSvc.CreateAsync(accountId, upgradeUserId, MerchantAccountMembershipRole.Member, ownerId, "Setup", CancellationToken.None)).Value!;
+        var upgradeSm = (await storeSvc.AssignAsync(accountId, storeId, upgradeAm.Id, StoreMembershipRole.StoreStaff, ownerId, "Setup", CancellationToken.None)).Value!;
+
+        var rawUpgradeToken = $"upgrade-token-{Guid.NewGuid():N}";
+        var upgradeTokenHash = System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(rawUpgradeToken));
+        var now = DateTimeOffset.UtcNow;
+        var upgradeInvitation = MerchantInvitation.CreateStoreScoped(
+            Guid.NewGuid(),
+            accountId,
+            storeId,
+            MerchantAccountMembershipRole.Member,
+            StoreMembershipRole.StoreManager,
+            "upgrade@p1l5.test",
+            ownerId,
+            upgradeTokenHash,
+            "test-protected",
+            now,
+            now.AddDays(7));
+        db.MerchantInvitations.Add(upgradeInvitation);
+        await db.SaveChangesAsync();
+
+        var captureUpgrade = new SqlClientAppLockObserver(targetDbName);
+        using (System.Diagnostics.DiagnosticListener.AllListeners.Subscribe(captureUpgrade))
+        {
+            await using var d = CreateDbContext(database.TargetConnectionString);
+            var s = new MerchantAccountInvitationService(d, dp, TimeProvider.System, new StoreMembershipService(d, TimeProvider.System));
+            var r = await s.AcceptForExistingUserAsync(rawUpgradeToken, upgradeUserId, CancellationToken.None);
+            Assert.True(r.Succeeded, r.ErrorMessage);
+            Assert.Equal(StoreMembershipRole.StoreManager, r.Value!.StoreMembership!.Role);
+        }
+
+        AssertNonDecreasingLockOrder(captureUpgrade.Resources);
+        var l5Idx = captureUpgrade.Resources.FindIndex(r => r.StartsWith($"RetailFlow:StoreMembership:{upgradeSm.Id:N}", StringComparison.Ordinal));
+        var l6Idx = captureUpgrade.Resources.FindIndex(r => r.StartsWith($"RetailFlow:UserSession:{upgradeUserId:N}", StringComparison.Ordinal));
+        Assert.True(l5Idx >= 0 && l6Idx > l5Idx, $"Expected L5 ({l5Idx}) before L6 ({l6Idx}).");
+
+        // 3. Concurrent invitation acceptance vs StoreMembership revocation on the same row:
+        //    serialized cleanly via L5 Exclusive — either revoke wins (accept returns StoreMembershipRevoked & row stays Revoked)
+        //    or accept wins (revoke transitions row to Revoked) with zero deadlocks or silent reactivation.
+        var raceAm = (await acctSvc.CreateAsync(accountId, raceUserId, MerchantAccountMembershipRole.Member, ownerId, "Setup", CancellationToken.None)).Value!;
+        var raceSm = (await storeSvc.AssignAsync(accountId, storeId, raceAm.Id, StoreMembershipRole.StoreStaff, ownerId, "Setup", CancellationToken.None)).Value!;
+        var raceInv = await invSvc.CreateAsync(
+            accountId,
+            ownerId,
+            new CreateMerchantAccountInvitationRequest("race@p1l5.test", MerchantInvitationScope.Store, MerchantAccountMembershipRole.Member, storeId, StoreMembershipRole.StoreStaff),
+            CancellationToken.None);
+        Assert.True(raceInv.Succeeded);
+
+        var acceptTask = Task.Run(async () =>
+        {
+            await using var d = CreateDbContext(database.TargetConnectionString);
+            var s = new MerchantAccountInvitationService(d, dp, TimeProvider.System, new StoreMembershipService(d, TimeProvider.System));
+            return await s.AcceptForExistingUserAsync(raceInv.Value!.RawToken, raceUserId, CancellationToken.None);
+        });
+        var revokeTask = Task.Run(async () =>
+        {
+            await using var d = CreateDbContext(database.TargetConnectionString);
+            var s = new StoreMembershipService(d, TimeProvider.System);
+            return await s.RevokeAsync(raceSm.Id, ownerId, "ConcurrentRevoke", CancellationToken.None);
+        });
+        await Task.WhenAll(acceptTask, revokeTask);
+        var acceptOutcome = await acceptTask;
+        var revokeOutcome = await revokeTask;
+        Assert.True(revokeOutcome.Succeeded, revokeOutcome.ErrorMessage);
+        Assert.Equal(MembershipStatus.Revoked, (await db.StoreMemberships.AsNoTracking().SingleAsync(sm => sm.Id == raceSm.Id)).Status);
+        if (!acceptOutcome.Succeeded)
+        {
+            Assert.Equal("StoreMembershipRevoked", acceptOutcome.ErrorCode);
+        }
+    }
+
+    private static void AssertNonDecreasingLockOrder(IReadOnlyList<string> resources)
+    {
+        Assert.NotEmpty(resources);
+        var levels = resources.Select(GetCanonicalLockLevel).ToList();
+        for (var i = 1; i < levels.Count; i++)
+        {
+            Assert.True(
+                levels[i] >= levels[i - 1],
+                $"Canonical lock order violated: '{resources[i - 1]}' (L{levels[i - 1]}) acquired before '{resources[i]}' (L{levels[i]}).");
+        }
+    }
+
+    private sealed class PassThroughStoreMembershipDecorator(IStoreMembershipService inner) : IStoreMembershipService
+    {
+        public Task<MembershipOperationResult<StoreMembership>> AssignAsync(Guid merchantAccountId, Guid storeId, Guid merchantAccountMembershipId, StoreMembershipRole role, Guid actorUserId, string? reason, CancellationToken cancellationToken) =>
+            inner.AssignAsync(merchantAccountId, storeId, merchantAccountMembershipId, role, actorUserId, reason, cancellationToken);
+
+        public Task<MembershipOperationResult<StoreMembership>> SelfGrantOwnerStoreManagerAsync(Guid merchantAccountId, Guid storeId, Guid actorUserId, CancellationToken cancellationToken) =>
+            inner.SelfGrantOwnerStoreManagerAsync(merchantAccountId, storeId, actorUserId, cancellationToken);
+
+        public Task<MembershipOperationResult<StoreMembership>> ChangeRoleAsync(Guid storeMembershipId, StoreMembershipRole newRole, Guid actorUserId, string? reason, CancellationToken cancellationToken) =>
+            inner.ChangeRoleAsync(storeMembershipId, newRole, actorUserId, reason, cancellationToken);
+
+        public Task<MembershipOperationResult<StoreMembership>> SuspendAsync(Guid storeMembershipId, Guid actorUserId, string reason, CancellationToken cancellationToken) =>
+            inner.SuspendAsync(storeMembershipId, actorUserId, reason, cancellationToken);
+
+        public Task<MembershipOperationResult<StoreMembership>> RevokeAsync(Guid storeMembershipId, Guid actorUserId, string reason, CancellationToken cancellationToken) =>
+            inner.RevokeAsync(storeMembershipId, actorUserId, reason, cancellationToken);
+
+        public Task<MembershipOperationResult<StoreMembership>> ReactivateAsync(Guid storeMembershipId, Guid actorUserId, string? reason, CancellationToken cancellationToken) =>
+            inner.ReactivateAsync(storeMembershipId, actorUserId, reason, cancellationToken);
+    }
+
     private static int GetCanonicalLockLevel(string resource) => resource switch
     {
         var r when r.StartsWith("RetailFlow:MerchantAccountLifecycle:", StringComparison.Ordinal) => 1,

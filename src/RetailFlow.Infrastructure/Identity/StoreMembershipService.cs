@@ -7,7 +7,34 @@ using RetailFlow.Infrastructure.Persistence;
 
 namespace RetailFlow.Infrastructure.Identity;
 
-public sealed class StoreMembershipService : IStoreMembershipService
+internal readonly record struct LockedStoreMembershipScope(
+    Guid? MerchantAccountMembershipId,
+    Guid StoreId,
+    Guid? StoreMembershipId,
+    Guid TransactionId);
+
+internal interface IStoreMembershipLockedOperations
+{
+    Task<MembershipOperationResult<StoreMembership>> AssignWithinLockedTransactionAsync(
+        LockedStoreMembershipScope lockedScope,
+        Guid merchantAccountId,
+        Guid storeId,
+        Guid merchantAccountMembershipId,
+        StoreMembershipRole role,
+        Guid actorUserId,
+        string? reason,
+        CancellationToken cancellationToken);
+
+    Task<MembershipOperationResult<StoreMembership>> ChangeRoleWithinLockedTransactionAsync(
+        LockedStoreMembershipScope lockedScope,
+        Guid storeMembershipId,
+        StoreMembershipRole newRole,
+        Guid actorUserId,
+        string? reason,
+        CancellationToken cancellationToken);
+}
+
+public sealed class StoreMembershipService : IStoreMembershipService, IStoreMembershipLockedOperations
 {
     private readonly RetailFlowDbContext _dbContext;
     private readonly TimeProvider _timeProvider;
@@ -38,7 +65,8 @@ public sealed class StoreMembershipService : IStoreMembershipService
             acquireLocks: true,
             cancellationToken);
 
-    internal Task<MembershipOperationResult<StoreMembership>> AssignWithinLockedTransactionAsync(
+    Task<MembershipOperationResult<StoreMembership>> IStoreMembershipLockedOperations.AssignWithinLockedTransactionAsync(
+        LockedStoreMembershipScope lockedScope,
         Guid merchantAccountId,
         Guid storeId,
         Guid merchantAccountMembershipId,
@@ -54,7 +82,8 @@ public sealed class StoreMembershipService : IStoreMembershipService
             actorUserId,
             reason,
             acquireLocks: false,
-            cancellationToken);
+            cancellationToken,
+            lockedScope: lockedScope);
 
     private async Task<MembershipOperationResult<StoreMembership>> AssignCoreAsync(
         Guid merchantAccountId,
@@ -64,13 +93,44 @@ public sealed class StoreMembershipService : IStoreMembershipService
         Guid actorUserId,
         string? reason,
         bool acquireLocks,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        LockedStoreMembershipScope? lockedScope = null)
     {
         var ownsTx = _dbContext.Database.CurrentTransaction is null;
-        if (!acquireLocks && ownsTx)
+        if (!acquireLocks)
         {
-            throw new InvalidOperationException(
-                "AssignWithinLockedTransactionAsync requires an active caller-owned transaction holding canonical locks.");
+            if (ownsTx)
+            {
+                throw new InvalidOperationException(
+                    "AssignWithinLockedTransactionAsync requires an active caller-owned transaction holding canonical locks.");
+            }
+
+            var currentTx = _dbContext.Database.CurrentTransaction!;
+            if (!lockedScope.HasValue || lockedScope.Value.TransactionId != currentTx.TransactionId)
+            {
+                throw new InvalidOperationException(
+                    "AssignWithinLockedTransactionAsync requires a LockedStoreMembershipScope matching the active transaction.");
+            }
+
+            if (lockedScope.Value.StoreId != storeId)
+            {
+                throw new InvalidOperationException(
+                    "AssignWithinLockedTransactionAsync requires the locked L4 StoreLifecycle scope to match the target StoreId.");
+            }
+
+            if (lockedScope.Value.MerchantAccountMembershipId.HasValue &&
+                lockedScope.Value.MerchantAccountMembershipId.Value != merchantAccountMembershipId)
+            {
+                throw new InvalidOperationException(
+                    "AssignWithinLockedTransactionAsync requires the locked L3 MerchantAccountMembership scope to match the target MerchantAccountMembershipId.");
+            }
+
+            await EnsureAppLockHeldAsync(
+                currentTx,
+                AppLockResourceFactory.StoreLifecycle(storeId),
+                requireExclusive: false,
+                "AssignWithinLockedTransactionAsync requires an L4 StoreLifecycle app lock on the target Store.",
+                cancellationToken);
         }
 
         await using var tx = ownsTx
@@ -103,6 +163,25 @@ public sealed class StoreMembershipService : IStoreMembershipService
                 .SingleOrDefaultAsync(
                     m => m.Id == merchantAccountMembershipId && m.MerchantAccountId == merchantAccountId,
                     cancellationToken);
+
+            if (!acquireLocks && parent is not null)
+            {
+                var hasL3 = await IsAppLockHeldAsync(
+                    activeTx,
+                    AppLockResourceFactory.MerchantAccountMembership(merchantAccountMembershipId),
+                    requireExclusive: false,
+                    cancellationToken);
+                var hasL2b = !hasL3 && await IsAppLockHeldAsync(
+                    activeTx,
+                    AppLockResourceFactory.MerchantAccountUser(merchantAccountId, parent.UserId),
+                    requireExclusive: true,
+                    cancellationToken);
+                if (!hasL3 && !hasL2b)
+                {
+                    throw new InvalidOperationException(
+                        "AssignWithinLockedTransactionAsync requires either an L3 MerchantAccountMembership app lock or an Exclusive L2b MerchantAccountUser app lock.");
+                }
+            }
 
             if (parent is null)
             {
@@ -207,13 +286,21 @@ public sealed class StoreMembershipService : IStoreMembershipService
         CancellationToken cancellationToken) =>
         ChangeRoleCoreAsync(storeMembershipId, newRole, actorUserId, reason, acquireLocks: true, cancellationToken);
 
-    internal Task<MembershipOperationResult<StoreMembership>> ChangeRoleWithinLockedTransactionAsync(
+    Task<MembershipOperationResult<StoreMembership>> IStoreMembershipLockedOperations.ChangeRoleWithinLockedTransactionAsync(
+        LockedStoreMembershipScope lockedScope,
         Guid storeMembershipId,
         StoreMembershipRole newRole,
         Guid actorUserId,
         string? reason,
         CancellationToken cancellationToken) =>
-        ChangeRoleCoreAsync(storeMembershipId, newRole, actorUserId, reason, acquireLocks: false, cancellationToken);
+        ChangeRoleCoreAsync(
+            storeMembershipId,
+            newRole,
+            actorUserId,
+            reason,
+            acquireLocks: false,
+            cancellationToken,
+            lockedScope: lockedScope);
 
     private async Task<MembershipOperationResult<StoreMembership>> ChangeRoleCoreAsync(
         Guid storeMembershipId,
@@ -221,13 +308,37 @@ public sealed class StoreMembershipService : IStoreMembershipService
         Guid actorUserId,
         string? reason,
         bool acquireLocks,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        LockedStoreMembershipScope? lockedScope = null)
     {
         var ownsTx = _dbContext.Database.CurrentTransaction is null;
-        if (!acquireLocks && ownsTx)
+        if (!acquireLocks)
         {
-            throw new InvalidOperationException(
-                "ChangeRoleWithinLockedTransactionAsync requires an active caller-owned transaction holding canonical locks.");
+            if (ownsTx)
+            {
+                throw new InvalidOperationException(
+                    "ChangeRoleWithinLockedTransactionAsync requires an active caller-owned transaction holding canonical locks.");
+            }
+
+            var currentTx = _dbContext.Database.CurrentTransaction!;
+            if (!lockedScope.HasValue || lockedScope.Value.TransactionId != currentTx.TransactionId)
+            {
+                throw new InvalidOperationException(
+                    "ChangeRoleWithinLockedTransactionAsync requires a LockedStoreMembershipScope matching the active transaction.");
+            }
+
+            if (!lockedScope.Value.StoreMembershipId.HasValue || lockedScope.Value.StoreMembershipId.Value != storeMembershipId)
+            {
+                throw new InvalidOperationException(
+                    "ChangeRoleWithinLockedTransactionAsync requires the locked L5 StoreMembership scope to match the target StoreMembershipId.");
+            }
+
+            await EnsureAppLockHeldAsync(
+                currentTx,
+                AppLockResourceFactory.StoreMembership(storeMembershipId),
+                requireExclusive: true,
+                "ChangeRoleWithinLockedTransactionAsync requires an Exclusive L5 StoreMembership app lock on the target StoreMembership.",
+                cancellationToken);
         }
 
         await using var tx = ownsTx
@@ -481,6 +592,47 @@ public sealed class StoreMembershipService : IStoreMembershipService
         }
 
         return MembershipOperationResult<StoreMembership>.Success(membership);
+    }
+
+    private async Task EnsureAppLockHeldAsync(
+        Microsoft.EntityFrameworkCore.Storage.IDbContextTransaction transaction,
+        string resource,
+        bool requireExclusive,
+        string errorMessage,
+        CancellationToken cancellationToken)
+    {
+        if (!await IsAppLockHeldAsync(transaction, resource, requireExclusive, cancellationToken))
+        {
+            throw new InvalidOperationException(errorMessage);
+        }
+    }
+
+    private async Task<bool> IsAppLockHeldAsync(
+        Microsoft.EntityFrameworkCore.Storage.IDbContextTransaction transaction,
+        string resource,
+        bool requireExclusive,
+        CancellationToken cancellationToken)
+    {
+        if (!_dbContext.Database.IsSqlServer())
+        {
+            return true;
+        }
+
+        var connection = _dbContext.Database.GetDbConnection();
+        await using var cmd = connection.CreateCommand();
+        cmd.Transaction = Microsoft.EntityFrameworkCore.Storage.DbContextTransactionExtensions.GetDbTransaction(transaction);
+        cmd.CommandText = "SELECT APPLOCK_MODE('public', @Resource, 'Transaction');";
+        var param = cmd.CreateParameter();
+        param.ParameterName = "@Resource";
+        param.DbType = System.Data.DbType.String;
+        param.Size = AppLockResourceFactory.MaxResourceLength;
+        param.Value = resource;
+        cmd.Parameters.Add(param);
+
+        var mode = await cmd.ExecuteScalarAsync(cancellationToken) as string;
+        return requireExclusive
+            ? string.Equals(mode, "Exclusive", StringComparison.OrdinalIgnoreCase)
+            : !string.IsNullOrEmpty(mode) && !string.Equals(mode, "NoLock", StringComparison.OrdinalIgnoreCase);
     }
 
     private static bool IsUniqueConstraintViolation(DbUpdateException ex) =>

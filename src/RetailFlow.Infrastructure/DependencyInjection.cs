@@ -212,8 +212,15 @@ public static class DependencyInjection
         services.AddScoped<IAuthService, AuthService>();
         services.AddScoped<IMembershipIdentityResolver, MembershipIdentityResolver>();
         services.AddScoped<IMerchantMembershipService, MerchantMembershipService>();
-        services.AddScoped<IStoreMembershipService, StoreMembershipService>();
-        services.AddScoped<IMerchantAccountInvitationService, MerchantAccountInvitationService>();
+        services.AddScoped<StoreMembershipService>();
+        services.AddScoped<IStoreMembershipService>(sp => sp.GetRequiredService<StoreMembershipService>());
+        services.AddScoped<IStoreMembershipLockedOperations>(sp => sp.GetRequiredService<StoreMembershipService>());
+        services.AddScoped<IMerchantAccountInvitationService>(sp =>
+            MerchantAccountInvitationService.CreateWithLockedOperations(
+                sp.GetRequiredService<RetailFlowDbContext>(),
+                sp.GetRequiredService<Microsoft.AspNetCore.DataProtection.IDataProtectionProvider>(),
+                sp.GetRequiredService<TimeProvider>(),
+                sp.GetRequiredService<IStoreMembershipLockedOperations>()));
 
         return services;
     }
