@@ -39,7 +39,7 @@ export function LanguageToggle({
 
 interface AppHeaderActionsProps {
   isAr: boolean;
-  isNexaCore: boolean;
+  isStorefront: boolean;
   user?: AuthenticatedUserDto | null;
   activePath: string;
   basePath: string;
@@ -68,7 +68,7 @@ interface AppHeaderActionsProps {
 
 export function AppHeaderActions({
   isAr,
-  isNexaCore,
+  isStorefront,
   user,
   activePath,
   basePath,
@@ -107,12 +107,13 @@ export function AppHeaderActions({
       >
         <Search className="size-5" />
       </button>
-      {isNexaCore ? (
+      {isStorefront ? (
         <>
           <a href={savedPath} onClick={event => followLocalLink(event, savedPath, onNavigate, onCloseFloatingUi)} className="rf-header-action rf-header-action--icon-only" aria-label={isAr ? `المفضلة ${savedCount}` : `Wishlist ${savedCount}`}>
             <span className="rf-header-action__icon rf-ruby-specular"><Heart size={20} strokeWidth={1.85} aria-hidden="true" /><span className="rf-header-count">{savedCount || ''}</span></span>
           </a>
           <LanguageToggle
+            id="btnLang"
             isAr={isAr}
             onToggle={onToggleLang}
             className="rf-header-action rf-header-action--language rf-ruby-specular"
@@ -187,7 +188,7 @@ export function AppHeaderActions({
           </a>
         </>
       )}
-      {!isNexaCore && (
+      {!isStorefront && (
         <a href={cartPath} onClick={event => followLocalLink(event, cartPath, onNavigate, onCloseFloatingUi)} className={`rf-header-action rf-header-action--cart ${activePath.endsWith('/cart') ? 'is-active' : ''}`}>
           <span className="sr-only">{cartAccessibleLabel}</span>
           <span aria-hidden="true" className="contents">

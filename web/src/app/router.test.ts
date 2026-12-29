@@ -32,14 +32,14 @@ describe('useSpaRouter', () => {
     expect(scrollSpy).not.toHaveBeenCalled();
 
     act(() => {
-      result.current.navigate('/s/nexacore?category=storage');
+      result.current.navigate('/s/Storefront?category=storage');
     });
     scrollSpy.mockClear();
 
     act(() => {
-      result.current.navigate('/s/nexacore');
+      result.current.navigate('/s/Storefront');
     });
-    expect(result.current.pathname).toBe('/s/nexacore');
+    expect(result.current.pathname).toBe('/s/Storefront');
     expect(result.current.search).toBe('');
     expect(scrollSpy).toHaveBeenCalledWith({ top: 0, behavior: 'auto' });
 

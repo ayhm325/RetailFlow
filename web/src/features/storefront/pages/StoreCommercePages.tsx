@@ -65,13 +65,13 @@ interface StoreCommercePagesProps {
 
 const PAGE_COPY: Record<Exclude<StoreCommerceView, 'shop' | 'category' | 'brand'>, { en: string; ar: string; descriptionEn: string; descriptionAr: string }> = {
   categories: { en: 'Shop by category', ar: 'تسوق حسب القسم', descriptionEn: 'Explore every department and find the right part for your setup.', descriptionAr: 'اكتشف أقسام المتجر واختر المنتجات المناسبة لاحتياجاتك.' },
-  brands: { en: 'Shop by brand', ar: 'تسوق حسب العلامة التجارية', descriptionEn: 'Browse the brands available in the NexaCore catalog.', descriptionAr: 'تصفح العلامات التجارية والمنتجات المتوفرة في كتالوج NexaCore.' },
+  brands: { en: 'Shop by brand', ar: 'تسوق حسب العلامة التجارية', descriptionEn: 'Browse the brands available in this store catalog.', descriptionAr: 'تصفح العلامات التجارية والمنتجات المتوفرة في كتالوج المتجر.' },
   deals: { en: 'Deals & special prices', ar: 'العروض والأسعار الخاصة', descriptionEn: 'Explore products with an active promotional price.', descriptionAr: 'اكتشف المنتجات التي لديها سعر ترويجي فعّال.' },
   'new-arrivals': { en: 'New arrivals', ar: 'وصل حديثاً', descriptionEn: 'Discover the latest products added to the catalog.', descriptionAr: 'اكتشف أحدث المنتجات التي تمت إضافتها إلى المتجر.' },
   compare: { en: 'Product comparison', ar: 'مقارنة المنتجات', descriptionEn: 'Compare products side by side before you decide.', descriptionAr: 'قارن المنتجات جنباً إلى جنب قبل اتخاذ قرار الشراء.' },
   track: { en: 'Track your order', ar: 'تتبع طلبك', descriptionEn: 'Enter your order number and phone number to see the latest order status.', descriptionAr: 'أدخل رقم الطلب ورقم الهاتف لمشاهدة آخر تحديثات حالة طلبك.' },
   account: { en: 'My account', ar: 'حسابي', descriptionEn: 'Manage your profile, saved items, and orders.', descriptionAr: 'تابع بيانات حسابك وطلباتك والمنتجات المحفوظة.' },
-  about: { en: 'About NexaCore', ar: 'عن NexaCore', descriptionEn: 'Technology, carefully selected for your everyday work and play.', descriptionAr: 'تقنية مختارة بعناية لتجعل العمل والترفيه أفضل.' },
+  about: { en: 'About the store', ar: 'عن المتجر', descriptionEn: 'Learn more about our store, products, and shopping experience.', descriptionAr: 'تعرف على متجرنا ومنتجاتنا وتجربة التسوق لدينا.' },
   'return-policy': { en: 'Returns & exchanges', ar: 'سياسة الإرجاع والاستبدال', descriptionEn: 'Review the store return and exchange terms before placing an order.', descriptionAr: 'اطلع على شروط الإرجاع والاستبدال قبل إتمام طلبك.' },
   'privacy-policy': { en: 'Privacy policy', ar: 'سياسة الخصوصية', descriptionEn: 'Learn how account and order information is handled.', descriptionAr: 'تعرف على كيفية التعامل مع بيانات الحساب والطلبات.' },
   terms: { en: 'Terms & conditions', ar: 'الشروط والأحكام', descriptionEn: 'The terms that apply when browsing and purchasing from this store.', descriptionAr: 'الشروط التي تنظم تصفح المتجر وعمليات الشراء.' },
@@ -204,13 +204,13 @@ function InformationPage({ slug, view, isAr, store, onNavigate }: { slug: string
       {
         titleEn: 'Who we are',
         titleAr: 'من نحن',
-        bodyEn: 'NexaCore is a specialized technology and PC hardware storefront built for builders, gamers, creators, and professionals. We curate CPUs, graphics cards, motherboards, memory, storage, monitors, and peripherals with transparent pricing and live stock visibility.',
-        bodyAr: 'NexaCore متجر تقني متخصّص في أجهزة الكمبيوتر ومكوّنات الهاردوير وملحقات الألعاب والعمل. نوفّر المعالجات وكروت الشاشة واللوحات الأم والذاكرة ووحدات التخزين والشاشات والملحقات بأسعار واضحة وحالة توفر محدّثة لحظيًا.',
+        bodyEn: 'We provide a curated selection of products with clear pricing, live availability visibility, and straightforward ordering.',
+        bodyAr: 'نوفّر تشكيلة مختارة من المنتجات بأسعار واضحة وحالة توفر محدّثة وتجربة طلب سهلة ومباشرة.',
       },
       {
         titleEn: 'Smart discovery & side-by-side comparison',
         titleAr: 'تصفح ذكي ومقارنة دقيقة للمواصفات',
-        bodyEn: 'Every category offers tailored specification filters—such as CPU brand, GPU model, VRAM, memory type, and storage capacity—alongside a side-by-side comparison table so you can verify compatibility and value before ordering.',
+        bodyEn: 'Browse by category, filter by price or availability, and compare items side-by-side to find the best fit before placing your order.',
         bodyAr: 'يوفر كل قسم فلاتر مخصّصة حسب المواصفات التقنية—مثل الشركة المصنّعة، نوع المعالج، كرت الشاشة، حجم الذاكرة، وسعة التخزين—إلى جانب أداة مقارنة مباشرة بين المنتجات للتأكد من التوافق والقيمة قبل الشراء.',
       },
       {
@@ -242,13 +242,13 @@ function InformationPage({ slug, view, isAr, store, onNavigate }: { slug: string
       {
         titleEn: 'Eligibility & product condition',
         titleAr: 'شروط الأهلية وحالة المنتج',
-        bodyEn: 'Items eligible for return or exchange must be unused, undamaged, and accompanied by all original manufacturer packaging, manuals, accessories, serial labels, and proof of purchase (order number or invoice). Opened consumables, software licenses, or physically damaged hardware due to misuse are excluded.',
+        bodyEn: 'Items eligible for return or exchange must be unused, undamaged, and accompanied by original packaging, manuals, accessories, and proof of purchase (order number or invoice). Opened consumables or damaged items due to misuse are excluded.',
         bodyAr: 'للقبول في الإرجاع أو الاستبدال يجب أن يكون المنتج بحالته الأصلية دون استخدام أو تلف، مع كامل التغليف الأصلي والملحقات والكتيّبات والملصقات التسلسلية وإثبات الشراء (رقم الطلب أو الفاتورة). تُستثنى التراخيص البرمجية والمستهلكات المفتوحة أو الأعطال الناتجة عن سوء الاستخدام.',
       },
       {
         titleEn: 'Defective or wrong items (DOA)',
         titleAr: 'المنتجات المعيبة أو غير المطابقة عند الاستلام',
-        bodyEn: 'If you receive an incorrect item, missing component, or hardware that is dead on arrival, notify customer support immediately upon delivery with your order number and clear photos or a brief video of the issue so we can prioritize inspection and replacement.',
+        bodyEn: 'If you receive an incorrect, missing, or damaged item, notify customer support immediately upon delivery with your order number and clear photos or a brief video of the issue so we can prioritize inspection and replacement.',
         bodyAr: 'في حال استلام منتج خاطئ أو ناقص أو به عيب مصنعي عند الاستلام، يرجى إبلاغ خدمة العملاء فورًا مع تزويدنا برقم الطلب وصور أو فيديو يوضح المشكلة لمنح طلبك أولوية الفحص والاستبدال.',
       },
       {
@@ -343,12 +343,12 @@ function InformationPage({ slug, view, isAr, store, onNavigate }: { slug: string
     highlights: Array<{ icon: typeof ShieldCheck; ar: string; en: string }>;
   }> = {
     about: {
-      eyebrow: 'ABOUT NEXACORE',
+      eyebrow: 'ABOUT STORE',
       icon: Info,
       asideSummaryAr: 'منصة متخصصة بأجهزة الكمبيوتر ومكوّناتها وملحقات الألعاب والعمل.',
-      asideSummaryEn: 'Your dedicated store for PCs, hardware components, and gaming gear.',
+      asideSummaryEn: 'Your online store for curated products, clear pricing, and simple ordering.',
       highlights: [
-        { icon: Package, ar: 'مكوّنات أصلية ومواصفات موثّقة', en: 'Verified hardware specifications' },
+        { icon: Package, ar: 'تفاصيل واضحة وتوفر محدّث', en: 'Clear details & live availability' },
         { icon: GitCompareArrows, ar: 'أدوات مقارنة سريعة قبل الشراء', en: 'Side-by-side product comparison' },
         { icon: Headphones, ar: 'دعم مباشر لطلباتك واستفساراتك', en: 'Direct store support channels' },
       ],
@@ -395,7 +395,7 @@ function InformationPage({ slug, view, isAr, store, onNavigate }: { slug: string
       <PageHeading eyebrow={meta.eyebrow} title={isAr ? page.ar : page.en} description={isAr ? page.descriptionAr : page.descriptionEn} isAr={isAr} icon={PageIcon} />
       <div className="rf-commerce-information-layout">
         <aside className="rf-commerce-information-aside">
-          <img src="/brand/nexacore/logo.svg" alt="NexaCore" />
+          {store?.logoUrl ? <img src={store.logoUrl} alt={store.storeName} /> : <strong className="text-lg font-bold text-foreground">{store?.storeName ?? 'Store'}</strong>}
           <p>{isAr ? meta.asideSummaryAr : meta.asideSummaryEn}</p>
           {meta.highlights.map(item => {
             const HighlightIcon = item.icon;

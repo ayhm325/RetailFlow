@@ -1,11 +1,11 @@
 import { expect, test } from '@playwright/test';
 
-const STORE_SLUG = 'nexacore';
+const STORE_SLUG = 'storefront';
 const MERCHANT_USER = {
   userId: '11111111-1111-1111-1111-111111111111',
   storeId: '22222222-2222-2222-2222-222222222222',
-  email: 'merchant@nexacore.test',
-  displayName: 'NexaCore Owner',
+  email: 'merchant@storefront.test',
+  displayName: 'Storefront Owner',
   role: 'MerchantOwner',
 };
 
@@ -24,7 +24,7 @@ test.describe('Merchant MFA End-to-End Flow', () => {
           status: 200,
           contentType: 'application/json',
           body: JSON.stringify({
-            storeName: 'NexaCore',
+            storeName: 'Storefront',
             storeSlug: STORE_SLUG,
             storeType: 1,
             currencyCode: 'JOD',
@@ -90,7 +90,7 @@ test.describe('Merchant MFA End-to-End Flow', () => {
           contentType: 'application/json',
           body: JSON.stringify({
             sharedKey: 'JBSW Y3DP EHPK 3PXP',
-            authenticatorUri: 'otpauth://totp/RetailFlow%20(nexacore):merchant@nexacore.test?secret=JBSWY3DPEHPK3PXP&issuer=RetailFlow%20(nexacore)&digits=6',
+            authenticatorUri: 'otpauth://totp/RetailFlow%20(storefront):merchant@storefront.test?secret=JBSWY3DPEHPK3PXP&issuer=RetailFlow%20(storefront)&digits=6',
             expiresAtUtc: new Date(Date.now() + 600_000).toISOString(),
           }),
         });

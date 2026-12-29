@@ -9,8 +9,8 @@ const STYLE_FILES = [
   'components/specular.css',
   'components/storefront-atmosphere.css',
   'retailflow.css',
-  'themes/nexacore/refresh.css',
-  'themes/nexacore/nexacore-layout.css',
+  'themes/storefront/refresh.css',
+  'themes/storefront/storefront-layout.css',
 ] as const;
 
 const VIEWPORTS = [
@@ -58,28 +58,28 @@ async function loadLayoutStyles(): Promise<string> {
   return styles.join('\n');
 }
 
-function createFixture(theme: 'standard' | 'nexacore'): string {
-  const isNexaCore = theme === 'nexacore';
-  const shellClass = isNexaCore ? 'rf-app-shell--nexacore' : '';
-  const headerClass = isNexaCore ? 'rf-store-header--nexacore' : '';
-  const footerClass = isNexaCore ? 'rf-store-footer--nexacore' : '';
-  const pageContent = isNexaCore
+function createFixture(theme: 'standard' | 'storefront'): string {
+  const isStorefront = theme === 'storefront';
+  const shellClass = isStorefront ? 'rf-app-shell--storefront' : '';
+  const headerClass = isStorefront ? 'rf-store-header--storefront' : '';
+  const footerClass = isStorefront ? 'rf-store-footer--storefront' : '';
+  const pageContent = isStorefront
     ? `
-      <div class="rf-storefront-page--nexacore">
-        <section class="rf-nexa-hero" aria-label="Storefront hero">
-          <div class="rf-nexa-hero__inner">
-            <div class="rf-nexa-hero__copy">
-              <span class="rf-nexa-hero__eyebrow">أجهزة ومكوّنات وملحقات</span>
-              <h1 class="rf-nexa-hero__title">ارتقِ بتجربتك التقنية مع <bdi>NexaCore</bdi></h1>
-              <p class="rf-nexa-hero__description">
+      <div class="rf-storefront-page--storefront">
+        <section class="rf-sf-hero" aria-label="Storefront hero">
+          <div class="rf-sf-hero__inner">
+            <div class="rf-sf-hero__copy">
+              <span class="rf-sf-hero__eyebrow">أجهزة ومكوّنات وملحقات</span>
+              <h1 class="rf-sf-hero__title">ارتقِ بتجربتك التقنية مع <bdi>Storefront</bdi></h1>
+              <p class="rf-sf-hero__description">
                 اكتشف أجهزة الكمبيوتر ومكوّناتها وملحقات الألعاب والعمل، واختر ما يناسب استخدامك.
                 Explore computers, components, and gaming or work accessories for your setup.
               </p>
-              <button class="rf-nexa-hero__browse" type="button">تسوّق الآن</button>
+              <button class="rf-sf-hero__browse" type="button">تسوّق الآن</button>
             </div>
-            <button class="rf-nexa-hero__arrow rf-nexa-hero__arrow--previous" type="button">السابق</button>
-            <button class="rf-nexa-hero__arrow rf-nexa-hero__arrow--next" type="button">التالي</button>
-            <div class="rf-nexa-hero__pagination"><button type="button">1</button></div>
+            <button class="rf-sf-hero__arrow rf-sf-hero__arrow--previous" type="button">السابق</button>
+            <button class="rf-sf-hero__arrow rf-sf-hero__arrow--next" type="button">التالي</button>
+            <div class="rf-sf-hero__pagination"><button type="button">1</button></div>
           </div>
         </section>
       </div>
@@ -114,7 +114,7 @@ function createFixture(theme: 'standard' | 'nexacore'): string {
 }
 
 test.describe('isolated responsive layout contract', () => {
-  test('keeps NexaCore accents aligned with the current red storefront theme', async () => {
+  test('keeps Storefront accents aligned with the current red storefront theme', async () => {
     const css = (await loadLayoutStyles()).toLowerCase();
     const retiredBluePalette = [
       '#0876d1', '#075fa8', '#075fae', '#0864b5', '#0866bb', '#0b72ce',
@@ -124,7 +124,7 @@ test.describe('isolated responsive layout contract', () => {
     ];
 
     for (const color of retiredBluePalette) {
-      expect(css, `Retired NexaCore accent ${color} must not return`).not.toContain(color);
+      expect(css, `Retired Storefront accent ${color} must not return`).not.toContain(color);
     }
     expect(css).not.toContain('rgba(8, 118, 209');
     expect(css).not.toContain('rgba(11,114,206');
@@ -135,12 +135,12 @@ test.describe('isolated responsive layout contract', () => {
     expect(css).not.toContain('#dcecfb');
   });
 
-  test('keeps standard and NexaCore pages dynamic, and separates footer from fixed controls', async ({ page }) => {
+  test('keeps standard and Storefront pages dynamic, and separates footer from fixed controls', async ({ page }) => {
     const css = await loadLayoutStyles();
     await page.setContent('<!doctype html><html><head><meta name="viewport" content="width=device-width, initial-scale=1"></head><body></body></html>');
     await page.addStyleTag({ content: css });
 
-    for (const theme of ['standard', 'nexacore'] as const) {
+    for (const theme of ['standard', 'storefront'] as const) {
       await page.locator('body').evaluate((body, fixture) => {
         body.innerHTML = fixture;
       }, createFixture(theme));
@@ -152,9 +152,9 @@ test.describe('isolated responsive layout contract', () => {
         const initial = await page.evaluate(() => {
           const shell = document.querySelector<HTMLElement>('.rf-app-shell');
           const main = document.querySelector<HTMLElement>('#main-content');
-          const hero = document.querySelector<HTMLElement>('.rf-nexa-hero');
-          const inner = document.querySelector<HTMLElement>('.rf-nexa-hero__inner');
-          const copy = document.querySelector<HTMLElement>('.rf-nexa-hero__copy');
+          const hero = document.querySelector<HTMLElement>('.rf-sf-hero');
+          const inner = document.querySelector<HTMLElement>('.rf-sf-hero__inner');
+          const copy = document.querySelector<HTMLElement>('.rf-sf-hero__copy');
           const footer = document.querySelector<HTMLElement>('.rf-store-footer');
           const nav = document.querySelector<HTMLElement>('.rf-mobile-bottom-nav');
           const tray = document.querySelector<HTMLElement>('.rf-compare-bar');
@@ -198,10 +198,10 @@ test.describe('isolated responsive layout contract', () => {
         expect(initial.trayPosition, `Comparison tray should remain floating for ${context}`).toBe('fixed');
 
         if (initial.hero && initial.inner && initial.copy) {
-          expect(initial.hero.right, `NexaCore hero exceeds viewport for ${context}`).toBeLessThanOrEqual(viewport.width + 1);
-          expect(initial.heroScrollHeight, `NexaCore hero content is clipped for ${context}`).toBeLessThanOrEqual(initial.hero.height + 1);
-          expect(initial.innerScrollHeight, `NexaCore hero inner content is clipped for ${context}`).toBeLessThanOrEqual(initial.inner.height + 1);
-          expect(initial.copy.bottom, `NexaCore copy escapes its hero for ${context}`).toBeLessThanOrEqual(initial.hero.bottom + 1);
+          expect(initial.hero.right, `Storefront hero exceeds viewport for ${context}`).toBeLessThanOrEqual(viewport.width + 1);
+          expect(initial.heroScrollHeight, `Storefront hero content is clipped for ${context}`).toBeLessThanOrEqual(initial.hero.height + 1);
+          expect(initial.innerScrollHeight, `Storefront hero inner content is clipped for ${context}`).toBeLessThanOrEqual(initial.inner.height + 1);
+          expect(initial.copy.bottom, `Storefront copy escapes its hero for ${context}`).toBeLessThanOrEqual(initial.hero.bottom + 1);
         }
 
         if (initial.navDisplay !== 'none') {
@@ -252,7 +252,7 @@ test.describe('isolated responsive layout contract', () => {
     }
   });
 
-  test('lets a long NexaCore checkout form determine the grid row height before the footer', async ({ page }) => {
+  test('lets a long Storefront checkout form determine the grid row height before the footer', async ({ page }) => {
     const css = await loadLayoutStyles();
     await page.setContent('<!doctype html><html><head><meta name="viewport" content="width=device-width, initial-scale=1"></head><body></body></html>');
     await page.addStyleTag({ content: css });
@@ -260,8 +260,8 @@ test.describe('isolated responsive layout contract', () => {
     await page.locator('body').evaluate(body => {
       body.innerHTML = `
         <div id="root">
-          <div class="rf-app-shell rf-app-shell--nexacore">
-            <header class="rf-store-header rf-store-header--nexacore">Store header</header>
+          <div class="rf-app-shell rf-app-shell--storefront">
+            <header class="rf-store-header rf-store-header--storefront">Store header</header>
             <main id="main-content">
               <div style="display:grid;grid-template-columns:repeat(12,minmax(0,1fr));align-items:start">
                 <section class="rf-checkout-panel-shell" style="grid-column:span 5">
@@ -273,7 +273,7 @@ test.describe('isolated responsive layout contract', () => {
                 </section>
               </div>
             </main>
-            <footer class="rf-store-footer rf-store-footer--nexacore">Store footer</footer>
+            <footer class="rf-store-footer rf-store-footer--storefront">Store footer</footer>
           </div>
         </div>
       `;
@@ -397,7 +397,7 @@ test.describe('isolated responsive layout contract', () => {
     await page.addStyleTag({ content: css });
     await page.locator('body').evaluate(body => {
       body.innerHTML = `
-        <header class="rf-store-header rf-store-header--nexacore">
+        <header class="rf-store-header rf-store-header--storefront">
           <div class="rf-store-header__actions">
             <button class="rf-language-toggle rf-header-action rf-header-action--language" type="button" aria-label="Switch language to English" aria-pressed="true">AR</button>
           </div>
@@ -440,14 +440,14 @@ test.describe('isolated responsive layout contract', () => {
     await expect(page.getByRole('button', { name: 'Switch language to Arabic' })).toHaveText('EN');
   });
 
-  test('shows visible keyboard focus for NexaCore language, sorting, and search controls', async ({ page }) => {
+  test('shows visible keyboard focus for Storefront language, sorting, and search controls', async ({ page }) => {
     const css = await loadLayoutStyles();
     await page.setContent('<!doctype html><html lang="en"><head><meta name="viewport" content="width=device-width, initial-scale=1"></head><body></body></html>');
     await page.addStyleTag({ content: css });
     await page.locator('body').evaluate(body => {
       body.innerHTML = `
-        <div class="rf-app-shell rf-app-shell--nexacore">
-          <header class="rf-store-header rf-store-header--nexacore">
+        <div class="rf-app-shell rf-app-shell--storefront">
+          <header class="rf-store-header rf-store-header--storefront">
             <button class="rf-language-toggle rf-header-action rf-header-action--language" type="button">EN</button>
           </header>
           <label class="rf-commerce-sort">Sort
@@ -490,22 +490,22 @@ test.describe('isolated responsive layout contract', () => {
     expect(filterFocus.boxShadow).not.toBe('none');
   });
 
-  test('keeps NexaCore product and category labels readable on light cards', async ({ page }) => {
+  test('keeps Storefront product and category labels readable on light cards', async ({ page }) => {
     const css = await loadLayoutStyles();
     await page.setContent('<!doctype html><html><head><meta name="viewport" content="width=device-width, initial-scale=1"></head><body></body></html>');
     await page.addStyleTag({ content: css });
     await page.locator('body').evaluate(body => {
       body.innerHTML = `
-        <div class="rf-app-shell rf-app-shell--nexacore">
-          <section class="rf-category-showcase rf-category-showcase--nexacore">
+        <div class="rf-app-shell rf-app-shell--storefront">
+          <section class="rf-category-showcase rf-category-showcase--storefront">
             <button class="rf-category-showcase__tile" type="button">
               <span class="rf-category-showcase__name">Graphics Cards</span>
               <span class="rf-category-showcase__subtitle">Graphics Cards</span>
             </button>
           </section>
-          <section class="rf-nexa-arrivals">
-            <article class="rf-nexa-arrival-card">
-              <button class="rf-nexa-arrival-card__name" type="button">GeForce RTX Graphics Card</button>
+          <section class="rf-sf-arrivals">
+            <article class="rf-sf-arrival-card">
+              <button class="rf-sf-arrival-card__name" type="button">GeForce RTX Graphics Card</button>
             </article>
           </section>
         </div>
@@ -541,7 +541,7 @@ test.describe('isolated responsive layout contract', () => {
       };
       return {
         categorySubtitle: read('.rf-category-showcase__subtitle', '.rf-category-showcase__tile'),
-        arrivalName: read('.rf-nexa-arrival-card__name', '.rf-nexa-arrival-card'),
+        arrivalName: read('.rf-sf-arrival-card__name', '.rf-sf-arrival-card'),
       };
     });
 

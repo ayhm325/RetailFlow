@@ -10,17 +10,17 @@ import { expect, test } from '@playwright/test';
  * backend integration tests (`CheckoutIdempotencyExpirationTests`,
  * `CustomerReturnIntegrityAndIdempotencyTests`).
  */
-const SLUG = 'nexacore';
+const SLUG = 'storefront';
 const USER = {
   userId: '11111111-1111-1111-1111-111111111111',
   storeId: '22222222-2222-2222-2222-222222222222',
-  email: 'customer@nexacore.test',
+  email: 'customer@storefront.test',
   displayName: 'E2E Customer',
   role: 'Customer',
 };
 
 const STORE = {
-  storeName: 'NexaCore',
+  storeName: 'Storefront',
   storeSlug: SLUG,
   storeType: 1,
   currencyCode: 'JOD',

@@ -12,10 +12,10 @@ import { useAppPreferences } from '@/lib/app-preferences';
 import { formatMoneyAmount } from '@/lib/format';
 import { getMotionSafeScrollBehavior } from '@/lib/motion';
 import { shouldHandleSpaNavigation } from '@/lib/navigation';
-import { isNexaCoreStore } from '@/lib/store-brand';
+import { isGenericStorefront } from '@/lib/store-brand';
 import { useSpecularRim } from '@/lib/use-specular-rim';
 import { useHeaderCommerceSummary } from './useHeaderCommerceSummary';
-import { getHeaderCategoryName, getNexaCoreNavigationFallback } from '../view-models/header-navigation';
+import { getHeaderCategoryName, getStorefrontNavigationFallback } from '../view-models/header-navigation';
 
 export function followLocalLink(
   event: ReactMouseEvent<HTMLAnchorElement>,
@@ -79,18 +79,18 @@ export function useAppHeaderData({ slug, store, user, onNavigate }: UseAppHeader
   const accountPath = slug ? (user ? `${basePath}/account` : `${basePath}/auth`) : '/platform';
 
   const showLogo = Boolean(store?.logoUrl && failedLogoUrl !== store.logoUrl);
-  const isNexaCore = isNexaCoreStore(store, slug);
+  const isStorefront = isGenericStorefront();
 
   const rootCategories = categories
     .filter(category => !category.parentCategoryId)
     .sort((a, b) => a.sortOrder - b.sortOrder || a.name.localeCompare(b.name));
-  const navigationFallback = getNexaCoreNavigationFallback();
+  const navigationFallback = getStorefrontNavigationFallback();
   const navigationCategories: CatalogCategoryDto[] = rootCategories.length > 0
     ? rootCategories
-    : (isNexaCore ? navigationFallback.rootCategories : []);
+    : (isStorefront ? navigationFallback.rootCategories : []);
   const navigationAllCategories: CatalogCategoryDto[] = categories.length > 0
     ? categories
-    : (isNexaCore ? navigationFallback.allCategories : []);
+    : (isStorefront ? navigationFallback.allCategories : []);
   const activeCategory = navigationCategories.find(category => category.slug === activeCategorySlug) ?? navigationCategories[0];
   const getCategoryName = (category: CatalogCategoryDto) => getHeaderCategoryName(category, isAr);
   const activeSubcategories = activeCategory
@@ -98,10 +98,10 @@ export function useAppHeaderData({ slug, store, user, onNavigate }: UseAppHeader
     : [];
   const navigationBrands: StoreBrandDto[] = brands.length > 0
     ? brands
-    : (isNexaCore ? navigationFallback.popularBrands : []);
+    : (isStorefront ? navigationFallback.popularBrands : []);
   const activeCategorySlugValue = activeCategory?.slug;
   const activeCategoryImageUrl = activeCategory?.imageUrl;
-  const featuredCategoryProductKey = slug && isNexaCore && menuOpen && activeCategorySlugValue && !activeCategoryImageUrl
+  const featuredCategoryProductKey = slug && isStorefront && menuOpen && activeCategorySlugValue && !activeCategoryImageUrl
     ? `${slug}:${activeCategorySlugValue}`
     : null;
   const featuredCategoryProduct = featuredCategoryProductKey && featuredCategoryProductState?.key === featuredCategoryProductKey
@@ -113,23 +113,23 @@ export function useAppHeaderData({ slug, store, user, onNavigate }: UseAppHeader
     ? `السلة، ${cartCount} قطعة، الإجمالي ${cartFormattedSubtotal} ${cartCurrencyCode}`
     : `Cart, ${cartCount} items, total ${cartFormattedSubtotal} ${cartCurrencyCode}`;
 
-  useSpecularRim(headerRef, '.rf-ruby-specular', isNexaCore);
+  useSpecularRim(headerRef, '.rf-ruby-specular', isStorefront);
 
   useEffect(() => {
     const favicon = document.querySelector<HTMLLinkElement>('link[rel="icon"]');
     const themeColor = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]');
     const previousThemeColor = themeColor?.content ?? '#261b1d';
-    if (favicon) favicon.href = isNexaCore ? '/brand/nexacore/favicon.svg' : '/favicon.svg';
-    if (themeColor) themeColor.content = isNexaCore ? '#ffffff' : previousThemeColor;
-    document.title = isNexaCore && store?.storeName
-      ? `${store.storeName} | Your Tech. Our Core.`
+    if (favicon) favicon.href = '/favicon.svg';
+    if (themeColor) themeColor.content = isStorefront ? '#ffffff' : previousThemeColor;
+    document.title = isStorefront && store?.storeName
+      ? `${store.storeName} — ${isAr ? 'المتجر الإلكتروني' : 'Online Store'}`
       : 'RetailFlow — Commerce Workspace';
     return () => {
       if (favicon) favicon.href = '/favicon.svg';
       if (themeColor) themeColor.content = previousThemeColor;
       document.title = 'RetailFlow — Commerce Workspace';
     };
-  }, [isNexaCore, store?.storeName]);
+  }, [isStorefront, store?.storeName, isAr]);
 
   useEffect(() => {
     if (!slug || isMerchant) return;
@@ -149,11 +149,11 @@ export function useAppHeaderData({ slug, store, user, onNavigate }: UseAppHeader
     return () => controller.abort();
   }, [slug, isMerchant]);
 
-  // Smooth, low-cost marquee movement for the NexaCore category rail. The
+  // Smooth, low-cost marquee movement for the Storefront category rail. The
   // second group is an aria-hidden visual duplicate so the loop has no seam.
   useEffect(() => {
     const rail = categoryRailRef.current;
-    if (!isNexaCore || !rail || isCategoryRailPaused) return;
+    if (!isStorefront || !rail || isCategoryRailPaused) return;
 
     const reducedMotion = typeof window.matchMedia === 'function'
       ? window.matchMedia('(prefers-reduced-motion: reduce)')
@@ -198,10 +198,10 @@ export function useAppHeaderData({ slug, store, user, onNavigate }: UseAppHeader
       stop();
       document.removeEventListener('visibilitychange', handleVisibilityChange);
     };
-  }, [isNexaCore, isCategoryRailPaused, navigationCategories.length]);
+  }, [isStorefront, isCategoryRailPaused, navigationCategories.length]);
 
   useEffect(() => {
-    if (!slug || isMerchant || !isNexaCore) return;
+    if (!slug || isMerchant || !isStorefront) return;
     const controller = new AbortController();
     storePublicApi.getBrands(slug, controller.signal)
       .then(result => {
@@ -211,10 +211,10 @@ export function useAppHeaderData({ slug, store, user, onNavigate }: UseAppHeader
         if (!controller.signal.aborted) setBrands([]);
       });
     return () => controller.abort();
-  }, [slug, isMerchant, isNexaCore]);
+  }, [slug, isMerchant, isStorefront]);
 
   useEffect(() => {
-    if (!slug || !isNexaCore || !menuOpen || !activeCategorySlugValue || activeCategoryImageUrl) return;
+    if (!slug || !isStorefront || !menuOpen || !activeCategorySlugValue || activeCategoryImageUrl) return;
     const requestKey = `${slug}:${activeCategorySlugValue}`;
     const controller = new AbortController();
     storePublicApi.getProducts(slug, {
@@ -230,7 +230,7 @@ export function useAppHeaderData({ slug, store, user, onNavigate }: UseAppHeader
         if (!controller.signal.aborted) setFeaturedCategoryProductState({ key: requestKey, product: null });
       });
     return () => controller.abort();
-  }, [slug, isNexaCore, menuOpen, activeCategorySlugValue, activeCategoryImageUrl]);
+  }, [slug, isStorefront, menuOpen, activeCategorySlugValue, activeCategoryImageUrl]);
 
   useEffect(() => {
     if (!slug || isMerchant || search.trim().length < 2) return;
@@ -365,7 +365,7 @@ export function useAppHeaderData({ slug, store, user, onNavigate }: UseAppHeader
     cartAccessibleLabel,
     showLogo,
     setFailedLogoUrl,
-    isNexaCore,
+    isStorefront,
     basePath,
     savedPath,
     comparePath,

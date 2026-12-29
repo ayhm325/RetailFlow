@@ -11,7 +11,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
-import { useNexaTiltPhysics } from '@/features/storefront/components/useNexaTiltPhysics';
+import { useCardTiltPhysics } from '@/features/storefront/components/useCardTiltPhysics';
 import { formatMoneyAmount, formatNumber } from '@/lib/format';
 import { cn } from 'cn';
 
@@ -43,10 +43,10 @@ export function ProductDetailsDialog({
   onToggleSaved,
 }: ProductDetailsDialogProps) {
   const [dialogEl, setDialogEl] = useState<HTMLDivElement | null>(null);
-  const isNexaCore = typeof document !== 'undefined' && Boolean(document.querySelector('.rf-app-shell--nexacore'));
+  const isStorefront = typeof document !== 'undefined' && Boolean(document.querySelector('.rf-app-shell--storefront'));
 
-  useNexaTiltPhysics(dialogEl, {
-    enabled: isNexaCore && Boolean(detail),
+  useCardTiltPhysics(dialogEl, {
+    enabled: isStorefront && Boolean(detail),
     tiltStrength: 7,
     parallaxDepth: 8,
   });
@@ -75,10 +75,10 @@ export function ProductDetailsDialog({
           'rf-product-dialog flex max-h-[calc(100vh-1.5rem)] max-h-[calc(100dvh-1.5rem)] flex-col gap-0 overflow-hidden p-0',
           'sm:max-h-[calc(100vh-2rem)] sm:max-h-[calc(100dvh-2rem)] sm:max-w-3xl lg:max-w-4xl',
           '[&_[data-slot=dialog-close]]:z-20 [&_[data-slot=dialog-close]]:border [&_[data-slot=dialog-close]]:border-border/70 [&_[data-slot=dialog-close]]:bg-card/90 [&_[data-slot=dialog-close]]:backdrop-blur-xs',
-          isNexaCore && 'rf-product-dialog--nexacore'
+          isStorefront && 'rf-product-dialog--storefront'
         )}
       >
-        {isNexaCore && detail && (
+        {isStorefront && detail && (
           <>
             <span className="rf-product-dialog__glare" aria-hidden="true" />
             <span className="rf-product-dialog__rim" aria-hidden="true" />

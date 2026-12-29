@@ -12,7 +12,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Skeleton } from '@/components/ui/skeleton';
 import { AppPreferencesProvider } from '@/lib/i18n';
 import { useAppPreferences } from '@/lib/app-preferences';
-import { isNexaCoreStore } from '@/lib/store-brand';
+import { isGenericStorefront } from '@/lib/store-brand';
 import { usePlatformConsoleTheme } from '@/lib/use-platform-console-theme';
 import { PortalPage } from '@/features/portal/pages/PortalPage';
 import { useStoreSession } from '@/state/store-session';
@@ -126,7 +126,7 @@ function AppShell() {
   const isMinimalHeaderRoute = Boolean(
     isStoreAuthRoute || (route.kind === 'merchant' && session.user?.role !== AppRole.MerchantOwner)
   );
-  const isNexaCoreCustomerArea = Boolean(isStoreCustomerRoute && activeSlug && isNexaCoreStore(session.store, activeSlug));
+  const useStorefrontShell = Boolean(isStoreCustomerRoute && activeSlug && isGenericStorefront());
   const isViewportCenteredRoute =
     route.kind === 'store-confirm-email' ||
     route.kind === 'store-reset-password' ||
@@ -137,7 +137,7 @@ function AppShell() {
   const [isPlatformSignedIn, setIsPlatformSignedIn] = useState(false);
 
   return (
-    <div className={`rf-app-shell min-h-screen bg-background text-foreground ${isStoreCustomerRoute ? 'rf-app-shell--store-customer' : ''} ${isNexaCoreCustomerArea ? 'rf-app-shell--nexacore' : ''} ${isMerchantDashboardRoute ? 'rf-app-shell--merchant' : ''}`}>
+    <div className={`rf-app-shell min-h-screen bg-background text-foreground ${isStoreCustomerRoute ? 'rf-app-shell--store-customer' : ''} ${useStorefrontShell ? 'rf-app-shell--storefront' : ''} ${isMerchantDashboardRoute ? 'rf-app-shell--merchant' : ''}`}>
       <a className="rf-skip-link" href="#main-content">
         {isAr ? 'تجاوز إلى المحتوى الرئيسي' : 'Skip to main content'}
       </a>

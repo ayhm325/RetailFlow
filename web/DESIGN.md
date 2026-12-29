@@ -16,7 +16,7 @@ Do not mix tokens across scopes. Each surface overrides `:root` intentionally:
 | **Editorial Density** | `[data-density="editorial"]` | `src/styles/base/tokens.css` | Crisp surface, tighter radii for dense tables |
 | **Merchant Workbench** | `.rf-app-shell--merchant` / `.rf-merchant-shell` | `src/styles/features/merchant-workspace.css` | **RetailFlow Warm Editorial** (soft Cream / Butter Yellow / Pale Peach gradient canvas, full-width sticky `#1F1D1A` header with brand/search/preview/lang/bell, `220px` collapsible charcoal sidebar with floating edge toggle & `#E8C98A` section labels, `#FFFFFF` / `#FFFDF9` surfaces, `#22201D` obsidian CTAs) |
 | **Platform Admin Console** | `:root[data-console="platform"]` | `src/styles/features/platform-admin-console.css` | Cool slate/indigo console |
-| **NexaCore Storefront** | `.rf-app-shell--nexacore` | `src/styles/themes/nexacore/refresh.css`, `white-shell-polish.css` | White canvas, retail red accent |
+| **Storefront Storefront** | `.rf-app-shell--storefront` | `src/styles/themes/storefront/refresh.css`, `white-shell-polish.css` | White canvas, retail red accent |
 
 ---
 
@@ -46,7 +46,7 @@ Use semantic utility classes (`bg-primary`, `bg-card`, `bg-well`, `text-muted-fo
 
 ### Scoped Overrides
 
-| Token | Merchant (Warm Editorial) | Platform Admin | NexaCore Storefront |
+| Token | Merchant (Warm Editorial) | Platform Admin | Storefront Storefront |
 | --- | --- | --- | --- |
 | `--background` | `#fbf3e4` + `--merchant-canvas-gradient` (Cream / Soft Butter Yellow / Pale Peach) | `#f4f5fa` | `#ffffff` (pinned in `white-shell-polish.css`) |
 | `--card` / `--popover` | `#ffffff` / `#fffdf9` | `#ffffff` | `#ffffff` |

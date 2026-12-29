@@ -5,7 +5,7 @@ import { formatMoneyAmount } from '@/lib/format';
 
 interface AppHeaderSearchProps {
   isAr: boolean;
-  isNexaCore: boolean;
+  isStorefront: boolean;
   locale: string;
   basePath: string;
   searchWrapId: string;
@@ -29,7 +29,7 @@ interface AppHeaderSearchProps {
 
 export function AppHeaderSearch({
   isAr,
-  isNexaCore,
+  isStorefront,
   locale,
   basePath,
   searchWrapId,
@@ -94,7 +94,7 @@ export function AppHeaderSearch({
               onActiveSuggestionIndexChange(-1);
             }
           }}
-          placeholder={isAr ? (isNexaCore ? 'ابحث عن كروت الشاشة، المعالجات، الشاشات...' : 'ماذا تبحث عنه؟') : (isNexaCore ? 'Search graphics cards, processors, monitors...' : 'What are you looking for?')}
+          placeholder={isAr ? 'ابحث في منتجات المتجر...' : 'Search store products...'}
           autoComplete="off"
         />
         {search && (
@@ -113,7 +113,7 @@ export function AppHeaderSearch({
           </button>
         )}
         <button type="submit" className="rf-store-search__submit">
-          {isNexaCore
+          {isStorefront
             ? <><Search className="size-4" aria-hidden="true" /><span>{isAr ? 'بحث' : 'Search'}</span><ArrowRight className="size-4 rtl:rotate-180" aria-hidden="true" /></>
             : (isAr ? 'بحث' : 'Search')}
         </button>

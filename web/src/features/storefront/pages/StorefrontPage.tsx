@@ -20,15 +20,15 @@ import { StoreCategoryShowcase } from '@/features/storefront/components/StoreCat
 import { ProductCompareBar } from '@/features/storefront/components/ProductCompareBar';
 import { StoreIntroduction } from '@/features/storefront/components/StoreIntroduction';
 import { StoreProductCard } from '@/features/storefront/components/StoreProductCard';
-import { NexaHomeArrivals } from '@/features/storefront/components/NexaHomeArrivals';
-import { NexaHomeDeals } from '@/features/storefront/components/NexaHomeDeals';
-import { NexaHomeBrandRail } from '@/features/storefront/components/NexaHomeBrandRail';
+import { StorefrontHomeArrivals } from '@/features/storefront/components/StorefrontHomeArrivals';
+import { StorefrontHomeDeals } from '@/features/storefront/components/StorefrontHomeDeals';
+import { StorefrontHomeBrandRail } from '@/features/storefront/components/StorefrontHomeBrandRail';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useAppPreferences } from '@/lib/app-preferences';
 import { formatNumber } from '@/lib/format';
-import { isNexaCoreStore } from '@/lib/store-brand';
+import { isGenericStorefront } from '@/lib/store-brand';
 import { getMotionSafeScrollBehavior } from '@/lib/motion';
 import { useRecentProducts, useSavedProducts } from '@/features/storefront/state/saved-products';
 import { notifyCartUpdated } from '@/state/store-events';
@@ -82,7 +82,7 @@ export function StorefrontPage({ slug, store, user, onNavigate, locationSearch =
     behavior: getMotionSafeScrollBehavior(),
   });
 
-  const isNexaCore = isNexaCoreStore(store, slug);
+  const isStorefront = isGenericStorefront();
   const showHomeSections = !search.trim() && categorySlug === 'all' && page === 1;
   const activeRandomSeed = sort === 'random' ? randomSeed : undefined;
 
@@ -130,7 +130,7 @@ export function StorefrontPage({ slug, store, user, onNavigate, locationSearch =
   }, [slug]);
 
   useEffect(() => {
-    if (!isNexaCore || !showHomeSections) return;
+    if (!isStorefront || !showHomeSections) return;
     const controller = new AbortController();
     Promise.all([
       storePublicApi.getProducts(slug, { page: 1, pageSize: 10, onSale: true, sort: 'discount' }, controller.signal).catch(() => null),
@@ -142,7 +142,7 @@ export function StorefrontPage({ slug, store, user, onNavigate, locationSearch =
       (dealResult?.items ?? []).forEach(item => rememberProductImage(slug, item));
     });
     return () => controller.abort();
-  }, [slug, isNexaCore, showHomeSections]);
+  }, [slug, isStorefront, showHomeSections]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -263,7 +263,8 @@ export function StorefrontPage({ slug, store, user, onNavigate, locationSearch =
   };
 
   const hasActiveFilters = Boolean(search.trim() || categorySlug !== 'all' || sort !== 'newest');
-  const showErrorBanner = !isNexaCore || !showHomeSections || !homeCatalogLoadFailed;
+  const showErrorBanner = true;
+  void homeCatalogLoadFailed;
   const storeServices = store && (store.deliveryEnabled || store.pickupEnabled || store.contactPhone || store.contactEmail) ? (
     <section className="rf-store-benefits" aria-label={isAr ? 'معلومات وخدمات المتجر' : 'Store services'}>
       {store.deliveryEnabled && <div className="rf-store-benefit"><span><Truck className="size-4" /></span><div><b>{isAr ? 'خيارات توصيل' : 'Delivery options'}</b><small>{isAr ? 'تعرّف على مناطق ورسوم التوصيل أثناء إتمام الطلب.' : 'Delivery areas and fees are shown during checkout.'}</small></div></div>}
@@ -272,7 +273,7 @@ export function StorefrontPage({ slug, store, user, onNavigate, locationSearch =
     </section>
   ) : null;
   return (
-    <main className={`rf-storefront-page mx-auto ${isNexaCore ? 'rf-storefront-page--nexacore' : 'space-y-7 sm:space-y-9'}`}>
+    <main className={`rf-storefront-page mx-auto ${isStorefront ? 'rf-storefront-page--storefront' : 'space-y-7 sm:space-y-9'}`}>
       {store && showHomeSections && (
         <StoreIntroduction
           store={store}
@@ -284,7 +285,7 @@ export function StorefrontPage({ slug, store, user, onNavigate, locationSearch =
       )}
 
 
-      {!isNexaCore && storeServices}
+      {!isStorefront && storeServices}
 
       {showErrorBanner && <ApiErrorBanner error={error} />}
       {error && showErrorBanner && (
@@ -328,14 +329,14 @@ export function StorefrontPage({ slug, store, user, onNavigate, locationSearch =
         <StoreCategoryShowcase
           categories={rootCategories}
           isAr={isAr}
-          isNexaCore={isNexaCore}
+          isStorefront={isStorefront}
           onSelect={nextSlug => {
             setCategorySlug(nextSlug);
             setRandomSeed(nextRandomSeed());
             setPage(1);
             onNavigate(`/s/${encodeURIComponent(slug)}?category=${encodeURIComponent(nextSlug)}`);
             window.requestAnimationFrame(() => {
-              if (isNexaCore) {
+              if (isStorefront) {
                 window.scrollTo({ top: 0, behavior: getMotionSafeScrollBehavior() });
               } else {
                 catalogSectionRef.current?.scrollIntoView({ behavior: getMotionSafeScrollBehavior(), block: 'start' });
@@ -347,8 +348,8 @@ export function StorefrontPage({ slug, store, user, onNavigate, locationSearch =
       )}
 
 
-      {isNexaCore && showHomeSections && dealProducts.length > 0 && (
-        <NexaHomeDeals
+      {isStorefront && showHomeSections && dealProducts.length > 0 && (
+        <StorefrontHomeDeals
           products={dealProducts}
           isAr={isAr}
           locale={locale}
@@ -368,8 +369,8 @@ export function StorefrontPage({ slug, store, user, onNavigate, locationSearch =
         />
       )}
 
-      {isNexaCore && showHomeSections && (sort === 'newest' || sort === 'random') && products?.items.length ? (
-        <NexaHomeArrivals
+      {isStorefront && showHomeSections && (sort === 'newest' || sort === 'random') && products?.items.length ? (
+        <StorefrontHomeArrivals
           products={products.items}
           isAr={isAr}
           locale={locale}
@@ -389,8 +390,8 @@ export function StorefrontPage({ slug, store, user, onNavigate, locationSearch =
         />
       ) : null}
 
-      {isNexaCore && showHomeSections && brands.length > 0 && (
-        <NexaHomeBrandRail
+      {isStorefront && showHomeSections && brands.length > 0 && (
+        <StorefrontHomeBrandRail
           brands={brands}
           isAr={isAr}
           onOpenBrand={brandSlug => onNavigate(`/s/${encodeURIComponent(slug)}/brand/${encodeURIComponent(brandSlug)}`)}
@@ -398,7 +399,7 @@ export function StorefrontPage({ slug, store, user, onNavigate, locationSearch =
         />
       )}
 
-      {(!isNexaCore || !showHomeSections) && (
+      {(!isStorefront || !showHomeSections || catalogStatus === 'empty' || catalogStatus === 'error') && (
       <div
         ref={catalogSectionRef}
         id="rf-product-list"
@@ -547,8 +548,8 @@ export function StorefrontPage({ slug, store, user, onNavigate, locationSearch =
       {recentProducts.products.length > 0 && (
         <section className="rf-recently-viewed space-y-4" aria-labelledby="rf-recently-viewed-title">
           <div className="rf-discovery__heading">
-            <div className="rf-nexa-deals__title-wrap">
-              <span className="rf-nexa-deals__icon"><History className="size-5" aria-hidden="true" /></span>
+            <div className="rf-sf-deals__title-wrap">
+              <span className="rf-sf-deals__icon"><History className="size-5" aria-hidden="true" /></span>
               <div>
                 <p className="rf-section-eyebrow">{isAr ? 'تابع من حيث توقفت' : 'PICK UP WHERE YOU LEFT OFF'}</p>
                 <h2 id="rf-recently-viewed-title" className="rf-discovery__title">{isAr ? 'شاهدتها مؤخراً' : 'Recently viewed'}</h2>

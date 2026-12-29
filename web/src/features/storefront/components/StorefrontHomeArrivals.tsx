@@ -4,7 +4,7 @@ import type { CatalogProductSummaryDto } from '@/api/contracts';
 import { StoreProductCard } from '@/features/storefront/components/StoreProductCard';
 import { getMotionSafeScrollBehavior } from '@/lib/motion';
 
-interface NexaHomeArrivalsProps {
+interface StorefrontHomeArrivalsProps {
   products: CatalogProductSummaryDto[];
   isAr: boolean;
   locale: string;
@@ -30,7 +30,7 @@ interface NexaHomeArrivalsProps {
  * Reusable storefront product rail for arrivals, featured products, and other
  * curated sections. Product prices and availability always come from the public catalog API.
  */
-export function NexaHomeArrivals({
+export function StorefrontHomeArrivals({
   products,
   isAr,
   locale,
@@ -47,10 +47,10 @@ export function NexaHomeArrivals({
   onViewAll,
   heading,
   viewAllLabel,
-  sectionId = 'rf-nexa-arrivals',
+  sectionId = 'rf-sf-arrivals',
   newProductBadgeDays,
   minDiscountBadgePercent,
-}: NexaHomeArrivalsProps) {
+}: StorefrontHomeArrivalsProps) {
   const trackRef = useRef<HTMLDivElement | null>(null);
   if (products.length === 0) return null;
 
@@ -61,28 +61,28 @@ export function NexaHomeArrivals({
   };
 
   return (
-    <section className="rf-nexa-arrivals" id={sectionId} aria-labelledby={`${sectionId}-title`}>
-      <div className="rf-nexa-arrivals__heading">
-        <div className="rf-nexa-deals__title-wrap">
-          <span className="rf-nexa-deals__icon"><Sparkles className="size-5" aria-hidden="true" /></span>
+    <section className="rf-sf-arrivals" id={sectionId} aria-labelledby={`${sectionId}-title`}>
+      <div className="rf-sf-arrivals__heading">
+        <div className="rf-sf-deals__title-wrap">
+          <span className="rf-sf-deals__icon"><Sparkles className="size-5" aria-hidden="true" /></span>
           <div>
             <p className="rf-section-eyebrow">{isAr ? 'أحدث الإضافات' : 'FRESH ARRIVALS'}</p>
             <h2 id={`${sectionId}-title`}>{heading ?? (isAr ? 'وصل حديثًا' : 'New arrivals')}</h2>
           </div>
         </div>
-        <div className="rf-nexa-arrivals__heading-actions">
-          <button type="button" className="rf-nexa-arrivals__view-all" onClick={onViewAll}>
+        <div className="rf-sf-arrivals__heading-actions">
+          <button type="button" className="rf-sf-arrivals__view-all" onClick={onViewAll}>
             {viewAllLabel ?? (isAr ? 'عرض جميع المنتجات' : 'View all products')}
             {isAr ? <ArrowLeft className="size-4" aria-hidden="true" /> : <ArrowRight className="size-4" aria-hidden="true" />}
           </button>
         </div>
       </div>
 
-      <div className="rf-nexa-arrivals__viewport" dir={isAr ? 'rtl' : 'ltr'}>
+      <div className="rf-sf-arrivals__viewport" dir={isAr ? 'rtl' : 'ltr'}>
         <button type="button" className="rf-recently-viewed__scroll" onClick={() => scrollTrack(isAr ? 1 : -1)} aria-label={isAr ? 'المنتجات السابقة' : 'Previous products'}><ArrowLeft className="size-4" aria-hidden="true" /></button>
-        <div className="rf-nexa-arrivals__track" ref={trackRef}>
+        <div className="rf-sf-arrivals__track" ref={trackRef}>
           {products.slice(0, 10).map(product => (
-            <div className="rf-nexa-deals__item" key={product.id}>
+            <div className="rf-sf-deals__item" key={product.id}>
               <StoreProductCard
                 item={product}
                 isAr={isAr}

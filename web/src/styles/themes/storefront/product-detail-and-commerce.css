@@ -1,81 +1,81 @@
-/* Phase 4 — NexaCore storefront experience and customer product pages.
-   This layer reuses the existing NexaCore tokens; no brand colors are replaced. */
-.rf-app-shell--nexacore .rf-store-hero--nexacore {
+/* Phase 4 — Storefront storefront experience and customer product pages.
+   This layer reuses the existing Storefront tokens; no brand colors are replaced. */
+.rf-app-shell--storefront .rf-store-hero--Storefront {
   min-height: clamp(18rem, 27vw, 23rem);
   background:
-    radial-gradient(circle at 78% 22%, rgba(207, 38, 56, 0.10), transparent 20rem),
+    radial-gradient(circle at 78% 22%, rgba(24, 24, 27, 0.10), transparent 20rem),
     linear-gradient(112deg, #ffffff 0%, #ffffff 54%, #ffffff 100%);
 }
-.rf-app-shell--nexacore .rf-store-hero--nexacore .rf-store-hero__inner {
+.rf-app-shell--storefront .rf-store-hero--Storefront .rf-store-hero__inner {
   direction: ltr;
   min-height: inherit;
   grid-template-columns: minmax(17rem, 0.92fr) minmax(0, 1.08fr);
   gap: clamp(1rem, 2vw, 2rem);
   padding: clamp(1.15rem, 3vw, 2.35rem);
 }
-.rf-app-shell--nexacore .rf-store-hero__copy {
+.rf-app-shell--storefront .rf-store-hero__copy {
   direction: inherit;
   text-align: start;
 }
-:dir(rtl) .rf-app-shell--nexacore .rf-store-hero__copy {
+:dir(rtl) .rf-app-shell--storefront .rf-store-hero__copy {
   direction: rtl;
   text-align: start;
 }
-.rf-app-shell--nexacore .rf-store-hero__eyebrow { margin-bottom: 0.65rem; }
-.rf-app-shell--nexacore .rf-store-hero__title {
+.rf-app-shell--storefront .rf-store-hero__eyebrow { margin-bottom: 0.65rem; }
+.rf-app-shell--storefront .rf-store-hero__title {
   max-width: 12ch;
   font-size: clamp(1.9rem, 3.4vw, 3.35rem);
 }
-.rf-app-shell--nexacore .rf-store-hero__description {
+.rf-app-shell--storefront .rf-store-hero__description {
   max-width: 27rem;
   margin-block: 0.8rem 1.1rem;
   font-size: clamp(0.84rem, 1vw, 0.98rem);
   line-height: 1.8;
 }
-.rf-app-shell--nexacore .rf-store-hero__visual img {
+.rf-app-shell--storefront .rf-store-hero__visual img {
   max-height: 20.5rem;
 }
-.rf-store-header--nexacore .rf-store-header__utility {
+.rf-store-header--storefront .rf-store-header__utility {
   min-height: 1.8rem;
   padding-block: 0.25rem;
   font-size: 0.66rem;
 }
-.rf-store-header--nexacore .rf-store-header__main > div {
+.rf-store-header--storefront .rf-store-header__main > div {
   padding-block: 0.65rem;
 }
-.rf-store-header--nexacore .rf-store-header__nav-wrap,
-.rf-store-header--nexacore .rf-store-header__nav-wrap > div {
+.rf-store-header--storefront .rf-store-header__nav-wrap,
+.rf-store-header--storefront .rf-store-header__nav-wrap > div {
   min-height: 2.45rem;
 }
-.rf-app-shell--nexacore .rf-category-showcase__heading-actions {
+.rf-app-shell--storefront .rf-category-showcase__heading-actions {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   justify-content: flex-end;
   gap: 0.5rem;
 }
-.rf-app-shell--nexacore .rf-category-showcase__tile {
+.rf-app-shell--storefront .rf-category-showcase__tile {
   min-height: 7.6rem;
   padding: 0.8rem;
 }
-.rf-app-shell--nexacore .rf-product-card {
+.rf-app-shell--storefront .rf-product-card {
   border-radius: 1rem;
 }
-.rf-app-shell--nexacore .rf-product-card__media-button {
+.rf-app-shell--storefront .rf-product-card__media-button {
   display: block;
 }
-.rf-app-shell--nexacore .rf-product-card__name {
+.rf-app-shell--storefront .rf-product-card__name {
   min-height: 2.7em;
   font-size: 0.91rem;
   line-height: 1.45;
 }
-.rf-app-shell--nexacore .rf-product-card__price {
+.rf-app-shell--storefront .rf-product-card__price {
   font-size: 1.08rem;
 }
-.rf-app-shell--nexacore .rf-product-card__footer {
+.rf-app-shell--storefront .rf-product-card__footer {
   padding: 0.55rem 0.65rem;
 }
-.rf-app-shell--nexacore .rf-product-card__footer [data-slot="button"] {
+.rf-app-shell--storefront .rf-product-card__footer [data-slot="button"] {
   min-height: 2.45rem;
 }
 
@@ -305,31 +305,31 @@
 .rf-product-detail-back-card { border-color: var(--border); background: var(--card); }
 
 @media (max-width: 1023px) {
-  .rf-app-shell--nexacore .rf-store-hero--nexacore .rf-store-hero__inner { grid-template-columns: minmax(0, 1fr); }
-  .rf-app-shell--nexacore .rf-store-hero__visual { grid-row: 1; max-height: 13rem; }
-  .rf-app-shell--nexacore .rf-store-hero__copy { grid-row: 2; }
+  .rf-app-shell--storefront .rf-store-hero--Storefront .rf-store-hero__inner { grid-template-columns: minmax(0, 1fr); }
+  .rf-app-shell--storefront .rf-store-hero__visual { grid-row: 1; max-height: 13rem; }
+  .rf-app-shell--storefront .rf-store-hero__copy { grid-row: 2; }
   .rf-product-detail-layout { grid-template-columns: minmax(0, 1fr); }
   .rf-product-gallery__main { max-height: 42rem; }
   .rf-product-gallery__main > div:first-child { max-height: 42rem; }
 }
 @media (min-width: 640px) and (max-width: 1023px) {
-  .rf-app-shell:not(.rf-app-shell--nexacore) .rf-compare-bar {
+  .rf-app-shell:not(.rf-app-shell--storefront) .rf-compare-bar {
     bottom: calc(4.55rem + env(safe-area-inset-bottom));
   }
 }
 @media (max-width: 679px) {
-  .rf-app-shell--nexacore .rf-compare-bar {
+  .rf-app-shell--storefront .rf-compare-bar {
     bottom: calc(4.55rem + env(safe-area-inset-bottom));
   }
 }
 
 @media (max-width: 639px) {
-  .rf-app-shell--nexacore .rf-store-hero--nexacore .rf-store-hero__inner { padding: 1rem; gap: 0.35rem; }
-  .rf-app-shell--nexacore .rf-store-hero__visual { max-height: 10rem; }
-  .rf-app-shell--nexacore .rf-store-hero__title { font-size: 1.85rem; }
-  .rf-app-shell--nexacore .rf-store-hero__description { margin-block: 0.55rem 0.8rem; font-size: 0.8rem; }
-  .rf-app-shell--nexacore .rf-category-showcase__heading { flex-direction: column; align-items: stretch; }
-  .rf-app-shell--nexacore .rf-category-showcase__heading-actions { justify-content: flex-start; }
+  .rf-app-shell--storefront .rf-store-hero--Storefront .rf-store-hero__inner { padding: 1rem; gap: 0.35rem; }
+  .rf-app-shell--storefront .rf-store-hero__visual { max-height: 10rem; }
+  .rf-app-shell--storefront .rf-store-hero__title { font-size: 1.85rem; }
+  .rf-app-shell--storefront .rf-store-hero__description { margin-block: 0.55rem 0.8rem; font-size: 0.8rem; }
+  .rf-app-shell--storefront .rf-category-showcase__heading { flex-direction: column; align-items: stretch; }
+  .rf-app-shell--storefront .rf-category-showcase__heading-actions { justify-content: flex-start; }
   .rf-compare-bar {
     bottom: calc(4.55rem + env(safe-area-inset-bottom));
     flex-wrap: wrap;

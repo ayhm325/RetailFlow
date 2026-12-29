@@ -10,15 +10,15 @@ import { SectionErrorState } from '@/features/merchant/components/MerchantFeedba
 
 const mockSetupDto = {
   sharedKey: 'JBSW Y3DP EHPK 3PXP',
-  authenticatorUri: 'otpauth://totp/RetailFlow%20(nexacore):merchant@nexacore.test?secret=JBSWY3DPEHPK3PXP&issuer=RetailFlow%20(nexacore)&digits=6',
+  authenticatorUri: 'otpauth://totp/RetailFlow%20(demo-store):merchant@demo-store.test?secret=JBSWY3DPEHPK3PXP&issuer=RetailFlow%20(demo-store)&digits=6',
   expiresAtUtc: new Date(Date.now() + 600_000).toISOString(),
 };
 
 const mockMerchantUser = {
   userId: '11111111-1111-1111-1111-111111111111',
   storeId: '22222222-2222-2222-2222-222222222222',
-  email: 'merchant@nexacore.test',
-  displayName: 'NexaCore Owner',
+  email: 'merchant@demo-store.test',
+  displayName: 'Demo Store Owner',
   role: AppRole.MerchantOwner,
 };
 
@@ -69,7 +69,7 @@ describe('MerchantMfaFlow & Auth State Machine', () => {
     const onCompleted = vi.fn();
     renderWithPrefs(
       <MerchantMfaFlow
-        slug="nexacore"
+        slug="demo-store"
         challengeType="enrollment"
         isAr={false}
         onCompleted={onCompleted}
@@ -154,7 +154,7 @@ describe('MerchantMfaFlow & Auth State Machine', () => {
     const onCancel = vi.fn();
     renderWithPrefs(
       <MerchantMfaFlow
-        slug="nexacore"
+        slug="demo-store"
         challengeType="verification"
         isAr={false}
         onCompleted={onCompleted}
@@ -179,7 +179,7 @@ describe('MerchantMfaFlow & Auth State Machine', () => {
   it('restores pending MFA verification challenge across page refresh in Login', () => {
     renderWithPrefs(
       <Login
-        slug="nexacore"
+        slug="demo-store"
         pendingMfaChallengeType="verification"
         onAuthenticated={vi.fn()}
         onNavigate={vi.fn()}
@@ -193,7 +193,7 @@ describe('MerchantMfaFlow & Auth State Machine', () => {
     const fetchSpy = vi.spyOn(globalThis, 'fetch');
     renderWithPrefs(
       <MerchantDashboardPage
-        slug="nexacore"
+        slug="demo-store"
         section="overview"
         user={null}
         authStatus="mfa-enrollment-required"
@@ -211,7 +211,7 @@ describe('MerchantMfaFlow & Auth State Machine', () => {
     const { rerender } = renderWithPrefs(
       <SectionErrorState
         error={mfaErr}
-        slug="nexacore"
+        slug="demo-store"
         onRetry={vi.fn()}
         onNavigate={onNavigate}
       />
@@ -224,7 +224,7 @@ describe('MerchantMfaFlow & Auth State Machine', () => {
       <AppPreferencesProvider>
         <SectionErrorState
           error={tenantErr}
-          slug="nexacore"
+          slug="demo-store"
           onRetry={vi.fn()}
           onNavigate={onNavigate}
         />

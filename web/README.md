@@ -39,7 +39,7 @@ npm run build
 - `src/lib`: أدوات مشتركة خفيفة، دون اعتماد على صفحات أو مكونات Features.
 - `src/state`: جلسة المتجر وأحداث التطبيق المشتركة فقط.
 - `src/features/catalog`: التحقق من بيانات المنتجات المؤرشفة وذاكرة صور المنتجات المشتركة.
-- `src/styles`: ملفات الأساس والميزات وطبقات NexaCore، مع ترتيب imports موثق.
+- `src/styles`: ملفات الأساس والميزات وطبقات Storefront، مع ترتيب imports موثق.
 - `src/test/integration`: اختبارات تتنقل عبر أكثر من Feature.
 
 التفاصيل وقواعد اتجاه الاعتماديات وخريطة تفكيك الصفحات الكبيرة في `docs/ARCHITECTURE-AND-FOLDER-STRUCTURE.md`.

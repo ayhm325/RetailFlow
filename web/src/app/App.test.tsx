@@ -15,14 +15,14 @@ describe('App routing & Portal', () => {
     expect(parseRoute('/platform/confirm-email')).toEqual({ kind: 'platform-confirm-email' });
     expect(parseRoute('/platform/reset-password')).toEqual({ kind: 'platform-reset-password' });
     expect(parseRoute('/s/dar-al-hiraf')).toEqual({ kind: 'storefront', slug: 'dar-al-hiraf' });
-    expect(parseRoute('/s/nexacore/products/product-001')).toEqual({
+    expect(parseRoute('/s/Storefront/products/product-001')).toEqual({
       kind: 'product-detail',
-      slug: 'nexacore',
+      slug: 'Storefront',
       productId: 'product-001',
     });
-    expect(parseRoute('/s/nexacore/products/product%2F001')).toEqual({
+    expect(parseRoute('/s/Storefront/products/product%2F001')).toEqual({
       kind: 'product-detail',
-      slug: 'nexacore',
+      slug: 'Storefront',
       productId: 'product/001',
     });
     expect(parseRoute('/s/dar-al-hiraf/auth')).toEqual({ kind: 'store-auth', slug: 'dar-al-hiraf' });
@@ -66,22 +66,22 @@ describe('App routing & Portal', () => {
   });
 
   it('never duplicates AppHeader when navigating between catalog and merchant dashboard', async () => {
-    window.history.pushState(null, '', '/s/nexacore');
+    window.history.pushState(null, '', '/s/Storefront');
     vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
       const url = typeof input === 'string' ? input : input.toString();
       if (url.endsWith('/auth/me')) {
         return new Response(JSON.stringify({
           userId: '11111111-1111-1111-1111-111111111111',
           storeId: '22222222-2222-2222-2222-222222222222',
-          email: 'merchant@nexacore.test',
-          displayName: 'NexaCore Owner',
+          email: 'merchant@Storefront.test',
+          displayName: 'Storefront Owner',
           role: 'MerchantOwner',
         }), { status: 200, headers: { 'content-type': 'application/json' } });
       }
-      if (url.endsWith('/api/stores/nexacore')) {
+      if (url.endsWith('/api/stores/Storefront')) {
         return new Response(JSON.stringify({
-          storeName: 'NexaCore',
-          storeSlug: 'nexacore',
+          storeName: 'Storefront',
+          storeSlug: 'Storefront',
           storeType: 1,
           currencyCode: 'JOD',
           logoUrl: null,

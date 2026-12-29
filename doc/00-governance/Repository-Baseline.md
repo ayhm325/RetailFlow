@@ -19,7 +19,7 @@
 | `web/e2e/` (`.ts`) | **10** | شاملة `merchant-owners.spec.ts` و`merchant-owners-live.spec.ts` |
 | خصائص `DbSet<T>` في `RetailFlowDbContext.cs` | **42** | `40` `public` و`2` `internal` |
 | ملفات إعداد Fluent (`Persistence/Configurations/*.cs`) | **30** | — |
-| فئات ترحيلات EF Core (باستثناء Designer/Snapshot) | **53** | — |
+| فئات ترحيلات EF Core (باستثناء Designer/Snapshot) | **56** *(على قاعدة التطوير المحلية المعاد إنشاؤها `localhost/RetailFlowProduct` بتاريخ `2026-12-29`)* | `create_date: 2026-12-29 15:58:48.917`؛ `56` جدول مستخدم، `10/10` triggers مفعّلة، `has-pending-model-changes` نظيف، بيانات مرجعية فقط (`AspNetRoles=3`, `Currencies=8`)، وصفر صفوف متاجر/تجريبية *(كانت `53` في لقطة `2026-12-27`)* |
 
 > **ملاحظة تاريخية:** الأقسام أدناه تحت `ce338fb` (`2026-12-22`) محفوظة كمرجع تاريخي (Historical Snapshot) ولم تُعَد كتابة نتائج اختبارات أو CI القديمة. المرجع الحي للأعداد الحالية هو الجدول أعلاه.
 

@@ -1,7 +1,7 @@
 import { fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import type { StoreBrandDto } from '@/api/contracts';
-import { NexaHomeBrandRail } from '@/features/storefront/components/NexaHomeBrandRail';
+import { StorefrontHomeBrandRail } from '@/features/storefront/components/StorefrontHomeBrandRail';
 
 function makeBrand(overrides: Partial<StoreBrandDto> = {}): StoreBrandDto {
   return {
@@ -14,10 +14,10 @@ function makeBrand(overrides: Partial<StoreBrandDto> = {}): StoreBrandDto {
   };
 }
 
-describe('NexaHomeBrandRail logo resilience', () => {
+describe('StorefrontHomeBrandRail logo resilience', () => {
   it('renders brand logo when logoUrl is valid and hides zero-count brands', () => {
     const { container } = render(
-      <NexaHomeBrandRail
+      <StorefrontHomeBrandRail
         brands={[makeBrand(), makeBrand({ id: 'brand-empty', name: 'Empty', slug: 'empty', productCount: 0 })]}
         isAr
         onOpenBrand={vi.fn()}
@@ -25,7 +25,7 @@ describe('NexaHomeBrandRail logo resilience', () => {
       />,
     );
 
-    expect(container.querySelector('.rf-nexa-brand-tile__logo img')).toHaveAttribute(
+    expect(container.querySelector('.rf-sf-brand-tile__logo img')).toHaveAttribute(
       'src',
       'https://cdn.example.com/intel.png',
     );
@@ -35,7 +35,7 @@ describe('NexaHomeBrandRail logo resilience', () => {
 
   it('falls back to brand name when logoUrl fails to load', () => {
     const { container } = render(
-      <NexaHomeBrandRail
+      <StorefrontHomeBrandRail
         brands={[makeBrand({ logoUrl: 'https://cdn.example.com/broken.png' })]}
         isAr={false}
         onOpenBrand={vi.fn()}
@@ -43,15 +43,15 @@ describe('NexaHomeBrandRail logo resilience', () => {
       />,
     );
 
-    fireEvent.error(container.querySelector('.rf-nexa-brand-tile__logo img')!);
+    fireEvent.error(container.querySelector('.rf-sf-brand-tile__logo img')!);
 
-    expect(container.querySelector('.rf-nexa-brand-tile__logo img')).toBeNull();
+    expect(container.querySelector('.rf-sf-brand-tile__logo img')).toBeNull();
     expect(screen.getByText('Intel')).toBeInTheDocument();
   });
 
   it('resets fallback state when brand logoUrl changes', () => {
     const { container, rerender } = render(
-      <NexaHomeBrandRail
+      <StorefrontHomeBrandRail
         brands={[makeBrand({ logoUrl: 'https://cdn.example.com/broken.png' })]}
         isAr={false}
         onOpenBrand={vi.fn()}
@@ -59,11 +59,11 @@ describe('NexaHomeBrandRail logo resilience', () => {
       />,
     );
 
-    fireEvent.error(container.querySelector('.rf-nexa-brand-tile__logo img')!);
-    expect(container.querySelector('.rf-nexa-brand-tile__logo img')).toBeNull();
+    fireEvent.error(container.querySelector('.rf-sf-brand-tile__logo img')!);
+    expect(container.querySelector('.rf-sf-brand-tile__logo img')).toBeNull();
 
     rerender(
-      <NexaHomeBrandRail
+      <StorefrontHomeBrandRail
         brands={[makeBrand({ logoUrl: 'https://cdn.example.com/fixed.png' })]}
         isAr={false}
         onOpenBrand={vi.fn()}
@@ -71,7 +71,7 @@ describe('NexaHomeBrandRail logo resilience', () => {
       />,
     );
 
-    expect(container.querySelector('.rf-nexa-brand-tile__logo img')).toHaveAttribute(
+    expect(container.querySelector('.rf-sf-brand-tile__logo img')).toHaveAttribute(
       'src',
       'https://cdn.example.com/fixed.png',
     );

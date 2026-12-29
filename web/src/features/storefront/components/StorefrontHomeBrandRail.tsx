@@ -24,14 +24,14 @@ function BrandLogoArtwork({ logoUrl, name }: { logoUrl: string | null | undefine
   );
 }
 
-interface NexaHomeBrandRailProps {
+interface StorefrontHomeBrandRailProps {
   brands: StoreBrandDto[];
   isAr: boolean;
   onOpenBrand: (brandSlug: string) => void;
   onViewAll: () => void;
 }
 
-export function NexaHomeBrandRail({ brands, isAr, onOpenBrand, onViewAll }: NexaHomeBrandRailProps) {
+export function StorefrontHomeBrandRail({ brands, isAr, onOpenBrand, onViewAll }: StorefrontHomeBrandRailProps) {
   const trackRef = useRef<HTMLDivElement | null>(null);
   const visibleBrands = brands
     .filter(brand => (brand.productCount ?? 0) > 0)
@@ -43,24 +43,24 @@ export function NexaHomeBrandRail({ brands, isAr, onOpenBrand, onViewAll }: Nexa
   });
 
   return (
-    <section className="rf-nexa-brands" id="rf-nexa-brands" aria-labelledby="rf-nexa-brands-title">
-      <div className="rf-nexa-brands__heading">
-        <div className="rf-nexa-deals__title-wrap">
-          <span className="rf-nexa-deals__icon"><Award className="size-5" aria-hidden="true" /></span>
+    <section className="rf-sf-brands" id="rf-sf-brands" aria-labelledby="rf-sf-brands-title">
+      <div className="rf-sf-brands__heading">
+        <div className="rf-sf-deals__title-wrap">
+          <span className="rf-sf-deals__icon"><Award className="size-5" aria-hidden="true" /></span>
           <div>
-            <p className="rf-section-eyebrow">{isAr ? 'اكتشف أبرز المصنّعين' : 'DISCOVER THE MAKERS'}</p>
-            <h2 id="rf-nexa-brands-title">{isAr ? 'تسوق حسب العلامة التجارية' : 'Shop by brand'}</h2>
+            <p className="rf-section-eyebrow">{isAr ? 'اكتشف العلامات التجارية' : 'EXPLORE BRANDS'}</p>
+            <h2 id="rf-sf-brands-title">{isAr ? 'تسوق حسب العلامة التجارية' : 'Shop by brand'}</h2>
           </div>
         </div>
         <button type="button" onClick={onViewAll}>{isAr ? 'كل العلامات التجارية' : 'All brands'}{isAr ? <ArrowLeft className="size-4" /> : <ArrowRight className="size-4" />}</button>
       </div>
-      <div className="rf-nexa-brands__viewport" dir={isAr ? 'rtl' : 'ltr'}>
-        <button type="button" className="rf-nexa-brands__scroll" onClick={() => scroll(isAr ? 1 : -1)} aria-label={isAr ? 'العلامات السابقة' : 'Previous brands'}><ArrowLeft className="size-4" /></button>
-        <div className="rf-nexa-brands__grid" ref={trackRef}>
+      <div className="rf-sf-brands__viewport" dir={isAr ? 'rtl' : 'ltr'}>
+        <button type="button" className="rf-sf-brands__scroll" onClick={() => scroll(isAr ? 1 : -1)} aria-label={isAr ? 'العلامات السابقة' : 'Previous brands'}><ArrowLeft className="size-4" /></button>
+        <div className="rf-sf-brands__grid" ref={trackRef}>
           {visibleBrands.map(brand => (
-            <button type="button" className="rf-nexa-brand-tile" key={brand.id} onClick={() => onOpenBrand(brand.slug)}>
-              <span className="rf-nexa-brand-tile__stage">
-                <span className="rf-nexa-brand-tile__logo">
+            <button type="button" className="rf-sf-brand-tile" key={brand.id} onClick={() => onOpenBrand(brand.slug)}>
+              <span className="rf-sf-brand-tile__stage">
+                <span className="rf-sf-brand-tile__logo">
                   <BrandLogoArtwork key={brand.logoUrl ?? ''} logoUrl={brand.logoUrl} name={brand.name} />
                 </span>
               </span>
@@ -68,7 +68,7 @@ export function NexaHomeBrandRail({ brands, isAr, onOpenBrand, onViewAll }: Nexa
             </button>
           ))}
         </div>
-        <button type="button" className="rf-nexa-brands__scroll" onClick={() => scroll(isAr ? -1 : 1)} aria-label={isAr ? 'العلامات التالية' : 'Next brands'}><ArrowRight className="size-4" /></button>
+        <button type="button" className="rf-sf-brands__scroll" onClick={() => scroll(isAr ? -1 : 1)} aria-label={isAr ? 'العلامات التالية' : 'Next brands'}><ArrowRight className="size-4" /></button>
       </div>
     </section>
   );

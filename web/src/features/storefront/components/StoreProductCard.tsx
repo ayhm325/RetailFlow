@@ -4,7 +4,7 @@ import type { CatalogProductSummaryDto } from '@/api/contracts';
 import { ProductImage } from '@/components/shared/ProductImage';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { useNexaTiltPhysics } from '@/features/storefront/components/useNexaTiltPhysics';
+import { useCardTiltPhysics } from '@/features/storefront/components/useCardTiltPhysics';
 import { formatMoneyAmount, formatNumber } from '@/lib/format';
 import { shouldHandleSpaNavigation } from '@/lib/navigation';
 
@@ -51,10 +51,9 @@ export function StoreProductCard({
   minDiscountBadgePercent = 5,
 }: StoreProductCardProps) {
   const cardRef = useRef<HTMLElement>(null);
-  const isNexaCore = typeof document !== 'undefined' && Boolean(document.querySelector('.rf-app-shell--nexacore'));
 
-  useNexaTiltPhysics(cardRef, {
-    enabled: isNexaCore,
+  useCardTiltPhysics(cardRef, {
+    enabled: true,
     tiltStrength: 13,
     parallaxDepth: 8,
   });

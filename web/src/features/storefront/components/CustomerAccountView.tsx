@@ -141,7 +141,7 @@ export function CustomerAccountView({ slug, user, onNavigate }: CustomerAccountV
         <Card className="rf-commerce-account-guest">
           <CardContent>
             <span><UserRound className="size-8" /></span>
-            <h2>{isAr ? 'حساب NexaCore الخاص بك' : 'Your NexaCore account'}</h2>
+            <h2>{isAr ? 'حساب Storefront الخاص بك' : 'Your Storefront account'}</h2>
             <p>{isAr ? 'تابع مشترياتك واحتفظ بقائمة المنتجات التي تهمك.' : 'Keep track of purchases and save products you are interested in.'}</p>
             <Button onClick={() => onNavigate(`${basePath}/auth`)}>
               {isAr ? 'تسجيل الدخول أو إنشاء حساب' : 'Sign in or create account'}

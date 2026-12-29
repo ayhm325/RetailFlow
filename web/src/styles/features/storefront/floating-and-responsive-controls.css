@@ -1,5 +1,5 @@
 /* Floating comparison controls need end-of-document clearance. Responsive
-   values are defined with the layout breakpoints at the end of the NexaCore
+   values are defined with the layout breakpoints at the end of the Storefront
    layout stylesheet so the reserved space matches the actual tray position. */
 .rf-app-shell:has(.rf-compare-bar) {
   padding-bottom: 7rem;

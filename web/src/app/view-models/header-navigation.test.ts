@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { getHeaderCategoryName, getNexaCoreNavigationFallback } from './header-navigation';
+import { getHeaderCategoryName, getStorefrontNavigationFallback } from './header-navigation';
 
 describe('header navigation view model', () => {
   it('exposes a stable fallback hierarchy with every child linked to a root category', () => {
-    const fallback = getNexaCoreNavigationFallback();
+    const fallback = getStorefrontNavigationFallback();
     const rootIds = new Set(fallback.rootCategories.map(category => category.id));
     expect(fallback.rootCategories.length).toBeGreaterThan(10);
     expect(fallback.allCategories.length).toBeGreaterThan(fallback.rootCategories.length);

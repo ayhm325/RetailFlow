@@ -1,6 +1,6 @@
 {
-  "brand": "NexaCore",
-  "scope": ".rf-app-shell--nexacore",
+  "brand": "Storefront",
+  "scope": ".rf-app-shell--storefront",
   "version": "1.0.1",
   "colors": {
     "background": "#0B0F14",
@@ -39,7 +39,7 @@
     "minimumTextContrastTarget": "4.5:1"
   },
   "notes": [
-    "These tokens describe the NexaCore tenant only; do not apply them to other RetailFlow tenants.",
+    "These tokens describe the Storefront tenant only; do not apply them to other RetailFlow tenants.",
     "Keep the saturated red for brand surfaces and use the brighter red tint for small text on dark surfaces.",
     "Validate actual rendered states after components or Tailwind tokens change."
   ]

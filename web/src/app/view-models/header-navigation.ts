@@ -1,6 +1,6 @@
 import type { CatalogCategoryDto, StoreBrandDto } from '@/api/contracts';
 
-const NEXACORE_NAVIGATION_ROOTS: CatalogCategoryDto[] = [
+const Storefront_NAVIGATION_ROOTS: CatalogCategoryDto[] = [
   'gaming-pcs|Gaming PCs',
   'graphics-cards|Graphics Cards',
   'processors|Processors',
@@ -25,7 +25,7 @@ const NEXACORE_NAVIGATION_ROOTS: CatalogCategoryDto[] = [
   return { id: slug, slug, name, sortOrder: index, parentCategoryId: null, imageUrl: null, productCount: 0 };
 });
 
-const NEXACORE_NAVIGATION_CHILDREN: CatalogCategoryDto[] = [
+const Storefront_NAVIGATION_CHILDREN: CatalogCategoryDto[] = [
   ['intel-motherboards', 'Intel Motherboards', 'motherboards'],
   ['amd-motherboards', 'AMD Motherboards', 'motherboards'],
   ['webcams', 'Webcams', 'accessories'],
@@ -50,12 +50,12 @@ const NEXACORE_NAVIGATION_CHILDREN: CatalogCategoryDto[] = [
   slug,
   name,
   sortOrder: index,
-  parentCategoryId: NEXACORE_NAVIGATION_ROOTS.find(category => category.slug === parentCategoryId)?.id ?? parentCategoryId,
+  parentCategoryId: Storefront_NAVIGATION_ROOTS.find(category => category.slug === parentCategoryId)?.id ?? parentCategoryId,
   imageUrl: null,
   productCount: 0,
 }));
 
-const NEXACORE_POPULAR_BRANDS: StoreBrandDto[] = [
+const Storefront_POPULAR_BRANDS: StoreBrandDto[] = [
   ['msi', 'MSI'],
   ['redragon', 'Redragon'],
   ['asus', 'ASUS'],
@@ -68,15 +68,15 @@ const NEXACORE_POPULAR_BRANDS: StoreBrandDto[] = [
   productCount: 0,
 }));
 
-export function getNexaCoreNavigationFallback(): {
+export function getStorefrontNavigationFallback(): {
   rootCategories: CatalogCategoryDto[];
   allCategories: CatalogCategoryDto[];
   popularBrands: StoreBrandDto[];
 } {
   return {
-    rootCategories: NEXACORE_NAVIGATION_ROOTS,
-    allCategories: [...NEXACORE_NAVIGATION_ROOTS, ...NEXACORE_NAVIGATION_CHILDREN],
-    popularBrands: NEXACORE_POPULAR_BRANDS,
+    rootCategories: Storefront_NAVIGATION_ROOTS,
+    allCategories: [...Storefront_NAVIGATION_ROOTS, ...Storefront_NAVIGATION_CHILDREN],
+    popularBrands: Storefront_POPULAR_BRANDS,
   };
 }
 

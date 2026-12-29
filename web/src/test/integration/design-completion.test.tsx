@@ -72,6 +72,9 @@ describe('DES-01..DES-05 design completion regression suite', () => {
       if (url.includes('/catalog/categories')) {
         return jsonRes({ categories: [] });
       }
+      if (url.includes('/catalog/brands')) {
+        return jsonRes([]);
+      }
       if (url.includes('/catalog/products')) {
         return jsonRes({
           page: 1,
@@ -103,7 +106,7 @@ describe('DES-01..DES-05 design completion regression suite', () => {
       </AppPreferencesContext.Provider>
     );
 
-    await waitFor(() => expect(screen.getByText('Cardamom Roast')).toBeInTheDocument());
+    await waitFor(() => expect(screen.getAllByText('Cardamom Roast').length).toBeGreaterThan(0));
     expect(screen.getByText('Cedar Craft')).toBeInTheDocument();
   });
 

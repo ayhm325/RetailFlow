@@ -1,6 +1,6 @@
 import { useEffect, type RefObject } from 'react';
 
-interface NexaTiltOptions {
+interface CardTiltOptions {
   enabled: boolean;
   tiltStrength?: number;
   parallaxDepth?: number;
@@ -10,11 +10,11 @@ const clamp = (value: number, min: number, max: number) => Math.min(max, Math.ma
 
 /**
  * Applies spring-damped 3D tilt, pointer-tracked light coordinates, and parallax
- * CSS custom properties to a NexaCore card or dialog element on mouse hover.
+ * CSS custom properties to a storefront card or dialog element on mouse hover.
  */
-export function useNexaTiltPhysics(
+export function useCardTiltPhysics(
   target: RefObject<HTMLElement | null> | HTMLElement | null,
-  { enabled, tiltStrength = 9.5, parallaxDepth = 6 }: NexaTiltOptions
+  { enabled, tiltStrength = 9.5, parallaxDepth = 6 }: CardTiltOptions
 ) {
   const resolvedElement = target && 'current' in target ? target.current : target;
 
