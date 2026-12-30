@@ -1,4 +1,5 @@
 import type { FormEvent } from 'react';
+import { PackageCheck, PlusCircle, Store as StoreIcon, Truck } from 'lucide-react';
 import { StoreType } from '@/api/contracts';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -54,7 +55,12 @@ export function PlatformAdminCreateStoreCard({
   return (
     <Card>
       <CardHeader>
-        <CardTitle className="text-base">{isAr ? 'إنشاء متجر جديد' : 'Create Store'}</CardTitle>
+        <CardTitle className="flex items-center gap-2 text-base">
+          <span className="rf-admin-card-icon rf-admin-card-icon--teal" aria-hidden="true">
+            <PlusCircle />
+          </span>
+          <span>{isAr ? 'إنشاء متجر جديد' : 'Create Store'}</span>
+        </CardTitle>
         <CardDescription>
           {isAr
             ? 'ينشأ المتجر بحالة بانتظار الاعتماد دون اعتماد تلقائي أو إنشاء تاجر مسبقاً.'
@@ -63,6 +69,9 @@ export function PlatformAdminCreateStoreCard({
       </CardHeader>
       <CardContent>
         <form onSubmit={onSubmit} className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          <p className="rf-admin-form-section sm:col-span-2 lg:col-span-3">
+            {isAr ? 'هوية المتجر' : 'Store identity'}
+          </p>
           <div className="space-y-1.5">
             <Label htmlFor="storeName">{isAr ? 'اسم المتجر' : 'Store Name'}</Label>
             <Input
@@ -93,6 +102,9 @@ export function PlatformAdminCreateStoreCard({
               required
             />
           </div>
+          <p className="rf-admin-form-section pt-1 sm:col-span-2 lg:col-span-3">
+            {isAr ? 'الإعدادات' : 'Settings'}
+          </p>
           <div className="space-y-1.5">
             <Label htmlFor="timeZoneId">{isAr ? 'المنطقة الزمنية (IANA)' : 'TimeZoneId (IANA)'}</Label>
             <Input
@@ -122,8 +134,9 @@ export function PlatformAdminCreateStoreCard({
               </SelectContent>
             </Select>
           </div>
-          <div className="flex flex-wrap items-center gap-4 pt-6 text-sm">
-            <label className="flex items-center gap-2">
+          <div className="flex flex-wrap items-end gap-2 text-sm sm:pt-6">
+            <label className="rf-admin-option">
+              <Truck aria-hidden="true" />
               <input
                 type="checkbox"
                 checked={deliveryEnabled}
@@ -131,7 +144,8 @@ export function PlatformAdminCreateStoreCard({
               />
               <span>{isAr ? 'تفعيل التوصيل' : 'Delivery Enabled'}</span>
             </label>
-            <label className="flex items-center gap-2">
+            <label className="rf-admin-option">
+              <PackageCheck aria-hidden="true" />
               <input
                 type="checkbox"
                 checked={storeType === StoreType.OnlineOnly ? false : pickupEnabled}
@@ -142,7 +156,8 @@ export function PlatformAdminCreateStoreCard({
             </label>
           </div>
           <div className="sm:col-span-2 lg:col-span-3">
-            <Button type="submit" disabled={creatingStore}>
+            <Button type="submit" size="lg" className="min-w-44" disabled={creatingStore}>
+              <StoreIcon aria-hidden="true" />
               {creatingStore
                 ? isAr
                   ? 'جارٍ الإنشاء...'

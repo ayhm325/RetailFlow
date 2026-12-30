@@ -75,10 +75,12 @@ export function PlatformAdminOperationsCard({ isAr, locale }: PlatformAdminOpera
       <CardHeader className="flex flex-wrap items-start justify-between gap-3">
         <div className="flex flex-col gap-1">
           <CardTitle className="flex flex-wrap items-center gap-2 text-base">
-            <Activity className="size-4 text-primary" aria-hidden="true" />
+            <span className="rf-admin-card-icon rf-admin-card-icon--emerald" aria-hidden="true">
+              <Activity />
+            </span>
             <span>{isAr ? 'صحة النظام والتشغيل' : 'System Operations & Health'}</span>
             {health && (
-              <Badge variant={getStatusVariant(health.status)}>
+              <Badge variant={getStatusVariant(health.status)} className="rf-admin-live-badge">
                 {getStatusLabel(health.status, isAr)}
               </Badge>
             )}
@@ -140,11 +142,14 @@ export function PlatformAdminOperationsCard({ isAr, locale }: PlatformAdminOpera
                 return (
                   <div
                     key={comp.name}
-                    className="flex flex-col gap-2 rounded-[var(--radius-control)] border border-border bg-card p-3 text-xs"
+                    data-status={comp.status}
+                    className="rf-admin-health-tile flex flex-col gap-2 rounded-[var(--radius-control)] border border-border p-3 text-xs"
                   >
                     <div className="flex items-center justify-between gap-2">
-                      <span className="flex min-w-0 items-center gap-1.5 font-semibold text-foreground">
-                        <Icon className="size-3.5 shrink-0 text-primary" aria-hidden="true" />
+                      <span className="flex min-w-0 items-center gap-2 font-semibold text-foreground">
+                        <span className="rf-admin-health-tile__icon" aria-hidden="true">
+                          <Icon />
+                        </span>
                         <bdi dir="ltr" className="truncate">{comp.name}</bdi>
                       </span>
                       <Badge variant={getStatusVariant(comp.status)} className="shrink-0 text-[10px]">
@@ -157,7 +162,7 @@ export function PlatformAdminOperationsCard({ isAr, locale }: PlatformAdminOpera
                     <div className="space-y-1">
                       <p className="flex items-center justify-between gap-2 text-[11px] text-muted-foreground tabular-nums">
                         <span>{isAr ? 'زمن الاستجابة' : 'Latency'}</span>
-                        <bdi dir="ltr" className="font-semibold text-foreground">
+                        <bdi dir="ltr" className="text-sm font-bold text-foreground">
                           {formatNumber(comp.durationMs, locale)} ms
                         </bdi>
                       </p>
@@ -175,10 +180,15 @@ export function PlatformAdminOperationsCard({ isAr, locale }: PlatformAdminOpera
                 );
               })}
 
-              <div className="flex flex-col gap-2 rounded-[var(--radius-control)] border border-border p-3 text-xs">
+              <div
+                data-status={health.emailOutbox.failedCount > 0 ? 'attention' : 'stable'}
+                className="rf-admin-health-tile flex flex-col gap-2 rounded-[var(--radius-control)] border border-border p-3 text-xs"
+              >
                 <div className="flex items-center justify-between gap-2">
-                  <span className="flex items-center gap-1.5 font-semibold text-foreground">
-                    <Mail className="size-3.5 text-primary" aria-hidden="true" />
+                  <span className="flex items-center gap-2 font-semibold text-foreground">
+                    <span className="rf-admin-health-tile__icon" aria-hidden="true">
+                      <Mail />
+                    </span>
                     <span>{isAr ? 'صندوق إرسال البريد' : 'Email Outbox Summary'}</span>
                   </span>
                   <Badge variant={health.emailOutbox.failedCount > 0 ? 'warning' : 'success'} className="text-[10px]">

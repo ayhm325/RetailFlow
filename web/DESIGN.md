@@ -20,7 +20,7 @@ Do not mix tokens across scopes. Each surface overrides `:root` intentionally:
 | **Editorial Density** | `[data-density="editorial"]` | `src/styles/base/tokens.css` | Crisp surface, tighter radii for dense tables |
 | **Merchant Workbench** | `.rf-app-shell--merchant` / `.rf-merchant-shell` | `src/styles/features/merchant-workspace.css` | **RetailFlow Warm Editorial** (soft Cream / Butter Yellow / Pale Peach gradient canvas, full-width sticky `#1F1D1A` header with brand/search/preview/lang/bell, `220px` collapsible charcoal sidebar with floating edge toggle & `#E8C98A` section labels, `#FFFFFF` / `#FFFDF9` surfaces, `#22201D` obsidian CTAs) |
 | **Platform Admin Console** | `:root[data-console="platform"]` | `src/styles/features/platform-admin-console.css` | Cool slate/indigo console |
-| **Multi-vertical Storefront** | `.rf-app-shell--storefront` | `src/styles/themes/storefront/multi-vertical-foundation.css` plus commerce theme layers | Warm neutral foundation; merchant identity and catalog-driven merchandising; no industry-specific default |
+| **Universal Storefront** | `.rf-app-shell--store-customer` | `src/styles/themes/storefront/clean-universal-storefront.css` | Clean flat neutral palette (`#f6f7f9` canvas, `#ffffff` surfaces, `#111827` primary actions, `#e5e7eb` hairline borders); zero decorative effects; isolated from Merchant & Admin |
 
 ---
 
@@ -248,3 +248,28 @@ The Storefront theme layer now covers the full public customer journey inside `.
 - Avoid adding another UI library. Use the installed Radix-backed primitives, Tailwind CSS v4, and Lucide icons already published in this repository.
 - Reference patterns: [Shopify theme design](https://shopify.dev/docs/storefronts/themes/best-practices/design), [Shopify theme performance](https://shopify.dev/docs/storefronts/themes/best-practices/performance), [Shopify Dawn](https://github.com/Shopify/dawn), [Radix Tabs](https://www.radix-ui.com/primitives/docs/components/tabs), and [WCAG 2.2](https://www.w3.org/TR/WCAG22/).
 
+
+## Platform Admin in-page component polish
+
+Defined at the end of `src/styles/features/platform-admin-console.css`, scoped to `:root[data-console="platform"] main` plus portaled dialogs. It changes visuals only (no markup or layout changes):
+
+- Cards: 2px indigo→teal→violet top rail (`--platform-accent-gradient`), faint corner wash, deeper indigo shadow on hover; section titles get a small gradient marker (KPI tiles excluded).
+- KPI tiles (`.rf-admin-metric`): dual-tone wash and a 2px hover lift.
+- Tables: tinted header band, bolder compact header text, indigo row hover with an inline-start accent bar (RTL-aware).
+- Badges: status dot for `success` / `warning` / `destructive` variants that do not already include an icon.
+- Inputs, selects, textareas: branded hover border and focus halo; primary buttons inside cards and dialogs use an indigo gradient.
+- Alerts get a 3px inline-start stripe; skeletons use a shimmer sweep; dialogs get an accent rail and a blurred overlay.
+- Sections fade up with a short stagger on mount (`animation-fill-mode: backwards`, so no transform remains afterwards). All motion is disabled under `prefers-reduced-motion: reduce`.
+
+### Platform Admin card building blocks
+
+Classes in `platform-admin-console.css`, used by the Store Directory, Create Store, Audit Log, Operations Health and Admin Accounts cards:
+
+- `.rf-admin-card-icon` (+ `--teal`, `--violet`, `--emerald`, `--slate`): a gradient icon tile in card titles. Titles that contain it skip the gradient marker.
+- `.rf-admin-count-chip`: the store total next to the directory title.
+- `.rf-admin-filter-bar` and `.rf-admin-search`: a tinted filter well, plus a search input with a leading icon.
+- `.rf-admin-empty` and `.rf-admin-empty__icon`: an empty state with a glowing icon orb.
+- `.rf-admin-form-section` and `.rf-admin-option`: section labels in the create form, and selectable option cards that wrap native checkboxes.
+- `.rf-admin-health-tile[data-status]` and `.rf-admin-live-badge`: a status-colored stripe and icon, and a pulsing healthy badge.
+- `.rf-admin-account-row` and `.rf-admin-avatar`: gradient initials avatar rows.
+- Cards reveal on scroll via `animation-timeline: view()` where supported. Motion is disabled under `prefers-reduced-motion`.

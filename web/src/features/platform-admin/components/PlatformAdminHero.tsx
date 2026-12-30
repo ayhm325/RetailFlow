@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import { motion, useReducedMotion, type Variants } from 'motion/react';
+import { ShieldCheck, Sparkles } from 'lucide-react';
 import LiquidEther from '@/components/effects/LiquidEther';
 
 export interface PlatformAdminHeroProps {
@@ -91,14 +92,41 @@ export function PlatformAdminHero({
 
         {/* Bottom row: side-aligned headline + email status pill */}
         <div className="mx-auto flex w-full max-w-[90rem] flex-col items-start gap-3 px-3 pt-10 pb-5 sm:flex-row sm:items-end sm:justify-between sm:px-6 sm:pt-14 sm:pb-6 lg:px-8">
-          <motion.h1
-            variants={itemVariants}
-            initial="hidden"
-            animate="show"
-            className="text-start text-3xl leading-[1.15] font-bold tracking-tight text-white sm:text-4xl lg:text-[2.5rem]"
-          >
-            {isAr ? 'إدارة المنصة' : 'Platform Admin'}
-          </motion.h1>
+          <div className="flex flex-col items-start gap-3">
+            <motion.span
+              variants={itemVariants}
+              initial="hidden"
+              animate="show"
+              className="rf-admin-title__eyebrow"
+            >
+              <Sparkles className="size-3.5" aria-hidden="true" />
+              {isAr ? 'مركز التحكم' : 'Control Center'}
+            </motion.span>
+
+            <div className="flex items-center gap-4">
+              <motion.span
+                variants={itemVariants}
+                initial="hidden"
+                animate="show"
+                aria-hidden="true"
+                className="rf-admin-title__mark"
+              >
+                <ShieldCheck className="size-6 sm:size-7" />
+              </motion.span>
+
+              <div className="flex flex-col gap-2">
+                <motion.h1
+                  variants={itemVariants}
+                  initial="hidden"
+                  animate="show"
+                  className="rf-admin-title text-start text-3xl leading-[1.2] font-bold tracking-tight sm:text-4xl lg:text-5xl"
+                >
+                  <span className="rf-admin-title__text">{isAr ? 'إدارة المنصة' : 'Platform Admin'}</span>
+                </motion.h1>
+                <span aria-hidden="true" className="rf-admin-title__rail" />
+              </div>
+            </div>
+          </div>
 
           {/* Status pill matching PillNav purple glass surface (email + green dot only) */}
           <motion.div
