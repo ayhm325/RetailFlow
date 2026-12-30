@@ -65,7 +65,7 @@ export function PlatformAdminCompaniesCard({ isAr }: PlatformAdminCompaniesCardP
     setLoading(true);
     try {
       const items = await platformCompaniesApi.list();
-      setCompanies(items);
+      setCompanies(Array.isArray(items) ? items : []);
     } catch (err) {
       setError(err as ApiError);
     } finally {
@@ -91,7 +91,7 @@ export function PlatformAdminCompaniesCard({ isAr }: PlatformAdminCompaniesCardP
       .list()
       .then(items => {
         if (!active) return;
-        setCompanies(items);
+        setCompanies(Array.isArray(items) ? items : []);
       })
       .catch(err => {
         if (!active) return;

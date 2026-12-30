@@ -49,8 +49,11 @@ export interface CreatePlatformCompanyPayload {
 }
 
 export const platformCompaniesApi = {
-  list(): Promise<PlatformMerchantAccountSummaryDto[]> {
-    return apiRequest<PlatformMerchantAccountSummaryDto[]>('/api/platform/merchant-accounts');
+  async list(): Promise<PlatformMerchantAccountSummaryDto[]> {
+    const data = await apiRequest<PlatformMerchantAccountSummaryDto[]>(
+      '/api/platform/merchant-accounts'
+    );
+    return Array.isArray(data) ? data : [];
   },
 
   getById(merchantAccountId: string): Promise<PlatformMerchantAccountDetailDto> {

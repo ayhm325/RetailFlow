@@ -7,7 +7,6 @@ import {
   OrderStatus,
   OrderReservationSummary,
   PaymentStatus,
-  StoreType,
   type AuthenticatedUserDto,
   type OrderDto,
 } from '@/api/contracts';
@@ -216,7 +215,7 @@ describe('Corrected backend contract integration', () => {
     });
   });
 
-  it('PlatformAdminPage validates required TimeZoneId, enforces OnlineOnly pickup invariant, and sends full CreateStoreCommand', async () => {
+  it('PlatformAdminPage creates companies via /api/platform/merchant-accounts and removes direct Create Store', async () => {
     const admin: AuthenticatedUserDto = {
       userId: 'a1',
       storeId: null,
@@ -251,30 +250,31 @@ describe('Corrected backend contract integration', () => {
           )
         );
       }
+      if (url === '/api/platform/merchant-accounts' && (!init?.method || init.method === 'GET')) {
+        return Promise.resolve(
+          new Response(JSON.stringify([]), {
+            status: 200,
+            headers: { 'content-type': 'application/json' },
+          })
+        );
+      }
+      if (url === '/api/platform/merchant-accounts' && init?.method === 'POST') {
+        return Promise.resolve(
+          new Response(
+            JSON.stringify({
+              id: 'comp-1',
+              name: 'Cedar Holdings',
+              status: 1,
+              foundingOwnerMembershipId: null,
+              foundingOwner: null,
+              stores: [],
+              createdAtUtc: '2026-12-30T10:00:00Z',
+            }),
+            { status: 201, headers: { 'content-type': 'application/json' } }
+          )
+        );
+      }
       if (url.startsWith('/api/platform/stores') && (!init?.method || init.method === 'GET')) {
-        if (url === '/api/platform/stores/st-1') {
-          return Promise.resolve(
-            new Response(
-              JSON.stringify({
-                id: 'st-1',
-                name: 'Cedar Craft',
-                slug: 'cedar-craft',
-                storeType: StoreType.Physical,
-                status: 1,
-                currencyCode: 'JOD',
-                timeZoneId: 'Asia/Amman',
-                deliveryEnabled: true,
-                pickupEnabled: true,
-                categoryCount: 0,
-                productCount: 0,
-                createdAtUtc: '2026-12-06T10:00:00Z',
-                merchants: [],
-                invitations: [],
-              }),
-              { status: 200, headers: { 'content-type': 'application/json' } }
-            )
-          );
-        }
         return Promise.resolve(
           new Response(
             JSON.stringify({ items: [], totalCount: 0, page: 1, pageSize: 10 }),
@@ -283,18 +283,10 @@ describe('Corrected backend contract integration', () => {
         );
       }
       return Promise.resolve(
-        new Response(
-          JSON.stringify({
-            id: 'st-1',
-            name: 'Cedar Craft',
-            slug: 'cedar-craft',
-            storeType: StoreType.Physical,
-            status: 1,
-            currencyCode: 'JOD',
-            createdAtUtc: '2026-12-06T10:00:00Z',
-          }),
-          { status: 201, headers: { 'content-type': 'application/json' } }
-        )
+        new Response(JSON.stringify({ items: [], totalCount: 0, page: 1, pageSize: 20 }), {
+          status: 200,
+          headers: { 'content-type': 'application/json' },
+        })
       );
     });
     vi.stubGlobal('fetch', fetchMock);
@@ -306,40 +298,35 @@ describe('Corrected backend contract integration', () => {
     );
 
     await waitFor(() => {
-      expect(screen.getByText('إنشاء متجر جديد')).toBeTruthy();
+      expect(screen.getByText(/إنشاء شركة جديدة|Create Company/)).toBeTruthy();
     });
+    expect(screen.queryByText('إنشاء متجر جديد')).toBeNull();
 
-    fireEvent.change(document.getElementById('storeName')!, { target: { value: 'Cedar Craft' } });
-    fireEvent.change(document.getElementById('storeSlug')!, { target: { value: 'cedar-craft' } });
-    fireEvent.change(document.getElementById('currencyCode')!, { target: { value: 'JOD' } });
-    fireEvent.change(document.getElementById('timeZoneId')!, { target: { value: '   ' } });
-    fireEvent.submit(document.getElementById('storeName')!.closest('form')!);
-
-    expect(screen.getByText(/المنطقة الزمنية مطلوبة/)).toBeTruthy();
-
-    fireEvent.change(document.getElementById('timeZoneId')!, { target: { value: 'Asia/Amman' } });
-    const checkboxes = document.querySelectorAll('input[type="checkbox"]');
-    fireEvent.click(checkboxes[1]!);
-    fireEvent.submit(document.getElementById('storeName')!.closest('form')!);
+    fireEvent.change(screen.getByLabelText(/اسم الشركة|Company Name/), {
+      target: { value: 'Cedar Holdings' },
+    });
+    fireEvent.change(screen.getByLabelText(/بريد المالك الرئيسي|Founding Owner Email/), {
+      target: { value: 'founder@cedar.test' },
+    });
+    fireEvent.click(
+      screen.getByRole('button', {
+        name: /إنشاء الشركة|Create Company & Assign \/ Invite Owner/,
+      })
+    );
 
     await waitFor(() => {
       const postCalls = fetchMock.mock.calls.filter(
-        c => c[0] === '/api/platform/stores' && (c[1] as RequestInit | undefined)?.method === 'POST'
+        c =>
+          c[0] === '/api/platform/merchant-accounts' &&
+          (c[1] as RequestInit | undefined)?.method === 'POST'
       );
       expect(postCalls.length).toBe(1);
-    });
-
-    const createCall = fetchMock.mock.calls.find(
-      c => c[0] === '/api/platform/stores' && (c[1] as RequestInit | undefined)?.method === 'POST'
-    )!;
-    expect(JSON.parse((createCall[1] as RequestInit).body as string)).toEqual({
-      name: 'Cedar Craft',
-      slug: 'cedar-craft',
-      currencyCode: 'JOD',
-      storeType: StoreType.Physical,
-      timeZoneId: 'Asia/Amman',
-      deliveryEnabled: true,
-      pickupEnabled: true,
+      expect(JSON.parse((postCalls[0]![1] as RequestInit).body as string)).toEqual(
+        expect.objectContaining({
+          name: 'Cedar Holdings',
+          foundingOwnerEmail: 'founder@cedar.test',
+        })
+      );
     });
   });
 });
