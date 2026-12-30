@@ -49,16 +49,16 @@ describe('App routing & Portal', () => {
     });
   });
 
-  it('renders Portal in Arabic RTL, validates store slug, and toggles language', () => {
+  it('renders PortalLoginPage on / in Arabic RTL, switches roles, and toggles language', async () => {
     render(<App />);
 
     expect(document.documentElement.lang).toBe('ar');
     expect(document.documentElement.dir).toBe('rtl');
 
-    const slugInput = document.getElementById('portalStoreSlug') as HTMLInputElement;
-    fireEvent.change(slugInput, { target: { value: 'invalid slug!' } });
-    fireEvent.click(screen.getByRole('button', { name: 'فتح المتجر' }));
-    expect(screen.getByText(/أدخل معرف متجر صالحاً/)).toBeTruthy();
+    expect(await screen.findByText('تسجيل دخول اللوحات الإدارية')).toBeTruthy();
+    expect(screen.getByRole('radio', { name: 'مدير / موظف متجر' })).toBeTruthy();
+    expect(screen.getByRole('radio', { name: 'صاحب شركة' })).toBeTruthy();
+    expect(screen.getByRole('radio', { name: 'أدمن المنصة' })).toBeTruthy();
 
     fireEvent.click(document.querySelector('#btnLang')!);
     expect(document.documentElement.lang).toBe('en');
