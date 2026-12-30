@@ -1,7 +1,7 @@
 # Store Ownership Transfer Policy (Model C)
 
-**Status:** **`BUSINESS DECISION AGREED — TECHNICAL DESIGN PENDING — IMPLEMENTATION NOT AUTHORIZED`**  
-**Date:** `2026-12-29`  
+**Status:** **`DEFERRED — FUTURE STEP / NOT PLANNED NOW (Owner Decision 2026-12-30)`**
+**Date:** `2026-12-29` *(deferred `2026-12-30`)*
 **Scope:** Multi-tenant, multi-store Model C ownership transfer (**Store-level only** — not a transfer of the entire `MerchantAccount`)  
 **Governance States (Unchanged):** `M0 = HOLD` · `M1 = BLOCKED` · `PRODUCTION_READINESS = BLOCKED` · **Stage 3 = PROHIBITED**
 

@@ -69,6 +69,9 @@ describe('MerchantTeamSection', () => {
           createdAtUtc: '2026-12-30T10:00:00Z',
         });
       }
+      if (url.endsWith('/api/stores/demo/merchant/team/staff/sm-staff-1/suspend') && method === 'POST') {
+        return Promise.resolve(new Response(null, { status: 204 }));
+      }
       if (url.endsWith('/api/stores/demo/merchant/team/staff/sm-staff-1/remove') && method === 'POST') {
         return Promise.resolve(new Response(null, { status: 204 }));
       }
@@ -97,6 +100,16 @@ describe('MerchantTeamSection', () => {
           c =>
             String(c[0]).endsWith('/api/stores/demo/merchant/team/staff') &&
             (c[1] as RequestInit)?.method === 'POST',
+        ),
+      ).toBe(true),
+    );
+
+    // Manager suspends active staff
+    fireEvent.click(screen.getByRole('button', { name: 'تعليق' }));
+    await waitFor(() =>
+      expect(
+        fetchMock.mock.calls.some(c =>
+          String(c[0]).endsWith('/api/stores/demo/merchant/team/staff/sm-staff-1/suspend'),
         ),
       ).toBe(true),
     );
@@ -155,8 +168,9 @@ describe('MerchantTeamSection', () => {
     await waitFor(() => expect(screen.getByText('Tariq Manager')).toBeTruthy());
     expect(screen.getByText('Lina Staff')).toBeTruthy();
 
-    // Staff must NOT see Add Staff form or Remove button
+    // Staff must NOT see Add Staff form, Suspend, or Remove button
     expect(screen.queryByRole('button', { name: 'إضافة موظف' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'تعليق' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'حذف' })).toBeNull();
     expect(screen.getByText(/إدارة الموظفين متاحة لمدير المتجر فقط/)).toBeTruthy();
   });

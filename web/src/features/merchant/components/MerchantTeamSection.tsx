@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
-import { RefreshCw, ShieldCheck, Trash2, UserCog, UserPlus, Users } from 'lucide-react';
+import { PauseCircle, PlayCircle, RefreshCw, ShieldCheck, Trash2, UserCog, UserPlus, Users } from 'lucide-react';
 import { merchantApi, type StoreTeamDto, type StoreTeamMemberDto } from '@/api/endpoints/merchant.api';
 import { getUserFacingErrorMessage } from '@/api/error-messages';
 import { Alert, AlertDescription } from '@/components/ui/alert';
@@ -142,6 +142,26 @@ export function MerchantTeamSection({ slug }: MerchantTeamSectionProps) {
       );
       setPendingRemove(null);
       setRemoveReason('');
+      refreshData();
+    } catch (err) {
+      setError(getUserFacingErrorMessage(err, isAr));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleToggleSuspend = async (member: StoreTeamMemberDto) => {
+    setBusy(true);
+    setError(null);
+    setStatusMsg(null);
+    try {
+      if (member.status === 'Active') {
+        await merchantApi.suspendStaff(slug, member.storeMembershipId);
+        setStatusMsg(isAr ? 'تم تعليق الموظف الإداري مؤقتاً.' : 'Staff member suspended.');
+      } else {
+        await merchantApi.reactivateStaff(slug, member.storeMembershipId);
+        setStatusMsg(isAr ? 'تمت إعادة تفعيل الموظف الإداري.' : 'Staff member reactivated.');
+      }
       refreshData();
     } catch (err) {
       setError(getUserFacingErrorMessage(err, isAr));
@@ -391,19 +411,40 @@ export function MerchantTeamSection({ slug }: MerchantTeamSectionProps) {
                           </TableCell>
                           {canManageStaff && (
                             <TableCell className="text-end">
-                              <Button
-                                type="button"
-                                variant="destructive"
-                                size="sm"
-                                disabled={busy}
-                                onClick={() => {
-                                  setPendingRemove(member);
-                                  setRemoveReason('');
-                                }}
-                              >
-                                <Trash2 className="size-3.5" />
-                                {isAr ? 'حذف' : 'Remove'}
-                              </Button>
+                              <div className="inline-flex flex-wrap items-center justify-end gap-2">
+                                <Button
+                                  type="button"
+                                  variant="outline"
+                                  size="sm"
+                                  disabled={busy}
+                                  onClick={() => handleToggleSuspend(member)}
+                                >
+                                  {member.status === 'Active' ? (
+                                    <>
+                                      <PauseCircle className="size-3.5" />
+                                      {isAr ? 'تعليق' : 'Suspend'}
+                                    </>
+                                  ) : (
+                                    <>
+                                      <PlayCircle className="size-3.5" />
+                                      {isAr ? 'تفعيل' : 'Reactivate'}
+                                    </>
+                                  )}
+                                </Button>
+                                <Button
+                                  type="button"
+                                  variant="destructive"
+                                  size="sm"
+                                  disabled={busy}
+                                  onClick={() => {
+                                    setPendingRemove(member);
+                                    setRemoveReason('');
+                                  }}
+                                >
+                                  <Trash2 className="size-3.5" />
+                                  {isAr ? 'حذف' : 'Remove'}
+                                </Button>
+                              </div>
                             </TableCell>
                           )}
                         </TableRow>

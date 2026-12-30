@@ -48,4 +48,16 @@ export const merchantTeamApi = {
       `/api/stores/${enc(slug)}/merchant/team/staff/${enc(storeMembershipId)}/remove`,
       { method: 'POST', body: { reason: reason ?? null } },
     ),
+
+  suspendStaff: (slug: string, storeMembershipId: string, reason?: string) =>
+    apiRequest<void>(
+      `/api/stores/${enc(slug)}/merchant/team/staff/${enc(storeMembershipId)}/suspend`,
+      { method: 'POST', body: { reason: reason ?? null } },
+    ),
+
+  reactivateStaff: (slug: string, storeMembershipId: string, reason?: string) =>
+    apiRequest<void>(
+      `/api/stores/${enc(slug)}/merchant/team/staff/${enc(storeMembershipId)}/reactivate`,
+      { method: 'POST', body: { reason: reason ?? null } },
+    ),
 };

@@ -252,6 +252,114 @@ public static partial class MerchantEndpoints
                 ? TypedResults.NoContent()
                 : MapTeamMembershipError(result.ErrorCode, result.ErrorMessage);
         });
+
+        manageGroup.MapPost("/{storeMembershipId:guid}/suspend", async Task<IResult> (
+            Guid storeMembershipId,
+            RemoveStoreStaffRequest? request,
+            HttpContext httpContext,
+            ClaimsPrincipal user,
+            IStoreRequestContextAccessor accessor,
+            RetailFlowDbContext db,
+            IStoreMembershipService storeMembershipService,
+            CancellationToken ct) =>
+        {
+            var store = accessor.Current;
+            if (store is null || !Guid.TryParse(user.FindFirstValue(ClaimTypes.NameIdentifier), out var actorId) || actorId == Guid.Empty)
+            {
+                return TypedResults.Forbid();
+            }
+
+            var target = await db.StoreMemberships
+                .AsNoTracking()
+                .Where(sm => sm.Id == storeMembershipId &&
+                             sm.StoreId == store.StoreId &&
+                             sm.MerchantAccountId == store.MerchantAccountId)
+                .Select(sm => new { sm.Id, sm.Role })
+                .SingleOrDefaultAsync(ct);
+
+            if (target is null)
+            {
+                return TypedResults.NotFound(new { code = "NotFound", message = "Staff membership was not found in this store." });
+            }
+
+            if (target.Role != StoreMembershipRole.StoreStaff)
+            {
+                return TypedResults.Problem(
+                    statusCode: StatusCodes.Status403Forbidden,
+                    title: "Cannot suspend StoreManager",
+                    detail: "Only administrative staff (StoreStaff) can be suspended from this page.",
+                    instance: httpContext.Request.Path,
+                    extensions: new Dictionary<string, object?> { ["code"] = "cannot_suspend_store_manager" });
+            }
+
+            var reason = string.IsNullOrWhiteSpace(request?.Reason)
+                ? "SuspendedByStoreManager"
+                : request.Reason.Trim();
+
+            var result = await storeMembershipService.SuspendAsync(
+                storeMembershipId,
+                actorId,
+                reason,
+                ct);
+
+            return result.Succeeded
+                ? TypedResults.NoContent()
+                : MapTeamMembershipError(result.ErrorCode, result.ErrorMessage);
+        });
+
+        manageGroup.MapPost("/{storeMembershipId:guid}/reactivate", async Task<IResult> (
+            Guid storeMembershipId,
+            RemoveStoreStaffRequest? request,
+            HttpContext httpContext,
+            ClaimsPrincipal user,
+            IStoreRequestContextAccessor accessor,
+            RetailFlowDbContext db,
+            IStoreMembershipService storeMembershipService,
+            CancellationToken ct) =>
+        {
+            var store = accessor.Current;
+            if (store is null || !Guid.TryParse(user.FindFirstValue(ClaimTypes.NameIdentifier), out var actorId) || actorId == Guid.Empty)
+            {
+                return TypedResults.Forbid();
+            }
+
+            var target = await db.StoreMemberships
+                .AsNoTracking()
+                .Where(sm => sm.Id == storeMembershipId &&
+                             sm.StoreId == store.StoreId &&
+                             sm.MerchantAccountId == store.MerchantAccountId)
+                .Select(sm => new { sm.Id, sm.Role })
+                .SingleOrDefaultAsync(ct);
+
+            if (target is null)
+            {
+                return TypedResults.NotFound(new { code = "NotFound", message = "Staff membership was not found in this store." });
+            }
+
+            if (target.Role != StoreMembershipRole.StoreStaff)
+            {
+                return TypedResults.Problem(
+                    statusCode: StatusCodes.Status403Forbidden,
+                    title: "Cannot reactivate StoreManager",
+                    detail: "Only administrative staff (StoreStaff) can be reactivated from this page.",
+                    instance: httpContext.Request.Path,
+                    extensions: new Dictionary<string, object?> { ["code"] = "cannot_reactivate_store_manager" });
+            }
+
+            var reason = string.IsNullOrWhiteSpace(request?.Reason)
+                ? "ReactivatedByStoreManager"
+                : request.Reason.Trim();
+
+            var result = await storeMembershipService.ReactivateAsync(
+                storeMembershipId,
+                actorId,
+                reason,
+                ct);
+
+            return result.Succeeded
+                ? TypedResults.NoContent()
+                : MapTeamMembershipError(result.ErrorCode, result.ErrorMessage);
+        });
     }
 
     private static IResult MapTeamMembershipError(string? code, string? message) => code switch

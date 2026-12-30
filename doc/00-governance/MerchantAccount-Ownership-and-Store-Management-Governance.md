@@ -161,7 +161,7 @@ Platform Admin (Platform Governance)
 | `Platform Admin` creates `MerchantAccount` (default `Company-XXXXXX`), designates/replaces `Founding Owner`, sends `EmailOutbox` account-scoped invitation if email is new, and suspends/reactivates account or store | **Implemented & Locally Verified (CI Pending)** | `PlatformMerchantAccountService.cs`, `PlatformAdminEndpoints.MerchantAccounts.cs`, `EmailOutboxProcessor.cs`, `MerchantAccountInvitationService.cs` (`PlatformMerchantAccountGovernanceTests` + `CompanyManagementGovernanceTests` + `Stage2AuthzRemediationPhase1Tests` `13/13` passed) |
 | `Founding Owner` renames company, creates `Store` (`PendingApproval`) & `Platform Admin` approves it | **Implemented & Locally Verified (CI Pending)** | `CompanyManagementService.cs`, `MerchantAccountEndpoints.Company.cs` (`GET /overview`, `PATCH /`, `POST /stores`) |
 | Single designated active `StoreManager` per `Store` invariant (atomic replace, no silent revoked reactivation) | **Implemented & Locally Verified (CI Pending)** | `CompanyManagementService.AppointOrReplaceStoreManagerAsync`, `POST /api/merchant-accounts/{id}/stores/{storeId}/store-manager` |
-| `StoreManager` adds / removes `StoreStaff` in assigned `Store` only (`Store Team` page) | **Implemented & Locally Verified (CI Pending)** | `MerchantEndpoints.Team.cs` (`/api/stores/{slug}/merchant/team`), `MerchantTeamSection.tsx`, `MerchantTeamSection.test.tsx` (`2/2` passed); mutating actions hidden for `StoreStaff` and gated by `RequireStoreManagerEndpointFilter` |
+| `StoreManager` adds / removes / suspends / reactivates `StoreStaff` in assigned `Store` only (`Store Team` page) | **Implemented & Locally Verified (CI Pending)** | `MerchantEndpoints.Team.cs` (`/api/stores/{slug}/merchant/team`, `POST /staff`, `POST /staff/{id}/remove`, `POST /staff/{id}/suspend`, `POST /staff/{id}/reactivate`), `MerchantTeamSection.tsx`, `MerchantTeamSection.test.tsx` (`2/2` passed); mutating actions hidden for `StoreStaff` and gated by `RequireStoreManagerEndpointFilter` |
 | Company Dashboard (`/company/:merchantAccountId`) | **Implemented & Locally Verified (CI Pending)** | `CompanyDashboardPage.tsx` (persisted `GET /overview`, 4 KPI cards, store list w/ direct `/s/{slug}/merchant/overview` link, member/store dropdowns in `CompanyStoreManagerCard.tsx`); `CompanyDashboardPage.test.tsx` (`3/3` passed) |
 | Platform Admin Dashboard (`/platform`) aligned to 4-level model | **Implemented & Locally Verified (CI Pending)** | `PlatformAdminCompaniesCard.tsx`, `PlatformAdminNavBar.tsx` (removed direct Store Provisioning), `PlatformAdminOverviewMetrics.tsx` (4 clickable KPI cards + Pending Approval banner), `PlatformAdminStoreDirectoryCard.tsx` (company filter), `PlatformAdminAuthCard.tsx` & `PlatformAdminStoreInvitationsCard.tsx` copy updated; `PlatformAdminPage.test.tsx` (`6/6` passed) |
 | `Store` / `MerchantAccount` suspension blocks child store access without deleting memberships or disabling global users | **Implemented & Locally Verified** | `MerchantAuthorizationHandlers.cs` enforces `AccountStatus == MerchantAccountStatus.Active` |
@@ -170,19 +170,19 @@ Platform Admin (Platform Governance)
 
 ---
 
-## 6. Pending Owner Decisions (Unresolved — Do Not Invent Answers)
+## 6. Owner Decisions Register (Updated `2026-12-30`)
 
 | ID | Question | Status |
 |---|---|---|
 | `PD-STM-01` | Whether `Additional Owners` can appoint or replace `StoreManager`s | **Retired / N/A (`2026-12-30` — no `Additional Owner` in 4-level model)** |
-| `PD-STM-02` | Whether `StoreManager` can suspend / reactivate `StoreStaff` | **Pending Owner Decision** |
-| `PD-STM-03` | Whether `StoreManager` can change `StoreStaff` roles | **Pending Owner Decision** |
-| `PD-STM-04` | Whether `StoreManager` can target themselves through team-management operations | **Pending Owner Decision** |
-| `PD-STM-05` | What happens to `StoreStaff` when the `StoreManager` is suspended or removed | **Pending Owner Decision** |
-| `PD-STM-06` | Whether `Store` suspension affects orders, customer access, or storefront visibility *(beyond `ADR-021` `D-03` `Temporary`/`Security` rules)* | **Pending Owner Decision** |
+| `PD-STM-02` | Whether `StoreManager` can suspend / reactivate `StoreStaff` | **Owner Approved (`2026-12-30`) & Implemented** — `StoreManager` adds, removes, suspends, and reactivates `StoreStaff` in their assigned `Store`. |
+| `PD-STM-03` | Whether `StoreManager` can change `StoreStaff` roles | **Owner Approved (`2026-12-30`)** — No sub-roles exist today; `StoreManager` would hold authority if introduced later. |
+| `PD-STM-04` | Whether `StoreManager` can target themselves through team-management operations | **Owner Approved (`2026-12-30`) & Enforced** — **No.** Self-remove/suspend/reactivate is forbidden; only the company owner (`Founding Owner`) replaces a `StoreManager`. |
+| `PD-STM-05` | What happens to `StoreStaff` when the `StoreManager` is suspended or removed | **Owner Approved (`2026-12-30`)** — A `Store` must have a `StoreManager`; the company owner replaces them atomically (new person or promoted existing `StoreStaff`). Existing `StoreStaff` stay intact under the company. |
+| `PD-STM-06` | Whether `Store` suspension affects orders, customer access, or storefront visibility *(beyond `ADR-021` `D-03`)* | **Owner Approved Direction (`2026-12-30`)** — For **temporary** suspension, target behavior is to **lock merchant management access (Merchant Dashboard)** while keeping the customer storefront/orders accessible. *(Note: `ADR-021` `D-03` `Security` suspension rules remain unchanged; aligning storefront/customer middleware for `Temporary` suspension requires a separate code/ADR update.)* |
 | `PD-STM-07` | Whether `Additional Owners` can create/request new `Store`s under the `MerchantAccount` | **Retired / N/A (`2026-12-30` — no `Additional Owner` in 4-level model)** |
 | `OD-2` | Whether `Additional Owners` may administer lower-level `Admin` / `Member` memberships (`ADR-023`) | **Retired / N/A (`2026-12-30` — no `Additional Owner` in 4-level model)** |
-| `OD-3` | `StoreManager` delegation & self-target restrictions (`ADR-023`) | **Pending Owner Decision** |
+| `OD-3` | `StoreManager` delegation & self-target restrictions (`ADR-023`) | **Owner Approved (`2026-12-30`) & Enforced** — Aligned with `PD-STM-02` / `PD-STM-04`: `StoreManager` manages `StoreStaff` only, never self-targets, never mutates another `StoreManager`. |
 | `OD-4` | `F-01` vs. `F-01b` scope split (`ADR-023`) | **Pending Owner Decision** |
 | `OD-5` | `ICurrentActorAccessor` combined with `actorUserId` parameters (`ADR-023`) | **Pending Owner Decision** |
 
