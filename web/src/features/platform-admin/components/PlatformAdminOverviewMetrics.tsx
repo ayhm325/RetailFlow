@@ -1,19 +1,14 @@
-import type { ComponentType } from 'react';
-import {
-  AlertCircle,
-  CheckCircle2,
-  Clock,
-  Mail,
-  Package,
-  PauseCircle,
-  Store,
-  UserX,
-  XCircle,
-} from 'lucide-react';
+import { useEffect, useState, type ComponentType } from 'react';
+import { Building2, CheckCircle2, Clock, Store } from 'lucide-react';
 import type { PlatformOverviewDto } from '@/api/contracts';
+import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { Skeleton } from '@/components/ui/skeleton';
 import { formatNumber } from '@/lib/format';
+import {
+  platformCompaniesApi,
+  type PlatformMerchantAccountSummaryDto,
+} from '@/features/platform-admin/api/platform-companies.api';
 
 export type PlatformOverviewMetricAction =
   | 'all'
@@ -30,18 +25,25 @@ export interface PlatformAdminOverviewMetricsProps {
   locale: string;
   activeFilterKey?: PlatformOverviewMetricAction | null;
   onMetricClick?: (action: PlatformOverviewMetricAction) => void;
+  onCompaniesClick?: () => void;
 }
 
-interface MetricDefinition {
-  key: keyof PlatformOverviewDto;
+interface MetricCardItem {
+  key: string;
   label: string;
+  displayValue: string;
   icon: ComponentType<{ className?: string }>;
   iconTone: string;
   valueClassName?: string;
   action?: PlatformOverviewMetricAction;
+  onClick?: () => void;
 }
 
-/** Interactive presentation for the platform-wide KPI summary with deep-link filtering. */
+function isCompanyActive(company: PlatformMerchantAccountSummaryDto): boolean {
+  return company.status === 1 || String(company.status).toLowerCase() === 'active';
+}
+
+/** Interactive presentation for the 4 core platform KPIs (Companies & Stores). */
 export function PlatformAdminOverviewMetrics({
   overview,
   loading,
@@ -49,12 +51,35 @@ export function PlatformAdminOverviewMetrics({
   locale,
   activeFilterKey,
   onMetricClick,
+  onCompaniesClick,
 }: PlatformAdminOverviewMetricsProps) {
+  const [companyStats, setCompanyStats] = useState<{ total: number; active: number } | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    platformCompaniesApi
+      .list()
+      .then(list => {
+        if (cancelled) return;
+        const items = Array.isArray(list) ? list : [];
+        setCompanyStats({
+          total: items.length,
+          active: items.filter(isCompanyActive).length,
+        });
+      })
+      .catch(() => {
+        if (!cancelled) setCompanyStats(null);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [overview]);
+
   if (loading && !overview) {
     return (
       <section aria-label={isAr ? 'ملخص المنصة' : 'Platform Overview'}>
-        <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-          {Array.from({ length: 8 }).map((_, index) => (
+        <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+          {Array.from({ length: 4 }).map((_, index) => (
             <Skeleton key={index} className="h-[5.5rem] w-full rounded-[var(--radius-card)]" />
           ))}
         </div>
@@ -64,62 +89,40 @@ export function PlatformAdminOverviewMetrics({
 
   if (!overview) return null;
 
-  const metrics: MetricDefinition[] = [
+  const metrics: MetricCardItem[] = [
+    {
+      key: 'totalCompanies',
+      label: isAr ? 'الشركات' : 'Companies',
+      displayValue: companyStats ? formatNumber(companyStats.total, locale) : '—',
+      icon: Building2,
+      iconTone: 'bg-primary/10 text-primary',
+      onClick: onCompaniesClick,
+    },
+    {
+      key: 'activeCompanies',
+      label: isAr ? 'شركات نشطة' : 'Active Companies',
+      displayValue: companyStats ? formatNumber(companyStats.active, locale) : '—',
+      icon: CheckCircle2,
+      iconTone: 'bg-[var(--ok-bg)] text-[var(--ok-ink)]',
+      valueClassName: 'text-[var(--ok-ink)]',
+      onClick: onCompaniesClick,
+    },
     {
       key: 'totalStores',
-      label: isAr ? 'إجمالي المتاجر' : 'Total Stores',
+      label: isAr ? 'المتاجر' : 'Stores',
+      displayValue: formatNumber(overview.totalStores, locale),
       icon: Store,
       iconTone: 'bg-primary/10 text-primary',
       action: 'all',
     },
     {
       key: 'activeStores',
-      label: isAr ? 'المتاجر النشطة' : 'Active Stores',
+      label: isAr ? 'متاجر نشطة' : 'Active Stores',
+      displayValue: formatNumber(overview.activeStores, locale),
       icon: CheckCircle2,
       iconTone: 'bg-[var(--ok-bg)] text-[var(--ok-ink)]',
       valueClassName: 'text-[var(--ok-ink)]',
       action: 'active',
-    },
-    {
-      key: 'pendingApprovalStores',
-      label: isAr ? 'بانتظار الاعتماد' : 'Pending Approval',
-      icon: Clock,
-      iconTone: 'bg-[var(--warn-bg)] text-[var(--warn-ink)]',
-      valueClassName: 'text-[var(--warn-ink)]',
-      action: 'pending',
-    },
-    {
-      key: 'pendingInvitations',
-      label: isAr ? 'دعوات معلّقة' : 'Pending Invitations',
-      icon: Mail,
-      iconTone: 'bg-accent/15 text-accent',
-    },
-    {
-      key: 'suspendedStores',
-      label: isAr ? 'متاجر معلّقة' : 'Suspended Stores',
-      icon: PauseCircle,
-      iconTone: 'bg-well text-muted-foreground',
-      action: 'suspended',
-    },
-    {
-      key: 'rejectedStores',
-      label: isAr ? 'متاجر مرفوضة' : 'Rejected Stores',
-      icon: XCircle,
-      iconTone: 'bg-destructive/10 text-destructive',
-      action: 'rejected',
-    },
-    {
-      key: 'totalProducts',
-      label: isAr ? 'إجمالي المنتجات' : 'Total Products',
-      icon: Package,
-      iconTone: 'bg-primary/10 text-primary',
-    },
-    {
-      key: 'storesWithoutActiveMerchantOwner',
-      label: isAr ? 'متاجر بلا تاجر نشط' : 'Without Active Merchant',
-      icon: UserX,
-      iconTone: 'bg-[var(--warn-bg)] text-[var(--warn-ink)]',
-      action: 'noOwner',
     },
   ];
 
@@ -158,34 +161,30 @@ export function PlatformAdminOverviewMetrics({
 
   return (
     <section aria-label={isAr ? 'ملخص المنصة' : 'Platform Overview'} className="space-y-3">
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         {metrics.map(metric => {
           const Icon = metric.icon;
-          const countValue = overview[metric.key] as number;
-          const needsAttention =
-            (metric.key === 'pendingApprovalStores' ||
-              metric.key === 'storesWithoutActiveMerchantOwner') &&
-            countValue > 0;
-          const isInteractive = Boolean(metric.action && onMetricClick);
+          const isInteractive = Boolean((metric.action && onMetricClick) || metric.onClick);
           const isActive = Boolean(metric.action && activeFilterKey === metric.action);
+          const handleClick = () => {
+            if (metric.onClick) {
+              metric.onClick();
+            } else if (metric.action && onMetricClick) {
+              onMetricClick(metric.action);
+            }
+          };
           const inner = (
             <CardContent className="flex items-center justify-between gap-2 p-3 sm:gap-3 sm:p-4">
               <div className="flex min-w-0 flex-col gap-0.5 text-start">
-                <p className="flex items-start gap-1 text-xs leading-snug font-medium text-muted-foreground">
+                <p className="text-xs leading-snug font-medium text-muted-foreground">
                   <span className="line-clamp-2 whitespace-normal">{metric.label}</span>
-                  {needsAttention && (
-                    <AlertCircle
-                      className="mt-0.5 size-3.5 shrink-0 text-[var(--warn-ink)]"
-                      aria-hidden="true"
-                    />
-                  )}
                 </p>
                 <p
                   className={`text-[1.75rem] leading-tight font-bold tracking-tight tabular-nums ${
                     metric.valueClassName ?? 'text-foreground'
                   }`}
                 >
-                  {formatNumber(countValue, locale)}
+                  {metric.displayValue}
                 </p>
               </div>
               <span
@@ -197,14 +196,14 @@ export function PlatformAdminOverviewMetrics({
             </CardContent>
           );
 
-          if (isInteractive && metric.action) {
+          if (isInteractive) {
             return (
               <button
                 key={metric.key}
                 type="button"
-                onClick={() => onMetricClick!(metric.action!)}
-                aria-pressed={isActive}
-                aria-label={`${metric.label}: ${formatNumber(countValue, locale)}`}
+                onClick={handleClick}
+                aria-pressed={metric.action ? isActive : undefined}
+                aria-label={`${metric.label}: ${metric.displayValue}`}
                 className={`rounded-[var(--radius-card)] text-start outline-none transition-shadow focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 ${
                   isActive ? 'ring-2 ring-primary' : ''
                 }`}
@@ -227,6 +226,30 @@ export function PlatformAdminOverviewMetrics({
           );
         })}
       </div>
+
+      {overview.pendingApprovalStores > 0 && onMetricClick && (
+        <div
+          role="status"
+          className="flex flex-wrap items-center justify-between gap-3 rounded-[var(--radius-card)] border border-[var(--warn-ink)]/30 bg-[var(--warn-bg)] px-4 py-3 text-sm"
+        >
+          <div className="flex items-center gap-2.5 text-[var(--warn-ink)]">
+            <Clock className="size-4 shrink-0" aria-hidden="true" />
+            <span className="font-medium">
+              {isAr
+                ? `يوجد ${formatNumber(overview.pendingApprovalStores, locale)} متجر بانتظار الموافقة.`
+                : `${formatNumber(overview.pendingApprovalStores, locale)} store(s) awaiting your approval.`}
+            </span>
+          </div>
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            onClick={() => onMetricClick('pending')}
+          >
+            {isAr ? 'مراجعة المتاجر المعلّقة' : 'Review Pending Stores'}
+          </Button>
+        </div>
+      )}
 
       {/* Store Lifecycle Distribution Summary (real PlatformOverviewDto counts) */}
       <Card className="rounded-[var(--radius-card)]">

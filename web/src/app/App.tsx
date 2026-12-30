@@ -32,6 +32,9 @@ const EmailConfirmationPage = lazy(() =>
 const MerchantDashboardPage = lazy(() =>
   import('@/features/merchant/pages/MerchantDashboardPage').then(m => ({ default: m.MerchantDashboardPage }))
 );
+const CompanyDashboardPage = lazy(() =>
+  import('@/features/company/pages/CompanyDashboardPage').then(m => ({ default: m.CompanyDashboardPage }))
+);
 const PasswordResetPage = lazy(() =>
   import('@/features/auth/pages/PasswordResetPage').then(m => ({ default: m.PasswordResetPage }))
 );
@@ -137,7 +140,8 @@ function AppShell() {
         {isAr ? 'تجاوز إلى المحتوى الرئيسي' : 'Skip to main content'}
       </a>
       {!(isMerchantDashboardRoute && session.user?.role === AppRole.MerchantOwner) &&
-        !(route.kind === 'platform' && isPlatformSignedIn) && (
+        !(route.kind === 'platform' && isPlatformSignedIn) &&
+        route.kind !== 'company' && (
         <AppHeader
           key={`header:${activeSlug ?? 'global'}`}
           slug={activeSlug ?? undefined}
@@ -324,6 +328,15 @@ function AppShell() {
               sessionLoading={session.loading}
               onRefreshStore={session.refresh}
               onLogout={() => void session.logout()}
+              onNavigate={navigate}
+            />
+          )}
+
+          {route.kind === 'company' && (
+            <CompanyDashboardPage
+              key={route.merchantAccountId}
+              merchantAccountId={route.merchantAccountId}
+              section={route.section}
               onNavigate={navigate}
             />
           )}

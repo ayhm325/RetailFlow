@@ -27,6 +27,7 @@ import {
   ShoppingCart,
   ShieldAlert,
   Store,
+  UserCog,
   Users,
 } from 'lucide-react';
 import { Direction } from 'radix-ui';
@@ -74,6 +75,11 @@ const MerchantCustomersSection = lazy(() =>
 const MerchantOwnersSection = lazy(() =>
   import('@/features/merchant/components/MerchantOwnersSection').then(module => ({
     default: module.MerchantOwnersSection,
+  }))
+);
+const MerchantTeamSection = lazy(() =>
+  import('@/features/merchant/components/MerchantTeamSection').then(module => ({
+    default: module.MerchantTeamSection,
   }))
 );
 const MerchantOrdersSection = lazy(() =>
@@ -132,6 +138,7 @@ export type MerchantSectionId =
   | 'brands'
   | 'zones'
   | 'settings'
+  | 'team'
   | 'owners'
   | 'notifications'
   | 'reports'
@@ -149,6 +156,7 @@ const VALID_SECTIONS = new Set<MerchantSectionId>([
   'brands',
   'zones',
   'settings',
+  'team',
   'owners',
   'notifications',
   'reports',
@@ -439,6 +447,12 @@ export function MerchantDashboardPage({
       icon: Settings,
     },
     {
+      id: 'team',
+      label: isAr ? 'فريق المتجر' : 'Store Team',
+      href: `${base}/team`,
+      icon: UserCog,
+    },
+    {
       id: 'owners',
       label: isAr ? 'مالكو المتجر' : 'Store Owners',
       href: `${base}/owners`,
@@ -645,6 +659,13 @@ export function MerchantDashboardPage({
             key={`customers:${slug}`}
             slug={slug}
             onNavigate={onNavigate}
+          />
+        )}
+
+        {activeSection === 'team' && (
+          <MerchantTeamSection
+            key={`team:${slug}`}
+            slug={slug}
           />
         )}
 

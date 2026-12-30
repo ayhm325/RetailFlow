@@ -48,17 +48,17 @@ export function PlatformAdminAuthCard({
   const highlights = [
     {
       icon: Store,
-      title: isAr ? 'حوكمة المتاجر متعددة المستأجرين' : 'Multi-Tenant Store Governance',
+      title: isAr ? 'حوكمة الشركات والمتاجر' : 'Company & Store Governance',
       desc: isAr
-        ? 'إنشاء المتاجر، مراجعة دورة الاعتماد، وإدارة الحالة التشغيلية.'
-        : 'Create stores, review lifecycle approvals, and manage tenant state.',
+        ? 'إنشاء الشركات وتعيين مالكيها، ومراجعة اعتماد المتاجر وإدارة حالتها التشغيلية.'
+        : 'Create companies, assign Founding Owners, approve stores, and manage tenant state.',
     },
     {
       icon: KeyRound,
       title: isAr ? 'دعوات الملاك والتحقق الثنائي' : 'Owner Invitations & MFA',
       desc: isAr
-        ? 'دعوات مشفرة لملاك المتاجر مع فرض TOTP على الحسابات الإدارية.'
-        : 'Encrypted merchant owner invitations with enforced TOTP verification.',
+        ? 'دعوات مشفرة لمالكي الشركات مع فرض TOTP على الحسابات الإدارية.'
+        : 'Encrypted Founding Owner invitations with enforced TOTP verification.',
     },
     {
       icon: Activity,
@@ -96,8 +96,8 @@ export function PlatformAdminAuthCard({
               </h2>
               <p className="text-sm leading-relaxed text-[var(--sidebar-muted)]">
                 {isAr
-                  ? 'بيئة إدارية معزولة لإدارة المتاجر، اعتماد الملاك، ومراقبة أمان المنصة.'
-                  : 'Isolated administrative workspace for store onboarding, lifecycle control, and platform security.'}
+                  ? 'بيئة إدارية معزولة لإنشاء الشركات، اعتماد المتاجر، ومراقبة أمان المنصة.'
+                  : 'Isolated administrative workspace for company onboarding, store approvals, and platform security.'}
               </p>
             </div>
           </div>

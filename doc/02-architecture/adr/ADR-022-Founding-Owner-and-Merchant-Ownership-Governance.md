@@ -1,6 +1,6 @@
 # ADR-022: Founding Owner and Merchant Ownership Governance
 
-**Status:** **Accepted — Project Owner Approved (`2026-12-29`)** *(Documentation-only decision record; **NO implementation authorized** in code, schema, migrations, or SQL scripts yet)*  
+**Status:** **Accepted — Project Owner Approved (`2026-12-29`)** *(Phase 2.2/2.3 foundation & enforcement implemented and merged in `main`; `PlatformAdmin` initial-designation / replacement endpoints remain deferred. Canonical Store-level team & lifecycle policy: [MerchantAccount-Ownership-and-Store-Management-Governance.md](../../00-governance/MerchantAccount-Ownership-and-Store-Management-Governance.md), where **`Prime Owner`** is documented as the business/UI alias for `Founding Owner`.)*
 **Date:** `2026-12-29`  
 **Owner / Approver:** Project Owner  
 **Extends / Clarifies:** [ADR-019](./ADR-019-ADR-018-Model-C-Amendment.md), [ADR-020](./ADR-020-Equal-Store-Ownership-Model.md), [ADR-021](./ADR-021-Merchant-Ownership-Lifecycle-and-Suspension-Policy.md) *(preserves all historical records; does **not** rewrite accepted decision text)*
@@ -170,3 +170,19 @@ Key integrity requirements for whichever schema is later approved:
    - **Local development DB reset & migration verification (`localhost/RetailFlowProduct`, server `Ayhm`, default instance `MSSQLSERVER`, SQL Server `17.0.1000.7`, `2026-12-29`):** Following explicit Project Owner authorization, `RetailFlowProduct` was dropped, recreated cleanly (`database_id: 12`, `create_date: 2026-12-29 15:58:48.917`, `ONLINE`), and all **`56`** EF Core migrations were applied cleanly from scratch (latest: `20261229122316_AddMerchantAccountFoundingOwnerGovernance`). `dotnet ef migrations has-pending-model-changes` returned **no pending changes**. Verified `MerchantAccounts.FoundingOwnerMembershipId` nullable (`uniqueidentifier`), composite alternate key `AK_MerchantAccountMemberships_AccountId_Id`, composite FK `FK_MerchantAccounts_FoundingOwnerMembership` (`NO_ACTION`, `(Id, FoundingOwnerMembershipId) → (MerchantAccountId, Id)`, `is_disabled = 0`, `is_not_trusted = 0`), `IX_MerchantAccounts_Id_FoundingOwnerMembershipId`, all **`10/10`** triggers enabled (`is_disabled = 0`, including `TR_MerchantAccounts_ValidateFoundingOwner` and `TR_MerchantAccountMemberships_ProtectFoundingOwner`), and **`56` user tables** containing only migration-seeded reference rows (`AspNetRoles = 3`, `Currencies = 8`; **`0` rows** in `Stores`, `MerchantAccounts`, `MerchantAccountMemberships`, `MerchantInvitations`, `AspNetUsers`, `Products`, `Orders`, and all other tenant/operational tables).
    - **Experimental store removal:** No experimental store or legacy `MerchantOwner` data was preserved, migrated, or recreated. No automatic Founding Owner designation or legacy backfill exists; Founding Owner governance remains nullable and fails closed when `FoundingOwnerMembershipId IS NULL`.
    - **Phase 1 CI closed (`8588bd9131d75fe3184ae4c677da9c29dab233ef`):** `RetailFlow CI` Run `52514842564` (`completed / success`) and `RetailFlow Security and Supply Chain` Run `52514842790` (`completed / success`). Phase 2.2 changes remain uncommitted in the working tree for review (`CI` pending commit/push).
+
+
+---
+
+## Amendment — 4-Level Target Model Simplification (`2026-12-30`, Documentation-Only)
+
+**Status:** **`Owner Approved` (Product Policy — `2026-12-30`) — NO Code / Schema Changes Authorized**
+
+Following Project Owner clarification, the active target product model is simplified to **4 clear levels** (see [MerchantAccount-Ownership-and-Store-Management-Governance.md](../../00-governance/MerchantAccount-Ownership-and-Store-Management-Governance.md)):
+1. **`Platform Admin`** — creates `MerchantAccount`, designates initial / replaces `Founding Owner`, approves new `Store`s, suspends / reactivates `Store`s.
+2. **`MerchantAccount` / `Founding Owner` (`Prime Owner` alias)** — single account-level owner; creates new `Store`s (pending `Platform Admin` approval) and appoints / replaces each `Store`'s `StoreManager`.
+3. **`StoreManager`** — one active manager per `Store`; manages `Store` operations and adds / removes `StoreStaff` within that `Store`.
+4. **`StoreStaff`** — store-level administrative staff headed by `StoreManager`; shares ordinary operational capabilities without team-management authority.
+
+- **`Additional Owner` retirement (target policy):** `Additional Owner` is retired from the active target product model (superseding the `Additional Owner` concept above for future product design; historical `2026-12-29` text is preserved intact). Existing code and schema support for multiple `Owner` memberships remain untouched pending a separately approved implementation task.
+- **Unchanged architecture:** `MerchantAccountMembershipRole.Owner`, `MerchantAccount.FoundingOwnerMembershipId`, `StoreMembershipRole` (`StoreManager = 1`, `StoreStaff = 2`), SQL triggers `52120`/`52121`, and canonical `AppLock` hierarchy.

@@ -106,6 +106,30 @@ public sealed class MerchantAccount
         Status = MerchantAccountStatus.Active;
     }
 
+    public void Rename(string name)
+    {
+        if (Status != MerchantAccountStatus.Active)
+        {
+            throw new InvalidOperationException(
+                $"Cannot rename merchant account from status '{Status}'.");
+        }
+
+        if (string.IsNullOrWhiteSpace(name))
+        {
+            throw new ArgumentException("MerchantAccount name is required.", nameof(name));
+        }
+
+        var trimmedName = name.Trim();
+        if (trimmedName.Length > MaxNameLength)
+        {
+            throw new ArgumentException(
+                $"MerchantAccount name cannot exceed {MaxNameLength} characters.",
+                nameof(name));
+        }
+
+        Name = trimmedName;
+    }
+
     /// <summary>
     /// Sets the initial Founding Owner membership when none is currently designated.
     /// Validates same-account, active, <c>Owner</c> role invariants in the domain.

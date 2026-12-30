@@ -363,38 +363,11 @@ describe('PlatformAdminPage Forgot Password', () => {
     await waitFor(() => expect(screen.getByText('Platform Admin')).toBeTruthy());
     await waitFor(() => expect(screen.getByText('No matching stores')).toBeTruthy());
 
-    // 1. Provision Store -> Pending Approval
-    fireEvent.change(screen.getByLabelText('Store Name'), { target: { value: 'Cedar Craft' } });
-    fireEvent.change(screen.getByLabelText('Store Slug'), { target: { value: 'cedar' } });
-    fireEvent.change(screen.getByLabelText('Currency Code'), { target: { value: 'JOD' } });
-    fireEvent.change(screen.getByLabelText('TimeZoneId (IANA)'), { target: { value: 'Asia/Amman' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Create Store' }));
-
-    await waitFor(() => expect(screen.getByText('Store Details & Lifecycle')).toBeTruthy());
-    expect(screen.getByText(/Store must be Active before issuing Merchant Owner invitations/)).toBeTruthy();
-
-    // 2. Approve Store via Confirmation Dialog
-    fireEvent.click(screen.getByRole('button', { name: 'Approve Store' }));
-    await waitFor(() => expect(screen.getByText('Confirm Store Approval')).toBeTruthy());
-    fireEvent.click(screen.getByRole('button', { name: 'Confirm' }));
-    await waitFor(() => expect(screen.getAllByText('Active (Approved)').length).toBeGreaterThan(0));
-
-    // 3. Invite Merchant Owner (no password field) -> 409 error first, then retry succeeds
-    expect(screen.queryByLabelText(/Password/i)).toBeNull();
-    fireEvent.change(screen.getByLabelText('Merchant Email'), { target: { value: 'owner@cedar.test' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Invite Merchant' }));
-    await waitFor(() => expect(screen.getByText(/Active invitation already exists\./)).toBeTruthy());
-
-    fireEvent.click(screen.getByRole('button', { name: 'Invite Merchant' }));
-    await waitFor(() => expect(screen.getAllByText('owner@cedar.test').length).toBeGreaterThan(0));
-    expect(screen.getByText('Pending')).toBeTruthy();
-
-    // 4. Revoke Invitation via Confirmation Dialog
-    fireEvent.click(screen.getByRole('button', { name: 'Revoke' }));
-    await waitFor(() => expect(screen.getByText('Confirm Invitation Revocation')).toBeTruthy());
-    fireEvent.click(screen.getByRole('button', { name: 'Revoke Invitation' }));
-    await waitFor(() => expect(screen.getByText('Revoked')).toBeTruthy());
-
+    // Platform Admin now creates Companies (MerchantAccounts), not Stores directly.
+    expect(screen.queryByRole('button', { name: 'Create Store' })).toBeNull();
+    expect(screen.getByText('Create Company (MerchantAccount)')).toBeTruthy();
+    expect(screen.getByLabelText('Founding Owner Email')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Create Company & Assign / Invite Owner' })).toBeTruthy();
     expect(Object.keys(localStorage)).toEqual(['retailflow.lang']);
     expect(sessionStorage.length).toBe(0);
   });
@@ -710,25 +683,23 @@ describe('PlatformAdminPage Forgot Password', () => {
     );
 
     fireEvent.click(document.getElementById('platToggleLang')!);
-    await waitFor(() => expect(screen.getByRole('button', { name: /Pending Approval/i })).toBeTruthy());
+    await waitFor(() => expect(screen.getByRole('button', { name: /Active Stores/i })).toBeTruthy());
+    const overviewSection = screen.getByRole('region', { name: 'Platform Overview' });
+    expect(overviewSection.textContent).toContain('Companies');
+    expect(overviewSection.textContent).toContain('Active Companies');
+    expect(overviewSection.textContent).toContain('Stores');
+    expect(overviewSection.textContent).toContain('Active Stores');
 
-    // Click Pending Approval KPI -> sends status=1 and shows outside-filter notice for active store
-    fireEvent.click(screen.getByRole('button', { name: /Pending Approval/i }));
-    await waitFor(() => expect(requestedStatuses).toContain('1'));
-
-    // Click Without Active Merchant KPI -> shows no-owner banner
-    fireEvent.click(screen.getByRole('button', { name: /Without Active Merchant/i }));
-    await waitFor(() =>
-      expect(screen.getByText(/Showing stores without an active Merchant Owner/i)).toBeTruthy()
-    );
-    expect(screen.getByText(/currently selected store is outside the active filter/i)).toBeTruthy();
+    // Click Active Stores KPI -> sends status=2
+    fireEvent.click(screen.getByRole('button', { name: /Active Stores/i }));
+    await waitFor(() => expect(requestedStatuses).toContain('2'));
 
     // Switch Tenant 360 tabs (Radix TabsTrigger activates on pointer/mouseDown)
-    const ownersTab = screen.getByRole('tab', { name: 'Owners & Invitations' });
+    const ownersTab = screen.getByRole('tab', { name: 'Members & Invitations' });
     fireEvent.mouseDown(ownersTab, { button: 0, ctrlKey: false });
     fireEvent.click(ownersTab);
     await waitFor(() => expect(screen.queryByText('Store Details & Lifecycle')).toBeNull());
-    expect(screen.getByText('Merchant Owners & Invitations')).toBeTruthy();
+    expect(screen.getByText('Store Members & Invitations')).toBeTruthy();
 
     const lifecycleTab = screen.getByRole('tab', { name: 'Lifecycle' });
     fireEvent.mouseDown(lifecycleTab, { button: 0, ctrlKey: false });

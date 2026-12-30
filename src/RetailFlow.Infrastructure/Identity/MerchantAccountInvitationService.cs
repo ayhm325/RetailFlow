@@ -961,6 +961,36 @@ public sealed class MerchantAccountInvitationService : IMerchantAccountInvitatio
                 }
             }
 
+            // If a PlatformAdmin-issued account-scoped Owner invitation is accepted for a company
+            // that has no Founding Owner yet, designate the accepted Owner membership atomically.
+            if (invitation.InvitationScope == MerchantInvitationScope.Account &&
+                invitedAccountRole == MerchantAccountMembershipRole.Owner &&
+                accountMembership.Status == MembershipStatus.Active &&
+                await MerchantGovernanceAuthorization.IsActivePlatformAdminAsync(_dbContext, invitation.InvitedByUserId, cancellationToken))
+            {
+                var trackedAccount = await _dbContext.MerchantAccounts
+                    .SingleOrDefaultAsync(a => a.Id == merchantAccountId, cancellationToken);
+                if (trackedAccount is not null && !trackedAccount.FoundingOwnerMembershipId.HasValue)
+                {
+                    await _dbContext.SaveChangesAsync(cancellationToken);
+                    trackedAccount.DesignateInitialFoundingOwner(accountMembership);
+                    _dbContext.MembershipAuditLogs.Add(MembershipAuditLog.Create(
+                        Guid.NewGuid(),
+                        merchantAccountId,
+                        storeId: null,
+                        merchantAccountMembershipId: accountMembership.Id,
+                        storeMembershipId: null,
+                        actorUserId: invitation.InvitedByUserId,
+                        action: "InitialFoundingOwnerDesignatedByInvitation",
+                        previousRole: null,
+                        newRole: (short)MerchantAccountMembershipRole.Owner,
+                        previousStatus: null,
+                        newStatus: accountMembership.Status,
+                        reason: "PlatformAdminAccountInvitationAccepted",
+                        createdAtUtc: nowUtc));
+                }
+            }
+
             // Non-downgrading store membership upsert (StoreManager=1 < StoreStaff=2).
             StoreMembership? storeMembership = null;
             if (invitation.InvitationScope == MerchantInvitationScope.Store &&

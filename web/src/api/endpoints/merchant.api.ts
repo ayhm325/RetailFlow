@@ -8,6 +8,14 @@ import { merchantFinanceApi } from './merchant/finance';
 import { merchantReturnsApi } from './merchant/returns';
 import { merchantStockCountsApi } from './merchant/stock-counts';
 import { merchantOwnersApi } from './merchant/owners';
+import { merchantTeamApi } from './merchant/team';
+
+export {
+  type StoreTeamMemberDto,
+  type AvailableAccountMemberDto,
+  type StoreTeamDto,
+  type AddStoreStaffPayload,
+} from './merchant/team';
 
 export {
   type MerchantProductsFilterParams,
@@ -30,4 +38,5 @@ export const merchantApi = {
   ...merchantReturnsApi,
   ...merchantStockCountsApi,
   ...merchantOwnersApi,
+  ...merchantTeamApi,
 };
