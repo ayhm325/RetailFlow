@@ -345,8 +345,12 @@ public sealed class ScopedUserStore
         return scope.ScopeType switch
         {
             IdentityScopeType.Store => Context.Users.Where(u => u.StoreId == scope.StoreId),
-            IdentityScopeType.Platform => Context.Users.Where(u => u.StoreId == null),
-            IdentityScopeType.SystemProvisioning => Context.Users.Where(u => u.StoreId == null),
+            IdentityScopeType.Company => Context.Users.Where(u =>
+                u.StoreId == null && u.IdentityCategory == IdentityCategory.FoundingOwner),
+            IdentityScopeType.Platform => Context.Users.Where(u =>
+                u.StoreId == null && u.IdentityCategory == IdentityCategory.PlatformAdmin),
+            IdentityScopeType.SystemProvisioning => Context.Users.Where(u =>
+                u.StoreId == null && u.IdentityCategory == IdentityCategory.PlatformAdmin),
             _ => throw new InvalidOperationException($"Unsupported identity scope type: {scope.ScopeType}.")
         };
     }
@@ -364,15 +368,16 @@ public sealed class ScopedUserStore
         var matches = scope.ScopeType switch
         {
             IdentityScopeType.Store => user.StoreId.HasValue && user.StoreId == scope.StoreId,
-            IdentityScopeType.Platform => user.StoreId is null,
-            IdentityScopeType.SystemProvisioning => user.StoreId is null,
+            IdentityScopeType.Company => user.StoreId is null && user.IdentityCategory == IdentityCategory.FoundingOwner,
+            IdentityScopeType.Platform => user.StoreId is null && user.IdentityCategory == IdentityCategory.PlatformAdmin,
+            IdentityScopeType.SystemProvisioning => user.StoreId is null && user.IdentityCategory == IdentityCategory.PlatformAdmin,
             _ => false
         };
 
         if (!matches)
         {
             throw new InvalidOperationException(
-                $"Cross-tenant identity operation rejected. User StoreId={user.StoreId} does not match active scope {scope.ScopeType} (StoreId={scope.StoreId}).");
+                $"Cross-tenant identity operation rejected. User StoreId={user.StoreId}, Category={user.IdentityCategory} does not match active scope {scope.ScopeType} (StoreId={scope.StoreId}, MerchantAccountId={scope.MerchantAccountId}).");
         }
 
         return scope;
@@ -397,6 +402,15 @@ public sealed class ScopedUserStore
             if (normalizedRoleName != normalizedCustomer && normalizedRoleName != normalizedMerchantOwner)
             {
                 throw new InvalidOperationException($"Role '{normalizedRoleName}' is not allowed in Store scope.");
+            }
+        }
+        else if (scope.ScopeType == IdentityScopeType.Company)
+        {
+            if (user.StoreId is not null ||
+                user.IdentityCategory != IdentityCategory.FoundingOwner ||
+                normalizedRoleName != normalizedMerchantOwner)
+            {
+                throw new InvalidOperationException("Only MerchantOwner role with null StoreId and FoundingOwner category is allowed in Company scope.");
             }
         }
         else

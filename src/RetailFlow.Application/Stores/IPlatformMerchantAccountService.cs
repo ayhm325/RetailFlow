@@ -29,7 +29,9 @@ public sealed record PlatformMerchantAccountSummaryDto(
     int ActiveStoreCount,
     int PendingStoreCount,
     int SuspendedStoreCount,
-    DateTimeOffset CreatedAtUtc);
+    DateTimeOffset CreatedAtUtc,
+    string Slug = "",
+    string? LogoUrl = null);
 
 public sealed record PlatformMerchantAccountDetailDto(
     Guid Id,
@@ -39,13 +41,17 @@ public sealed record PlatformMerchantAccountDetailDto(
     PlatformFoundingOwnerSummaryDto? FoundingOwner,
     IReadOnlyList<PlatformMerchantAccountStoreDto> Stores,
     DateTimeOffset CreatedAtUtc,
-    Guid? PendingFoundingOwnerInvitationId = null);
+    Guid? PendingFoundingOwnerInvitationId = null,
+    string Slug = "",
+    string? LogoUrl = null);
 
 public sealed record CreatePlatformMerchantAccountCommand(
     string? Name = null,
     Guid? FoundingOwnerUserId = null,
     string? Reason = null,
-    string? FoundingOwnerEmail = null);
+    string? FoundingOwnerEmail = null,
+    string? Slug = null,
+    string? LogoUrl = null);
 
 public sealed record PlatformMerchantAccountOperationResult<T>(
     bool Succeeded,

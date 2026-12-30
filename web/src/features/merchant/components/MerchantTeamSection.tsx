@@ -46,9 +46,7 @@ export function MerchantTeamSection({ slug }: MerchantTeamSectionProps) {
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
-  const [selectedMembershipId, setSelectedMembershipId] = useState('');
   const [manualEmail, setManualEmail] = useState('');
-  const [addReason, setAddReason] = useState('');
 
   const [pendingRemove, setPendingRemove] = useState<StoreTeamMemberDto | null>(null);
   const [removeReason, setRemoveReason] = useState('');
@@ -93,13 +91,12 @@ export function MerchantTeamSection({ slug }: MerchantTeamSectionProps) {
 
   const handleAddStaff = async (e: FormEvent) => {
     e.preventDefault();
-    const membershipId = selectedMembershipId.trim();
     const email = manualEmail.trim();
-    if (!membershipId && !email) {
+    if (!email) {
       setError(
         isAr
-          ? 'اختر عضواً من الشركة أو أدخل البريد الإلكتروني للموظف.'
-          : 'Select an existing company member or enter an email address.',
+          ? 'أدخل البريد الإلكتروني للموظف لإرسال دعوة.'
+          : 'Enter an email address to send a StoreStaff invitation.',
       );
       return;
     }
@@ -108,16 +105,13 @@ export function MerchantTeamSection({ slug }: MerchantTeamSectionProps) {
     setError(null);
     setStatusMsg(null);
     try {
-      await merchantApi.addStaff(slug, {
-        ...(membershipId ? { merchantAccountMembershipId: membershipId } : { email }),
-        reason: addReason.trim() || undefined,
-      });
+      await merchantApi.inviteStaff(slug, email);
       setStatusMsg(
-        isAr ? 'تمت إضافة الموظف الإداري بنجاح.' : 'Administrative staff member added.',
+        isAr
+          ? 'تم إرسال دعوة موظف الإدارة بنجاح.'
+          : 'StoreStaff invitation sent successfully.',
       );
-      setSelectedMembershipId('');
       setManualEmail('');
-      setAddReason('');
       refreshData();
     } catch (err) {
       setError(getUserFacingErrorMessage(err, isAr));
@@ -277,46 +271,18 @@ export function MerchantTeamSection({ slug }: MerchantTeamSectionProps) {
               <CardHeader>
                 <CardTitle className="flex items-center gap-2 text-base">
                   <UserPlus className="size-4 text-primary" aria-hidden="true" />
-                  {isAr ? 'إضافة موظف إداري' : 'Add Administrative Staff'}
+                  {isAr ? 'دعوة موظف إداري' : 'Invite Administrative Staff'}
                 </CardTitle>
                 <CardDescription>
                   {isAr
-                    ? 'اختر عضواً نشطاً من الشركة أو أدخل بريده الإلكتروني لمنحه صلاحية موظف إداري في هذا المتجر.'
-                    : 'Select an active company member or enter their email to grant StoreStaff access to this store.'}
+                    ? 'أدخل بريداً إلكترونياً جديداً لإرسال دعوة موظف إدارة (ينشئ حساباً مستقلاً ولا يحوّل حساب عميل).'
+                    : 'Enter a new email address to send a StoreStaff invitation (creates a dedicated staff account without converting customer accounts).'}
                 </CardDescription>
               </CardHeader>
               <CardContent>
-                <form onSubmit={handleAddStaff} className="grid gap-4 md:grid-cols-3">
+                <form onSubmit={handleAddStaff} className="grid gap-4 md:grid-cols-2">
                   <FormField
-                    label={isAr ? 'عضو متاح من الشركة' : 'Available company member'}
-                    id="team-member-select"
-                  >
-                    <select
-                      id="team-member-select"
-                      value={selectedMembershipId}
-                      onChange={e => {
-                        setSelectedMembershipId(e.target.value);
-                        if (e.target.value) setManualEmail('');
-                      }}
-                      disabled={busy}
-                      className="flex h-10 w-full rounded-[var(--radius-control)] border border-input bg-background px-3 py-2 text-sm text-foreground ring-offset-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                    >
-                      <option value="">
-                        {isAr ? '— اختر عضواً أو استخدم البريد —' : '— Select member or use email —'}
-                      </option>
-                      {team?.availableAccountMembers.map(member => (
-                        <option
-                          key={member.merchantAccountMembershipId}
-                          value={member.merchantAccountMembershipId}
-                        >
-                          {member.displayName || member.email} ({member.email})
-                        </option>
-                      ))}
-                    </select>
-                  </FormField>
-
-                  <FormField
-                    label={isAr ? 'أو البريد الإلكتروني' : 'Or email address'}
+                    label={isAr ? 'البريد الإلكتروني للموظف' : 'Staff email address'}
                     id="team-staff-email"
                   >
                     <Input
@@ -325,31 +291,16 @@ export function MerchantTeamSection({ slug }: MerchantTeamSectionProps) {
                       dir="ltr"
                       placeholder="staff@company.com"
                       value={manualEmail}
-                      onChange={e => {
-                        setManualEmail(e.target.value);
-                        if (e.target.value) setSelectedMembershipId('');
-                      }}
-                      disabled={busy || Boolean(selectedMembershipId)}
-                    />
-                  </FormField>
-
-                  <FormField
-                    label={isAr ? 'ملاحظة (اختياري)' : 'Reason (optional)'}
-                    id="team-staff-reason"
-                  >
-                    <Input
-                      id="team-staff-reason"
-                      placeholder={isAr ? 'تعيين موظف إداري' : 'Administrative staff assignment'}
-                      value={addReason}
-                      onChange={e => setAddReason(e.target.value)}
+                      onChange={e => setManualEmail(e.target.value)}
                       disabled={busy}
+                      required
                     />
                   </FormField>
 
-                  <div className="md:col-span-3">
+                  <div className="flex items-end">
                     <Button type="submit" disabled={busy}>
                       <UserPlus className="size-4" />
-                      {isAr ? 'إضافة موظف' : 'Add Staff'}
+                      {isAr ? 'إرسال دعوة موظف' : 'Send Staff Invitation'}
                     </Button>
                   </div>
                 </form>

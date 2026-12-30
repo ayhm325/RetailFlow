@@ -25,6 +25,17 @@ internal sealed class MerchantAccountConfiguration : IEntityTypeConfiguration<Me
             .HasMaxLength(MerchantAccount.MaxNameLength)
             .IsRequired();
 
+        builder.Property(x => x.Slug)
+            .HasMaxLength(MerchantAccount.MaxSlugLength)
+            .IsRequired();
+
+        builder.HasIndex(x => x.Slug)
+            .IsUnique()
+            .HasDatabaseName("UX_MerchantAccounts_Slug");
+
+        builder.Property(x => x.LogoUrl)
+            .HasMaxLength(MerchantAccount.MaxLogoUrlLength);
+
         builder.Property(x => x.Status)
             .HasConversion<short>()
             .HasDefaultValue(MerchantAccountStatus.Active)

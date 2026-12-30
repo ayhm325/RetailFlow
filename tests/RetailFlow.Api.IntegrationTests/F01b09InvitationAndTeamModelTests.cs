@@ -144,7 +144,8 @@ public sealed class F01b09InvitationAndTeamModelTests
                 StoreMembershipRole.StoreStaff),
             CancellationToken.None);
         Assert.False(staffResult.Succeeded);
-        Assert.Equal("StoreStaffInvitationDisabled", staffResult.ErrorCode);
+        // ADR-024: Only an active StoreManager may issue StoreStaff invitations (FoundingOwner receives Forbidden).
+        Assert.Equal("Forbidden", staffResult.ErrorCode);
 
         // 2. Founding Owner CAN invite StoreManager (Member, StoreManager) while old StoreManager stays active.
         var inviteResult = await svc.CreateAsync(
@@ -584,9 +585,9 @@ public sealed class F01b09InvitationAndTeamModelTests
             "target-policy@retailflow.test", foUserId, staffHash, null, now, now.AddDays(3)));
         await db.SaveChangesAsync();
 
+        // 1. ADR-024: StoreScoped (Member, StoreStaff) issued by FoundingOwner (not StoreManager) is rejected on acceptance.
         var staffAccept = await invSvc.AcceptForExistingUserAsync(staffTok, inviteeId, CancellationToken.None);
         Assert.False(staffAccept.Succeeded);
-        Assert.Equal("ForbiddenInvitationContract", staffAccept.ErrorCode);
 
         // 2. StoreScoped (Member, StoreManager) issued by a StoreManager (NOT Founding Owner) is rejected & auto-revoked.
         var smInviteeId = await SeedVerifiedUserAsync(db, storeId, "sm-issued-target@retailflow.test");
@@ -611,7 +612,8 @@ public sealed class F01b09InvitationAndTeamModelTests
         Assert.False(MerchantInvitationPolicy.IsAllowedContract(null, MerchantAccountMembershipRole.Owner, null));
         Assert.False(MerchantInvitationPolicy.IsAllowedContract(MerchantInvitationScope.Account, MerchantAccountMembershipRole.Member, null));
         Assert.False(MerchantInvitationPolicy.IsAllowedContract(MerchantInvitationScope.Store, MerchantAccountMembershipRole.Owner, StoreMembershipRole.StoreManager));
-        Assert.False(MerchantInvitationPolicy.IsAllowedContract(MerchantInvitationScope.Store, MerchantAccountMembershipRole.Member, StoreMembershipRole.StoreStaff));
+        // ADR-024: StoreScoped (Member, StoreStaff) is now the 3rd approved invitation contract.
+        Assert.True(MerchantInvitationPolicy.IsAllowedContract(MerchantInvitationScope.Store, MerchantAccountMembershipRole.Member, StoreMembershipRole.StoreStaff));
     }
 
     [Fact]

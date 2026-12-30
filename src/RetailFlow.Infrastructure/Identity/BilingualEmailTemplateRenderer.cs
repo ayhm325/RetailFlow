@@ -92,9 +92,12 @@ internal sealed class BilingualEmailTemplateRenderer : IEmailTemplateRenderer
         var safeUrl = ValidateActionUrl(invitationLink, nameof(invitationLink));
         var cleanTarget = string.IsNullOrWhiteSpace(targetName) ? BrandName : targetName.Trim();
 
-        return kind == MerchantInvitationEmailKind.FoundingOwner
-            ? RenderFoundingOwnerInvitation(cleanTarget, safeUrl)
-            : RenderStoreManagerInvitation(cleanTarget, safeUrl);
+        return kind switch
+        {
+            MerchantInvitationEmailKind.FoundingOwner => RenderFoundingOwnerInvitation(cleanTarget, safeUrl),
+            MerchantInvitationEmailKind.StoreStaff => RenderStoreStaffInvitation(cleanTarget, safeUrl),
+            _ => RenderStoreManagerInvitation(cleanTarget, safeUrl)
+        };
     }
 
     private static EmailContent RenderFoundingOwnerInvitation(string accountName, string safeUrl)
@@ -148,6 +151,34 @@ internal sealed class BilingualEmailTemplateRenderer : IEmailTemplateRenderer
             arBody: $"تمت دعوتك بصفة مدير متجر لإدارة «{storeName}» على RetailFlow. افتح الرابط التالي لقبول الدعوة وإعداد كلمة المرور (وإذا لم تكن تتوقع هذه الدعوة يمكنك تجاهل الرسالة):",
             enTitle: $"Store Manager Invitation for \"{storeName}\"",
             enBody: $"You have been invited as a Store Manager to manage \"{storeName}\" on RetailFlow. Open the link below to accept your invitation and set your password (if you did not expect this, you can safely ignore this email):",
+            actionUrl: safeUrl);
+
+        return new EmailContent(subject, html, text);
+    }
+
+    private static EmailContent RenderStoreStaffInvitation(string storeName, string safeUrl)
+    {
+        var subject = $"دعوة الانضمام كموظف متجر — {storeName} | RetailFlow Store Staff Invitation";
+
+        var html = BuildActionEmailHtml(
+            eyebrow: "STORE STAFF INVITATION • دعوة موظف متجر",
+            arTitle: $"دعوة للانضمام إلى فريق متجر «{storeName}»",
+            arBody: $"تمت دعوتك للانضمام بصفة موظف إدارة في متجر «{storeName}» على منصة RetailFlow. أكمل قبول الدعوة لإنشاء حساب موظف مستقل وإعداد كلمة المرور الخاصة بك.",
+            arButtonText: "قبول دعوة الانضمام للفريق",
+            arNote: "إذا لم تكن تتوقع هذه الدعوة، يمكنك تجاهل هذه الرسالة بأمان.",
+            arFallbackLabel: "إذا لم يعمل الزر، يمكنك استخدام رابط الدعوة البديل التالي:",
+            enTitle: $"Store Staff Invitation for \"{storeName}\"",
+            enBody: $"You have been invited as a Store Staff member for \"{storeName}\" on RetailFlow. Accept the invitation to create your dedicated staff account and set your password.",
+            enButtonText: "Accept Store Staff Invitation",
+            enNote: "If you did not expect this invitation, you can safely ignore this email.",
+            enFallbackLabel: "If the button does not work, use the fallback invitation link below:",
+            actionUrl: safeUrl);
+
+        var text = BuildActionEmailText(
+            arTitle: $"دعوة للانضمام إلى فريق متجر «{storeName}»",
+            arBody: $"تمت دعوتك بصفة موظف إدارة في متجر «{storeName}» على RetailFlow. افتح الرابط التالي لقبول الدعوة وإعداد كلمة المرور:",
+            enTitle: $"Store Staff Invitation for \"{storeName}\"",
+            enBody: $"You have been invited as a Store Staff member for \"{storeName}\" on RetailFlow. Open the link below to accept your invitation and set your password:",
             actionUrl: safeUrl);
 
         return new EmailContent(subject, html, text);

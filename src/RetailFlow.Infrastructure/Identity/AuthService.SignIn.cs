@@ -40,7 +40,18 @@ public sealed partial class AuthService
 
         EnsureScopeMatches(IdentityLookupScope.ForStore(storeId));
 
-        var user = await _userManager.FindByEmailAsync(command.Email.Trim());
+        var normalizedEmail = command.Email.Trim().ToUpperInvariant();
+        var user = await _dbContext.Users
+            .FirstOrDefaultAsync(u =>
+                u.StoreId == storeId &&
+                u.NormalizedEmail == normalizedEmail &&
+                u.IdentityCategory == IdentityCategory.Customer,
+                cancellationToken);
+        if (user is null)
+        {
+            // Fallback for legacy pre-ADR-024 merchant logins on the store route during transition.
+            user = await _userManager.FindByEmailAsync(command.Email.Trim());
+        }
         if (user is null || !user.IsActive || user.StoreId != storeId)
         {
             VerifyDummyPassword(command.Password);
@@ -56,6 +67,107 @@ public sealed partial class AuthService
         }
 
         return await VerifyPasswordAndSignInAsync(user, role.Value, command, cancellationToken);
+    }
+
+    public async Task<AuthSignInResult> SignInStoreTeamUserAsync(
+        Guid storeId,
+        LoginCommand command,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(command);
+
+        if (string.IsNullOrWhiteSpace(command.Email) ||
+            string.IsNullOrEmpty(command.Password) ||
+            command.Password.Length > RetailFlowPasswordHasher.MaxPasswordLength)
+        {
+            return new AuthSignInResult(AuthSignInOutcome.Failed);
+        }
+
+        EnsureScopeMatches(IdentityLookupScope.ForStore(storeId));
+
+        var normalizedTeamEmail = command.Email.Trim().ToUpperInvariant();
+        var user = await _dbContext.Users
+            .FirstOrDefaultAsync(u =>
+                u.StoreId == storeId &&
+                u.NormalizedEmail == normalizedTeamEmail &&
+                (u.IdentityCategory == IdentityCategory.StoreManager ||
+                 u.IdentityCategory == IdentityCategory.StoreStaff),
+                cancellationToken);
+        if (user is null ||
+            !user.IsActive ||
+            user.StoreId != storeId ||
+            user.IdentityCategory is not (IdentityCategory.StoreManager or IdentityCategory.StoreStaff))
+        {
+            VerifyDummyPassword(command.Password);
+            return new AuthSignInResult(AuthSignInOutcome.Failed);
+        }
+
+        if (!await _userManager.IsInRoleAsync(user, IdentityRoleNames.MerchantOwner) ||
+            await _userManager.IsInRoleAsync(user, IdentityRoleNames.PlatformAdmin))
+        {
+            VerifyDummyPassword(command.Password);
+            return new AuthSignInResult(AuthSignInOutcome.Failed);
+        }
+
+        return await VerifyPasswordAndSignInAsync(user, AppRole.MerchantOwner, command, cancellationToken);
+    }
+
+    public async Task<AuthSignInResult> SignInCompanyFoundingOwnerAsync(
+        Guid merchantAccountId,
+        LoginCommand command,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(command);
+
+        if (merchantAccountId == Guid.Empty ||
+            string.IsNullOrWhiteSpace(command.Email) ||
+            string.IsNullOrEmpty(command.Password) ||
+            command.Password.Length > RetailFlowPasswordHasher.MaxPasswordLength)
+        {
+            return new AuthSignInResult(AuthSignInOutcome.Failed);
+        }
+
+        EnsureScopeMatches(IdentityLookupScope.ForCompany(merchantAccountId));
+
+        var user = await _userManager.FindByEmailAsync(command.Email.Trim());
+        if (user is null ||
+            !user.IsActive ||
+            !user.EmailConfirmed ||
+            user.StoreId is not null ||
+            user.IdentityCategory != IdentityCategory.FoundingOwner)
+        {
+            VerifyDummyPassword(command.Password);
+            return new AuthSignInResult(AuthSignInOutcome.Failed);
+        }
+
+        if (await _userManager.IsInRoleAsync(user, IdentityRoleNames.PlatformAdmin) ||
+            !await _userManager.IsInRoleAsync(user, IdentityRoleNames.MerchantOwner))
+        {
+            VerifyDummyPassword(command.Password);
+            return new AuthSignInResult(AuthSignInOutcome.Failed);
+        }
+
+        var isDesignatedFounder = await (
+            from ma in _dbContext.MerchantAccounts.AsNoTracking()
+            join mam in _dbContext.MerchantAccountMemberships.AsNoTracking()
+                on ma.FoundingOwnerMembershipId equals (Guid?)mam.Id
+            where ma.Id == merchantAccountId
+                  && ma.Status == MerchantAccountStatus.Active
+                  && ma.FoundingOwnerMembershipId != null
+                  && mam.MerchantAccountId == merchantAccountId
+                  && mam.UserId == user.Id
+                  && mam.Role == MerchantAccountMembershipRole.Owner
+                  && mam.Status == MembershipStatus.Active
+            select mam.Id)
+            .AnyAsync(cancellationToken);
+
+        if (!isDesignatedFounder)
+        {
+            VerifyDummyPassword(command.Password);
+            return new AuthSignInResult(AuthSignInOutcome.Failed);
+        }
+
+        return await VerifyPasswordAndSignInAsync(user, AppRole.MerchantOwner, command, cancellationToken);
     }
 
     public async Task<AuthSignInResult> SignInPlatformAdminAsync(

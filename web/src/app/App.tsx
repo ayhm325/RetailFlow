@@ -44,6 +44,9 @@ const PlatformAdminPage = lazy(() =>
 const StoreAuthPage = lazy(() =>
   import('@/features/auth/pages/StoreAuthPage').then(m => ({ default: m.StoreAuthPage }))
 );
+const PortalLoginPage = lazy(() =>
+  import('@/features/auth/pages/PortalLoginPage').then(m => ({ default: m.PortalLoginPage }))
+);
 const AcceptInvitationPage = lazy(() =>
   import('@/features/auth/pages/AcceptInvitationPage').then(m => ({ default: m.AcceptInvitationPage }))
 );
@@ -244,6 +247,10 @@ function AppShell() {
               user={session.user}
               onNavigate={navigate}
             />
+          )}
+
+          {route.kind === 'portal-login' && (
+            <PortalLoginPage onNavigate={navigate} />
           )}
 
           {route.kind === 'store-auth' && (

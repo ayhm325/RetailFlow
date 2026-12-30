@@ -28,6 +28,22 @@ public static partial class AuthEndpoints
         storeAuth.MapPost("/login", LoginStoreUserAsync)
             .WithName("LoginStoreUser");
 
+        var storeTeamAuth = app.MapGroup("/api/stores/{slug}/merchant/auth")
+            .WithTags("StoreTeamAuth")
+            .WithMetadata(new IdentityScopeMetadata(IdentityScopeType.Store))
+            .WithSensitiveNoStoreCacheControl()
+            .AddEndpointFilter<StoreResolutionEndpointFilter>();
+
+        storeTeamAuth.MapPost("/login", LoginStoreTeamUserAsync)
+            .WithName("LoginStoreTeamUser");
+
+        var companyAuth = app.MapGroup("/api/companies/{companySlug}/auth")
+            .WithTags("CompanyAuth")
+            .WithSensitiveNoStoreCacheControl();
+
+        companyAuth.MapPost("/login", LoginCompanyFoundingOwnerAsync)
+            .WithName("LoginCompanyFoundingOwner");
+
         storeAuth.MapPost("/logout", (Delegate)LogoutAsync)
             .RequireAuthorization()
             .AddEndpointFilter<TenantClaimMatchEndpointFilter>()

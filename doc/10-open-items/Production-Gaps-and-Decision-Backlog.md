@@ -156,3 +156,34 @@
   - `M-04`: `ResolveInteractiveActor` accepts `Guid.Empty` as `claimedActorUserId` while returning the authenticated `current.UserId`.
   - `M-05`: Early `Forbidden` returns in `AuthService.AdminAndInvitations.cs` rely on `await using var tx` disposal rollback rather than explicit `RollbackAsync`.
   - Note on ID collision: Registered as `S2-AUTHZ-F01` to avoid colliding with the historical M0 Risk Register `F-01` (unsafe destination DB cleanup) or `ADR-018-F-01`.
+
+## Identity Exclusivity & Four-Portal Separation (`ADR-024` Draft — `2026-12-30`, Documentation Only)
+
+- **Status:** `Proposed — Pending Owner Approval` (NO code, schema, migration, or CI changes authorized). Architecture & invariants: [ADR-024](../02-architecture/adr/ADR-024-Identity-Exclusivity-and-Four-Portal-Separation.md) and [Identity-Exclusivity-and-Portal-Architecture.md](../06-security/Identity-Exclusivity-and-Portal-Architecture.md).
+- **Confirmed Findings on `9b887c4` (Open — Pending Remediation):**
+  - `PORTAL-F01` (**High**, HTTP-exposed): `PlatformMerchantAccountService.CreateAsync` (`:225-232`) resolves `FoundingOwnerEmail` via `.FirstOrDefaultAsync()` with no ambiguity check, no `EmailConfirmed`, and no category check.
+  - `PORTAL-F02` (**High**, direct service-layer): `StoreMembershipService.cs` (`0` `IsActive` hits) does not revalidate `AspNetUsers.IsActive` for interactive mutations.
+  - `PORTAL-F03` (**High/Med**): `MerchantAccountInvitationService` calls `MerchantInvitationPolicy.IsAllowedContract` only in `AcceptForExistingUserAsync`, not in `CreateAsync`/`ResendAsync`.
+  - `PORTAL-F04` (**Medium**): `MerchantAccountMembershipConfiguration.cs` lacks a filtered unique index preventing multiple active `Owner` memberships per `MerchantAccount`.
+  - `PORTAL-F05` (**High/Med**, direct service-layer): `PlatformMerchantAccountService.ListAsync`/`GetByIdAsync` (`:46-149`) lack `ResolvePlatformAdminActor` + `IsActivePlatformAdminAsync`.
+  - `PORTAL-F06` (**Low/Med**, UI mismatch): `web/src/api/endpoints/merchant/owners.ts` & `MerchantOwnersSection.tsx` still expose `inviteOwner` / `resendOwnerInvitation` calling retired `410 Gone` endpoints.
+- **Unresolved Owner Decisions (MUST NOT be assumed):**
+  - `OD-PORTAL-01`: Multi-store `StoreManager`/`StoreStaff` assignment inside the same `MerchantAccount` vs. strictly 1 store.
+  - `OD-PORTAL-02`: Cookie/auth boundary (single cookie + `portal` claim vs. 4 named cookie schemes vs. separate portal origins).
+  - `OD-PORTAL-03`: Email uniqueness scope (`RequireUniqueEmail = false` per-`UserId` vs. global `NormalizedEmail`).
+  - `OD-PORTAL-04`: Existing data conflict reconciliation policy (Phase 4 strictly precedes Phase 5 enforcing constraints).
+  - `OD-PORTAL-05`: Authoritative persisted identity-category SSoT (discriminator column vs. derived transitional resolver vs. central registry table).
+- **Owner Updates (`2026-12-30` / `2026-12-31`):**
+  - `StoreStaff` onboarding reverted from Direct Add back to **`StoreManager`-issued invitation** (`Store`, `Member`, `StoreStaff`).
+  - `MerchantAccount` profile gains **`Slug`** (required, unique) and **`LogoUrl`** (optional), mirroring `Store`.
+  - **Verified CI on `9b887c4`:** `RetailFlow CI #52786112858` (`15/15` jobs `success`), `Security #52786113319` (`3/3` runnable `success`, `2` PR-only `skipped`).
+- **Additional Independent Audit Blockers (`CO-01`–`CO-05`, `SS-01`–`SS-03`):**
+  - `CO-01` (**Critical**): `ScopedUserStore.cs:347-349, 366-368` treats `Platform`/`SystemProvisioning` solely as `u.StoreId == null` (scope bleed with `Company`).
+  - `CO-02` (**Critical**): `SqlSessionTicketStore.cs:89, 343-347, 433` rejects non-`Store`/`Platform` scopes and lacks `MerchantAccountId` on `SessionTickets`.
+  - `CO-03` (**High**): `RetailFlowCookieEvents.cs` treats `!hasStoreClaim` as `Platform`.
+  - `CO-04` (**High**): `Company` scope needs `/api/company/auth/*` recovery/MFA parity (`ASVS V6.3.4`).
+  - `CO-05` (**High**): `UX_AspNetUsers_Platform_NormalizedEmail` covers all `StoreId IS NULL` rows (both `Platform` and `Company`).
+  - `SS-01` (**High**): `EmailOutboxProcessor.cs:287-333` brands all `StoreId != null` invitations as `StoreManager`.
+  - `SS-02` (**High**): `AuthService.AdminAndInvitations.cs:682, 792` accepts `StoreManager` only — must branch so `StoreStaff` never replaces `StoreManager`.
+  - `SS-03` (**High**): Per-store email uniqueness cannot block cross-store/cross-category conflicts without `OD-PORTAL-03` + `OD-PORTAL-05`.
+- **Hard Gate:** `ADR-023` `OD-5` remains **`Proposed — Pending Owner Decision`**; **Model C Stage 3 remains `PROHIBITED`**.

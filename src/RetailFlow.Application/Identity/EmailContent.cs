@@ -21,7 +21,12 @@ public enum MerchantInvitationEmailKind
     /// <summary>
     /// Account-scoped invitation for the Founding Owner of a merchant company account.
     /// </summary>
-    FoundingOwner = 1
+    FoundingOwner = 1,
+
+    /// <summary>
+    /// Store-scoped invitation for a StoreStaff team member issued by a StoreManager.
+    /// </summary>
+    StoreStaff = 2
 }
 
 /// <summary>

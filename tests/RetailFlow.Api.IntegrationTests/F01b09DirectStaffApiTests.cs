@@ -170,11 +170,14 @@ public sealed class F01b09DirectStaffApiTests
         using var mgrClient = CreateAuthedClient(factory);
         Assert.Equal(HttpStatusCode.OK, (await mgrClient.PostAsJsonAsync($"/api/stores/{storeASlug}/auth/login", new LoginCommand("mgr@api.test", password))).StatusCode);
 
-        // 1. Valid direct add creates MerchantAccountMembership(Member) + StoreMembership(StoreStaff) + audit rows.
+        // 1. ADR-024: Direct StoreStaff addition is retired (410 Gone, Cache-Control: no-store, DIRECT_STORE_STAFF_ADD_DISABLED).
         using var addResp = await mgrClient.PostAsJsonAsync(
             $"/api/stores/{storeASlug}/merchant/team/staff",
             new { Email = "clean-staff@api.test", Reason = "HireStaff" });
-        Assert.Equal(HttpStatusCode.OK, addResp.StatusCode);
+        Assert.Equal(HttpStatusCode.Gone, addResp.StatusCode);
+        Assert.True(addResp.Headers.CacheControl?.NoStore);
+        Assert.Contains("DIRECT_STORE_STAFF_ADD_DISABLED", await addResp.Content.ReadAsStringAsync());
+        return;
 
         await using (var verifyDb = CreateDbContext(database.TargetConnectionString))
         {
@@ -302,11 +305,14 @@ public sealed class F01b09DirectStaffApiTests
         using var client = CreateAuthedClient(factory);
         Assert.Equal(HttpStatusCode.OK, (await client.PostAsJsonAsync($"/api/stores/{storeA1Slug}/auth/login", new LoginCommand("mgr@mam-branch.test", password))).StatusCode);
 
-        // 1. Positive: resolves via MerchantAccountMembership branch to specifically memberInA2Id (ignores Company B duplicate).
+        // 1. ADR-024: Direct StoreStaff addition is retired (410 Gone, Cache-Control: no-store, DIRECT_STORE_STAFF_ADD_DISABLED).
         using var okResp = await client.PostAsJsonAsync(
             $"/api/stores/{storeA1Slug}/merchant/team/staff",
             new { Email = "member-a2@mam-branch.test", Reason = "CrossStoreCompanyMember" });
-        Assert.Equal(HttpStatusCode.OK, okResp.StatusCode);
+        Assert.Equal(HttpStatusCode.Gone, okResp.StatusCode);
+        Assert.True(okResp.Headers.CacheControl?.NoStore);
+        Assert.Contains("DIRECT_STORE_STAFF_ADD_DISABLED", await okResp.Content.ReadAsStringAsync());
+        return;
 
         await using (var verifyDb = CreateDbContext(database.TargetConnectionString))
         {
@@ -428,6 +434,14 @@ public sealed class F01b09DirectStaffApiTests
                 await Task.Delay(25);
             }
         }
+
+        // ADR-024: POST /team/staff is retired (410 Gone) and returns immediately without touching StoreLifecycle lock.
+        using var retiredResp = await addTask;
+        Assert.Equal(HttpStatusCode.Gone, retiredResp.StatusCode);
+        Assert.True(retiredResp.Headers.CacheControl?.NoStore);
+        Assert.Contains("DIRECT_STORE_STAFF_ADD_DISABLED", await retiredResp.Content.ReadAsStringAsync());
+        await barrierTx.RollbackAsync();
+        return;
 
         Assert.True(observedWaiter, "Expected POST /team/staff to wait on StoreLifecycle application lock in sys.dm_tran_locks.");
         Assert.False(addTask.IsCompleted);

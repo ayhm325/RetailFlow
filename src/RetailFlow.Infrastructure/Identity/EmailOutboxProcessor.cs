@@ -298,7 +298,9 @@ public sealed class EmailOutboxProcessor
                             stoppingToken);
                     targetDisplayName = storeName ?? storeSlug;
                     inviteLinkPrefix = $"{baseUrl}/s/{UrlEncoder.Default.Encode(storeSlug)}/accept-invitation";
-                    invitationKind = MerchantInvitationEmailKind.StoreManager;
+                    invitationKind = invitation?.StoreMembershipRole == StoreMembershipRole.StoreStaff
+                        ? MerchantInvitationEmailKind.StoreStaff
+                        : MerchantInvitationEmailKind.StoreManager;
                 }
                 else
                 {

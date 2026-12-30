@@ -4,6 +4,8 @@ import type { StoreType } from '@/api/contracts';
 export interface CompanyAccountDto {
   id: string;
   name: string;
+  slug?: string;
+  logoUrl?: string | null;
   status: number | string;
   foundingOwnerMembershipId: string | null;
 }

@@ -1204,6 +1204,9 @@ namespace RetailFlow.Infrastructure.Persistence.Migrations
                     b.Property<DateTimeOffset>("LastSeenAtUtc")
                         .HasColumnType("datetimeoffset(3)");
 
+                    b.Property<Guid?>("MerchantAccountId")
+                        .HasColumnType("uniqueidentifier");
+
                     b.Property<byte[]>("RowVersion")
                         .IsConcurrencyToken()
                         .ValueGeneratedOnAddOrUpdate()
@@ -1226,6 +1229,8 @@ namespace RetailFlow.Infrastructure.Persistence.Migrations
 
                     b.HasIndex("ExpiresAtUtc")
                         .HasDatabaseName("IX_SessionTickets_ExpiresAtUtc");
+
+                    b.HasIndex("MerchantAccountId");
 
                     b.HasIndex("StoreId");
 
@@ -2594,6 +2599,10 @@ namespace RetailFlow.Infrastructure.Persistence.Migrations
                     b.Property<Guid?>("FoundingOwnerMembershipId")
                         .HasColumnType("uniqueidentifier");
 
+                    b.Property<string>("LogoUrl")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
                     b.Property<string>("Name")
                         .IsRequired()
                         .HasMaxLength(200)
@@ -2605,12 +2614,21 @@ namespace RetailFlow.Infrastructure.Persistence.Migrations
                         .ValueGeneratedOnAddOrUpdate()
                         .HasColumnType("rowversion");
 
+                    b.Property<string>("Slug")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
                     b.Property<short>("Status")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("smallint")
                         .HasDefaultValue((short)1);
 
                     b.HasKey("Id");
+
+                    b.HasIndex("Slug")
+                        .IsUnique()
+                        .HasDatabaseName("UX_MerchantAccounts_Slug");
 
                     b.HasIndex("Id", "FoundingOwnerMembershipId");
 
@@ -2964,6 +2982,11 @@ namespace RetailFlow.Infrastructure.Persistence.Migrations
                     b.Property<bool>("EmailConfirmed")
                         .HasColumnType("bit");
 
+                    b.Property<short>("IdentityCategory")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("smallint")
+                        .HasDefaultValue((short)1);
+
                     b.Property<bool>("IsActive")
                         .HasColumnType("bit");
 
@@ -3043,12 +3066,15 @@ namespace RetailFlow.Infrastructure.Persistence.Migrations
                         .HasDatabaseName("UserNameIndex")
                         .HasFilter("[NormalizedUserName] IS NOT NULL");
 
-                    b.HasIndex("StoreId", "NormalizedEmail")
+                    b.HasIndex("StoreId", "IdentityCategory", "NormalizedEmail")
                         .IsUnique()
-                        .HasDatabaseName("UX_AspNetUsers_StoreId_NormalizedEmail")
+                        .HasDatabaseName("UX_AspNetUsers_StoreId_Category_NormalizedEmail")
                         .HasFilter("[StoreId] IS NOT NULL");
 
-                    b.ToTable("AspNetUsers", (string)null);
+                    b.ToTable("AspNetUsers", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_AspNetUsers_IdentityCategory", "[IdentityCategory] IN (1, 2, 3, 4, 5)");
+                        });
                 });
 
             modelBuilder.Entity("RetailFlow.Infrastructure.Persistence.CartAddOperation", b =>
@@ -3584,6 +3610,12 @@ namespace RetailFlow.Infrastructure.Persistence.Migrations
 
             modelBuilder.Entity("RetailFlow.Domain.Identity.SessionTicket", b =>
                 {
+                    b.HasOne("RetailFlow.Domain.Stores.MerchantAccount", null)
+                        .WithMany()
+                        .HasForeignKey("MerchantAccountId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .HasConstraintName("FK_SessionTickets_MerchantAccounts_MerchantAccountId");
+
                     b.HasOne("RetailFlow.Domain.Stores.Store", null)
                         .WithMany()
                         .HasForeignKey("StoreId")

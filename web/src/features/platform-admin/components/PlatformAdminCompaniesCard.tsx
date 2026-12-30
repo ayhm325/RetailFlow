@@ -53,6 +53,8 @@ export function PlatformAdminCompaniesCard({ isAr }: PlatformAdminCompaniesCardP
   const [detailLoading, setDetailLoading] = useState(false);
 
   const [newName, setNewName] = useState('');
+  const [newSlug, setNewSlug] = useState('');
+  const [newLogoUrl, setNewLogoUrl] = useState('');
   const [newOwnerEmail, setNewOwnerEmail] = useState('');
   const [creating, setCreating] = useState(false);
 
@@ -127,10 +129,14 @@ export function PlatformAdminCompaniesCard({ isAr }: PlatformAdminCompaniesCardP
     try {
       const created = await platformCompaniesApi.create({
         name: newName.trim() || null,
+        slug: newSlug.trim() || null,
+        logoUrl: newLogoUrl.trim() || null,
         foundingOwnerEmail: email,
         reason: 'Created via Platform Admin Console',
       });
       setNewName('');
+      setNewSlug('');
+      setNewLogoUrl('');
       setNewOwnerEmail('');
       setSelectedId(created.id);
       setDetail(created);
@@ -287,6 +293,33 @@ export function PlatformAdminCompaniesCard({ isAr }: PlatformAdminCompaniesCardP
                   placeholder="owner@company.com"
                   disabled={creating}
                   required
+                />
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="pa-company-slug">
+                  {isAr ? 'معرّف الشركة (Slug — اختياري)' : 'Company Slug (optional)'}
+                </Label>
+                <Input
+                  id="pa-company-slug"
+                  dir="ltr"
+                  value={newSlug}
+                  onChange={(e) => setNewSlug(e.target.value)}
+                  placeholder="abc-company"
+                  disabled={creating}
+                />
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="pa-company-logo">
+                  {isAr ? 'رابط الشعار (Logo URL — اختياري)' : 'Logo URL (optional)'}
+                </Label>
+                <Input
+                  id="pa-company-logo"
+                  type="url"
+                  dir="ltr"
+                  value={newLogoUrl}
+                  onChange={(e) => setNewLogoUrl(e.target.value)}
+                  placeholder="https://example.com/logo.png"
+                  disabled={creating}
                 />
               </div>
             </div>

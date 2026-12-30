@@ -199,6 +199,16 @@ public interface IAuthService
         LoginCommand command,
         CancellationToken cancellationToken);
 
+    Task<AuthSignInResult> SignInStoreTeamUserAsync(
+        Guid storeId,
+        LoginCommand command,
+        CancellationToken cancellationToken);
+
+    Task<AuthSignInResult> SignInCompanyFoundingOwnerAsync(
+        Guid merchantAccountId,
+        LoginCommand command,
+        CancellationToken cancellationToken);
+
     Task<AuthSignInResult> SignInPlatformAdminAsync(
         LoginCommand command,
         CancellationToken cancellationToken);

@@ -1,4 +1,5 @@
 using Microsoft.AspNetCore.Identity;
+using RetailFlow.Domain.Identity;
 
 namespace RetailFlow.Infrastructure.Identity;
 
@@ -27,6 +28,11 @@ public sealed class RetailFlowIdentityUser : IdentityUser<Guid>
     public string DisplayName { get; set; } = string.Empty;
 
     public bool IsActive { get; set; } = true;
+
+    /// <summary>
+    /// Authoritative mutually exclusive identity category (ADR-024 / OD-PORTAL-05).
+    /// </summary>
+    public IdentityCategory IdentityCategory { get; set; } = IdentityCategory.Customer;
 
     public DateTimeOffset CreatedAtUtc { get; set; }
 

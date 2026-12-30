@@ -10,8 +10,6 @@ import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
-import { FormField } from '@/components/ui/form-field';
-import { Input } from '@/components/ui/input';
 import { Skeleton } from '@/components/ui/skeleton';
 import {
   Table,
@@ -48,7 +46,6 @@ export function MerchantOwnersSection({ slug, currentUserId }: MerchantOwnersSec
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
-  const [inviteEmail, setInviteEmail] = useState('');
   const [totpCode, setTotpCode] = useState('');
 
   const loading = settledKey !== requestKey;
@@ -108,27 +105,6 @@ export function MerchantOwnersSection({ slug, currentUserId }: MerchantOwnersSec
     }
   };
 
-  const handleInvite = (e: React.FormEvent) => {
-    e.preventDefault();
-    const email = inviteEmail.trim();
-    const code = totpCode.trim();
-    if (!email || !code) {
-      setError(
-        isAr
-          ? 'يرجى إدخال البريد الإلكتروني ورمز التحقق (TOTP).'
-          : 'Email and fresh authenticator code (TOTP) are required.',
-      );
-      return;
-    }
-    void runAction(
-      async () => {
-        await merchantApi.inviteOwner(slug, email, code);
-        setInviteEmail('');
-      },
-      isAr ? 'تم إرسال دعوة المالك الجديد.' : 'Owner invitation sent.',
-    );
-  };
-
   return (
     <div className="space-y-6">
       <MerchantPageHeader
@@ -166,46 +142,10 @@ export function MerchantOwnersSection({ slug, currentUserId }: MerchantOwnersSec
           </CardTitle>
           <CardDescription>
             {isAr
-              ? 'مطلوب لدعوة مالك جديد، إعادة إرسال دعوة، تعطيل مالك، أو إعادة تفعيل مالك. لا تُقبل رموز الاسترداد.'
-              : 'Required to invite, resend invitations, deactivate, or reactivate owners. Recovery codes are not accepted.'}
+              ? 'تم إيقاف دعوات الملاك الإضافيين نهائياً. يمكنك فقط إلغاء الدعوات القديمة المعلّقة للتنظيف.'
+              : 'Additional Owner invitations are permanently disabled. Only revoking legacy pending invitations remains available for cleanup.'}
           </CardDescription>
         </CardHeader>
-        <CardContent>
-          <form onSubmit={handleInvite} className="grid gap-3 sm:grid-cols-3">
-            <FormField
-              id="ownerInviteEmail"
-              label={isAr ? 'البريد الإلكتروني للمدعو' : 'Invitee Email'}
-            >
-              <Input
-                type="email"
-                dir="ltr"
-                value={inviteEmail}
-                onChange={e => setInviteEmail(e.target.value)}
-                placeholder="co-owner@example.com"
-                autoComplete="off"
-              />
-            </FormField>
-            <FormField
-              id="ownerTotpCode"
-              label={isAr ? 'رمز TOTP الحديث' : 'Fresh TOTP Code'}
-            >
-              <Input
-                inputMode="numeric"
-                dir="ltr"
-                className="tabular-nums"
-                value={totpCode}
-                onChange={e => setTotpCode(e.target.value)}
-                placeholder="123456"
-                autoComplete="one-time-code"
-              />
-            </FormField>
-            <div className="flex items-end">
-              <Button type="submit" disabled={busy} className="w-full">
-                {isAr ? 'دعوة مالك' : 'Invite Owner'}
-              </Button>
-            </div>
-          </form>
-        </CardContent>
       </Card>
 
       <Card>
@@ -424,22 +364,6 @@ export function MerchantOwnersSection({ slug, currentUserId }: MerchantOwnersSec
                               <Button
                                 type="button"
                                 size="sm"
-                                variant="outline"
-                                disabled={busy || !totpCode.trim()}
-                                onClick={() =>
-                                  void runAction(
-                                    async () => {
-                                      await merchantApi.resendOwnerInvitation(slug, inv.id, totpCode.trim());
-                                    },
-                                    isAr ? 'تمت إعادة إرسال الدعوة.' : 'Invitation resent.',
-                                  )
-                                }
-                              >
-                                {isAr ? 'إعادة إرسال' : 'Resend'}
-                              </Button>
-                              <Button
-                                type="button"
-                                size="sm"
                                 variant="destructive"
                                 disabled={busy}
                                 onClick={() =>
@@ -480,23 +404,6 @@ export function MerchantOwnersSection({ slug, currentUserId }: MerchantOwnersSec
                       </div>
                       {inv.status === 'Pending' && (
                         <div className="flex gap-2">
-                          <Button
-                            type="button"
-                            size="sm"
-                            variant="outline"
-                            className="min-h-11 flex-1"
-                            disabled={busy || !totpCode.trim()}
-                            onClick={() =>
-                              void runAction(
-                                async () => {
-                                  await merchantApi.resendOwnerInvitation(slug, inv.id, totpCode.trim());
-                                },
-                                isAr ? 'تمت إعادة إرسال الدعوة.' : 'Invitation resent.',
-                              )
-                            }
-                          >
-                            {isAr ? 'إعادة إرسال' : 'Resend'}
-                          </Button>
                           <Button
                             type="button"
                             size="sm"

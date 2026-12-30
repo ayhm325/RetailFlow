@@ -237,38 +237,20 @@ describe('MerchantOwnersSection', () => {
     expect(screen.queryByText('Stale Store A Owner')).not.toBeInTheDocument();
   });
 
-  it('refreshes owners and invitations after a successful invite mutation', async () => {
-    mockedApi.getOwners
-      .mockResolvedValueOnce([makeOwner('owner-1', 'Alice Owner', 'alice@example.com')])
-      .mockResolvedValueOnce([makeOwner('owner-1', 'Alice Owner', 'alice@example.com')]);
-    mockedApi.getOwnerInvitations
-      .mockResolvedValueOnce([])
-      .mockResolvedValueOnce([makeInvitation('inv-2', 'new-owner@example.com')]);
-    mockedApi.inviteOwner.mockResolvedValueOnce(makeInvitation('inv-2', 'new-owner@example.com'));
+  it('hides retired Additional Owner invite and resend controls while keeping revoke (F06)', async () => {
+    mockedApi.getOwners.mockResolvedValue([makeOwner('owner-1', 'Alice Owner', 'alice@example.com')]);
+    mockedApi.getOwnerInvitations.mockResolvedValue([makeInvitation('inv-2', 'legacy-owner@example.com')]);
 
     renderSection('demo-store', 'owner-1');
 
     await waitFor(() => {
       expect(screen.getByText('Alice Owner')).toBeInTheDocument();
+      expect(screen.getByText('legacy-owner@example.com')).toBeInTheDocument();
     });
 
-    const emailInput = screen.getByLabelText(/Invitee Email|البريد الإلكتروني للمدعو/);
-    const totpInput = screen.getByLabelText(/Fresh TOTP Code|رمز TOTP الحديث/);
-    fireEvent.change(emailInput, { target: { value: 'new-owner@example.com' } });
-    fireEvent.change(totpInput, { target: { value: '123456' } });
-    fireEvent.click(screen.getByRole('button', { name: /Invite Owner|دعوة مالك/ }));
-
-    await waitFor(() => {
-      expect(mockedApi.inviteOwner).toHaveBeenCalledWith(
-        'demo-store',
-        'new-owner@example.com',
-        '123456',
-      );
-      expect(mockedApi.getOwners).toHaveBeenCalledTimes(2);
-      expect(screen.getByText('new-owner@example.com')).toBeInTheDocument();
-      expect(screen.getByRole('status')).toBeInTheDocument();
-    });
-    expect(totpInput).toHaveValue('');
+    expect(screen.queryByRole('button', { name: /Invite Owner|دعوة مالك/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Resend|إعادة إرسال/ })).not.toBeInTheDocument();
+    expect(screen.getAllByRole('button', { name: /Revoke|إلغاء/ }).length).toBeGreaterThan(0);
   });
 
   it('does not refetch owners or invitations when toggling locale', async () => {

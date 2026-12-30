@@ -33,9 +33,36 @@ export interface AddStoreStaffPayload {
   reason?: string;
 }
 
+export interface StoreStaffInvitationDto {
+  id: string;
+  intendedEmail: string;
+  status: string;
+  createdAtUtc: string;
+  expiresAtUtc: string;
+  acceptedAtUtc?: string | null;
+  revokedAtUtc?: string | null;
+}
+
 export const merchantTeamApi = {
   getTeam: (slug: string, signal?: AbortSignal) =>
     apiRequest<StoreTeamDto>(`/api/stores/${enc(slug)}/merchant/team`, { signal }),
+
+  getInvitations: (slug: string, signal?: AbortSignal) =>
+    apiRequest<StoreStaffInvitationDto[]>(`/api/stores/${enc(slug)}/merchant/team/invitations`, {
+      signal,
+    }),
+
+  inviteStaff: (slug: string, email: string) =>
+    apiRequest<StoreStaffInvitationDto>(`/api/stores/${enc(slug)}/merchant/team/invitations`, {
+      method: 'POST',
+      body: { email },
+    }),
+
+  revokeInvitation: (slug: string, invitationId: string) =>
+    apiRequest<void>(
+      `/api/stores/${enc(slug)}/merchant/team/invitations/${enc(invitationId)}/revoke`,
+      { method: 'POST' },
+    ),
 
   addStaff: (slug: string, payload: AddStoreStaffPayload) =>
     apiRequest<StoreTeamMemberDto>(`/api/stores/${enc(slug)}/merchant/team/staff`, {

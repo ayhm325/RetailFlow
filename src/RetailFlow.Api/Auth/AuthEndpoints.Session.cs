@@ -161,6 +161,146 @@ public static partial class AuthEndpoints
         return TypedResults.Ok(result.User);
     }
 
+    private static async Task<IResult> LoginStoreTeamUserAsync(
+        LoginCommand command,
+        HttpContext httpContext,
+        IStoreRequestContextAccessor storeContextAccessor,
+        IAccountRateLimiter accountRateLimiter,
+        IAuthService authService,
+        IDataProtectionProvider dataProtectionProvider,
+        ILoggerFactory loggerFactory,
+        CancellationToken cancellationToken)
+    {
+        if (httpContext.User.Identity?.IsAuthenticated == true)
+        {
+            return ConflictActiveSessionRequired();
+        }
+
+        var store = storeContextAccessor.Current
+            ?? throw new InvalidOperationException("Store context was not resolved.");
+
+        await accountRateLimiter.EnforceAsync(
+            "login",
+            store.StoreSlug,
+            command.Email,
+            httpContext.Connection.RemoteIpAddress?.ToString(),
+            cancellationToken);
+
+        var logger = loggerFactory.CreateLogger("RetailFlow.Audit.Auth");
+        var result = await authService.SignInStoreTeamUserAsync(store.StoreId, command, cancellationToken);
+        if (result.Outcome == AuthSignInOutcome.MfaEnrollmentRequired && result.MfaChallenge is not null)
+        {
+            MfaChallengeCookieHelper.IssueCookie(httpContext, dataProtectionProvider, result.MfaChallenge);
+            return TypedResults.Ok(new
+            {
+                mfaChallengeRequired = true,
+                mfaChallengeType = "enrollment",
+                expiresAtUtc = result.MfaChallenge.ExpiresAtUtc
+            });
+        }
+
+        if (result.Outcome == AuthSignInOutcome.RequiresTwoFactor && result.MfaChallenge is not null)
+        {
+            MfaChallengeCookieHelper.IssueCookie(httpContext, dataProtectionProvider, result.MfaChallenge);
+            return TypedResults.Ok(new
+            {
+                mfaChallengeRequired = true,
+                mfaChallengeType = "verification",
+                expiresAtUtc = result.MfaChallenge.ExpiresAtUtc
+            });
+        }
+
+        if (result.Outcome != AuthSignInOutcome.Succeeded || result.User is null)
+        {
+            logger.LogWarning("Audit: StoreTeamLoginFailed StoreId={StoreId} Outcome={Outcome}", store.StoreId, result.Outcome);
+            return MapFailedSignIn(result.Outcome);
+        }
+
+        MfaChallengeCookieHelper.DeleteCookie(httpContext);
+        logger.LogInformation("Audit: StoreTeamLoginSucceeded StoreId={StoreId} UserId={UserId}", store.StoreId, result.User.UserId);
+        return TypedResults.Ok(result.User);
+    }
+
+    private static async Task<IResult> LoginCompanyFoundingOwnerAsync(
+        string companySlug,
+        LoginCommand command,
+        HttpContext httpContext,
+        RetailFlow.Infrastructure.Persistence.RetailFlowDbContext db,
+        RetailFlow.Infrastructure.Identity.IIdentityLookupScopeAccessor scopeAccessor,
+        IAccountRateLimiter accountRateLimiter,
+        IAuthService authService,
+        ILoggerFactory loggerFactory,
+        CancellationToken cancellationToken)
+    {
+        if (httpContext.User.Identity?.IsAuthenticated == true)
+        {
+            return ConflictActiveSessionRequired();
+        }
+
+        var normalizedSlug = companySlug?.Trim().ToLowerInvariant() ?? string.Empty;
+        if (string.IsNullOrWhiteSpace(normalizedSlug))
+        {
+            return TypedResults.NotFound();
+        }
+
+        await accountRateLimiter.EnforceAsync(
+            "login",
+            $"company:{normalizedSlug}",
+            command.Email,
+            httpContext.Connection.RemoteIpAddress?.ToString(),
+            cancellationToken);
+
+        var account = await Microsoft.EntityFrameworkCore.EntityFrameworkQueryableExtensions.SingleOrDefaultAsync(
+            Microsoft.EntityFrameworkCore.EntityFrameworkQueryableExtensions.AsNoTracking(db.MerchantAccounts),
+            a => a.Slug == normalizedSlug && a.Status == RetailFlow.Domain.Stores.MerchantAccountStatus.Active,
+            cancellationToken);
+
+        if (account is null)
+        {
+            return MapFailedSignIn(AuthSignInOutcome.Failed);
+        }
+
+        scopeAccessor.SetCurrent(RetailFlow.Infrastructure.Identity.IdentityLookupScope.ForCompany(account.Id));
+
+        var logger = loggerFactory.CreateLogger("RetailFlow.Audit.Auth");
+        var result = await authService.SignInCompanyFoundingOwnerAsync(account.Id, command, cancellationToken);
+
+        if (result.Outcome == AuthSignInOutcome.MfaEnrollmentRequired && result.User is not null)
+        {
+            logger.LogInformation(
+                "Audit: CompanyFoundingOwnerMfaEnrollmentRequired MerchantAccountId={MerchantAccountId} UserId={UserId}",
+                account.Id,
+                result.User.UserId);
+            return TypedResults.Ok(new
+            {
+                result.User.UserId,
+                MerchantAccountId = account.Id,
+                CompanySlug = account.Slug,
+                result.User.Email,
+                result.User.DisplayName,
+                result.User.Role,
+                MfaEnrollmentRequired = true
+            });
+        }
+
+        if (result.Outcome != AuthSignInOutcome.Succeeded || result.User is null)
+        {
+            logger.LogWarning("Audit: CompanyLoginFailed MerchantAccountId={MerchantAccountId} Outcome={Outcome}", account.Id, result.Outcome);
+            return MapFailedSignIn(result.Outcome);
+        }
+
+        logger.LogInformation("Audit: CompanyLoginSucceeded MerchantAccountId={MerchantAccountId} UserId={UserId}", account.Id, result.User.UserId);
+        return TypedResults.Ok(new
+        {
+            result.User.UserId,
+            MerchantAccountId = account.Id,
+            CompanySlug = account.Slug,
+            result.User.Email,
+            result.User.DisplayName,
+            result.User.Role
+        });
+    }
+
     private static async Task<IResult> LoginPlatformAdminAsync(
         LoginCommand command,
         HttpContext httpContext,

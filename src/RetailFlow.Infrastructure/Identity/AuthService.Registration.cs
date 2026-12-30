@@ -59,6 +59,7 @@ public sealed partial class AuthService
             Email = trimmedEmail,
             DisplayName = command.DisplayName.Trim(),
             StoreId = storeId,
+            IdentityCategory = IdentityCategory.Customer,
             IsActive = true,
             EmailConfirmed = false,
             CreatedAtUtc = _timeProvider.GetUtcNow(),
@@ -79,8 +80,19 @@ public sealed partial class AuthService
             }
         }
 
-        var existing = await _userManager.FindByEmailAsync(trimmedEmail);
-        if (existing is not null)
+        // Multiple Scoped Identities (ADR-024): block duplicate Customer in the same store
+        // and strictly block PlatformAdmin email reuse across categories.
+        var normalizedEmail = trimmedEmail.ToUpperInvariant();
+        var conflicts = await _dbContext.Users
+            .AsNoTracking()
+            .AnyAsync(u =>
+                (u.StoreId == storeId &&
+                 u.IdentityCategory == IdentityCategory.Customer &&
+                 u.NormalizedEmail == normalizedEmail) ||
+                (u.IdentityCategory == IdentityCategory.PlatformAdmin &&
+                 u.NormalizedEmail == normalizedEmail),
+                cancellationToken);
+        if (conflicts)
         {
             return null;
         }
@@ -174,6 +186,7 @@ public sealed partial class AuthService
                 Email = command.Email?.Trim() ?? string.Empty,
                 DisplayName = command.DisplayName?.Trim() ?? string.Empty,
                 StoreId = storeId,
+                IdentityCategory = IdentityCategory.StoreManager,
                 IsActive = true,
                 EmailConfirmed = false,
                 CreatedAtUtc = _timeProvider.GetUtcNow(),

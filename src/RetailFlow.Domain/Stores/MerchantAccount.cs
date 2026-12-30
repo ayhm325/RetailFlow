@@ -9,17 +9,24 @@ namespace RetailFlow.Domain.Stores;
 public sealed class MerchantAccount
 {
     public const int MaxNameLength = 200;
+    public const int MaxSlugLength = 100;
+    public const int MaxLogoUrlLength = 500;
     public const int MinStatusReasonLength = 5;
     public const int MaxStatusReasonLength = 500;
 
     private MerchantAccount()
     {
         Name = string.Empty;
+        Slug = string.Empty;
     }
 
     public Guid Id { get; private set; }
 
     public string Name { get; private set; }
+
+    public string Slug { get; private set; }
+
+    public string? LogoUrl { get; private set; }
 
     public MerchantAccountStatus Status { get; private set; } = MerchantAccountStatus.Active;
 
@@ -37,7 +44,9 @@ public sealed class MerchantAccount
         Guid id,
         string name,
         DateTimeOffset createdAtUtc,
-        MerchantAccountStatus status = MerchantAccountStatus.Active)
+        MerchantAccountStatus status = MerchantAccountStatus.Active,
+        string? slug = null,
+        string? logoUrl = null)
     {
         if (id == Guid.Empty)
         {
@@ -62,13 +71,78 @@ public sealed class MerchantAccount
             throw new ArgumentException("Invalid merchant account status.", nameof(status));
         }
 
+        var normalizedSlug = string.IsNullOrWhiteSpace(slug)
+            ? $"company-{id.ToString("N")[..12]}"
+            : NormalizeSlug(slug);
+        var normalizedLogoUrl = NormalizeLogoUrl(logoUrl);
+
         return new MerchantAccount
         {
             Id = id,
             Name = trimmedName,
+            Slug = normalizedSlug,
+            LogoUrl = normalizedLogoUrl,
             Status = status,
             CreatedAtUtc = createdAtUtc.ToUniversalTime()
         };
+    }
+
+    public static string NormalizeSlug(string slug)
+    {
+        if (string.IsNullOrWhiteSpace(slug))
+        {
+            throw new ArgumentException("MerchantAccount slug is required.", nameof(slug));
+        }
+
+        var normalized = slug.Trim().ToLowerInvariant();
+        if (normalized.Length > MaxSlugLength)
+        {
+            throw new ArgumentException(
+                $"MerchantAccount slug cannot exceed {MaxSlugLength} characters.",
+                nameof(slug));
+        }
+
+        if (!System.Text.RegularExpressions.Regex.IsMatch(normalized, "^[a-z0-9]+(?:-[a-z0-9]+)*$"))
+        {
+            throw new ArgumentException(
+                "MerchantAccount slug may contain only lowercase letters, digits, and single hyphens.",
+                nameof(slug));
+        }
+
+        return normalized;
+    }
+
+    public static string? NormalizeLogoUrl(string? logoUrl)
+    {
+        if (string.IsNullOrWhiteSpace(logoUrl))
+        {
+            return null;
+        }
+
+        var normalized = logoUrl.Trim();
+        if (normalized.Length > MaxLogoUrlLength ||
+            !Uri.TryCreate(normalized, UriKind.Absolute, out var uri) ||
+            (uri.Scheme != Uri.UriSchemeHttps && uri.Scheme != Uri.UriSchemeHttp))
+        {
+            throw new ArgumentException(
+                $"LogoUrl must be a valid HTTP/HTTPS URL up to {MaxLogoUrlLength} characters.",
+                nameof(logoUrl));
+        }
+
+        return normalized;
+    }
+
+    public void UpdateProfile(string name, string slug, string? logoUrl)
+    {
+        if (Status != MerchantAccountStatus.Active)
+        {
+            throw new InvalidOperationException(
+                $"Cannot update merchant account profile from status '{Status}'.");
+        }
+
+        Rename(name);
+        Slug = NormalizeSlug(slug);
+        LogoUrl = NormalizeLogoUrl(logoUrl);
     }
 
     public void Suspend(string reason)

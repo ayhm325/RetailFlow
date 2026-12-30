@@ -10,7 +10,9 @@ public static partial class PlatformAdminEndpoints
         string? Name = null,
         Guid? FoundingOwnerUserId = null,
         string? Reason = null,
-        string? FoundingOwnerEmail = null);
+        string? FoundingOwnerEmail = null,
+        string? Slug = null,
+        string? LogoUrl = null);
 
     public sealed record DesignateFoundingOwnerHttpRequest(
         Guid MembershipId,
@@ -57,7 +59,9 @@ public static partial class PlatformAdminEndpoints
                     Name: request.Name,
                     FoundingOwnerUserId: request.FoundingOwnerUserId,
                     Reason: request.Reason?.Trim(),
-                    FoundingOwnerEmail: request.FoundingOwnerEmail),
+                    FoundingOwnerEmail: request.FoundingOwnerEmail,
+                    Slug: request.Slug,
+                    LogoUrl: request.LogoUrl),
                 actor,
                 ct);
 
