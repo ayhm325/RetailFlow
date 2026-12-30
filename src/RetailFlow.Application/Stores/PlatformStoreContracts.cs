@@ -264,3 +264,37 @@ public interface IPlatformStoreService
         PlatformAuditActor? actor,
         CancellationToken cancellationToken);
 }
+
+/// <summary>
+/// Merchant-side (Founding Owner / active Owner) store ownership listing and invitation contract.
+/// Strictly separated from PlatformAdmin-only <see cref="IPlatformStoreService"/> (ADR-022 / ADR-023 OD-1 / F01B-03).
+/// </summary>
+public interface IMerchantStoreOwnerInvitationService
+{
+    Task<IReadOnlyList<PlatformMerchantAccountDto>?> ListStoreMerchantsAsync(
+        Guid storeId,
+        CancellationToken cancellationToken);
+
+    Task<IReadOnlyList<PlatformMerchantInvitationDto>?> ListStoreInvitationsAsync(
+        Guid storeId,
+        CancellationToken cancellationToken);
+
+    Task<PlatformMerchantInvitationDto?> CreateMerchantInvitationAsync(
+        Guid storeId,
+        Guid invitedByUserId,
+        CreateMerchantInvitationCommand command,
+        PlatformAuditActor? actor,
+        CancellationToken cancellationToken);
+
+    Task<PlatformMerchantInvitationDto?> ResendMerchantInvitationAsync(
+        Guid storeId,
+        Guid invitationId,
+        PlatformAuditActor? actor,
+        CancellationToken cancellationToken);
+
+    Task<bool> RevokeMerchantInvitationAsync(
+        Guid storeId,
+        Guid invitationId,
+        PlatformAuditActor? actor,
+        CancellationToken cancellationToken);
+}

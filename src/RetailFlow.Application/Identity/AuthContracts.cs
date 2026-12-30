@@ -151,6 +151,19 @@ public interface IRetailFlowEmailSender
         Guid outboxMessageId,
         CancellationToken cancellationToken) =>
         SendMerchantInvitationAsync(toEmail, storeName, invitationLink, cancellationToken);
+
+    /// <summary>
+    /// Sends an outbox-backed merchant invitation rendered for the approved invitation kind
+    /// (<see cref="MerchantInvitationEmailKind.FoundingOwner"/> or <see cref="MerchantInvitationEmailKind.StoreManager"/>).
+    /// </summary>
+    Task SendMerchantInvitationAsync(
+        string toEmail,
+        string targetName,
+        string invitationLink,
+        MerchantInvitationEmailKind kind,
+        Guid outboxMessageId,
+        CancellationToken cancellationToken) =>
+        SendMerchantInvitationAsync(toEmail, targetName, invitationLink, outboxMessageId, cancellationToken);
 }
 
 public sealed record AcceptMerchantInvitationCommand(
@@ -196,10 +209,6 @@ public interface IAuthService
         string email,
         string displayName,
         string password,
-        CancellationToken cancellationToken);
-
-    Task<bool> DeactivateUserAsync(
-        Guid userId,
         CancellationToken cancellationToken);
 
     Task<AccountGovernanceStatus> DeactivateMerchantOwnerAsync(

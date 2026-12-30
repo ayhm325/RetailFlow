@@ -245,6 +245,19 @@ public sealed class RetailFlowExceptionHandler : IExceptionHandler
                 isWarning: true);
         }
 
+        if (exception is UnauthorizedAccessException)
+        {
+            return await WriteProblemDetailsAsync(
+                httpContext,
+                exception,
+                StatusCodes.Status403Forbidden,
+                "Forbidden",
+                "You are not authorized to perform this operation.",
+                "forbidden",
+                traceId,
+                isWarning: true);
+        }
+
         if (exception is StoreOperationException storeEx)
         {
             return await WriteProblemDetailsAsync(

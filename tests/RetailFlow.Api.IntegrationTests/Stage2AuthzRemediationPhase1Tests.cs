@@ -124,6 +124,7 @@ public sealed class Stage2AuthzRemediationPhase1Tests
 
         var (accountId, store1Id, store2Id) = await SeedAccountAndTwoStoresAsync(db, "p1-inv");
         var owner1Id = await SeedUserAsync(db, store1Id, "owner1@p1inv.test");
+        var nonFoOwnerId = await SeedUserAsync(db, store1Id, "nonfo@p1inv.test");
         var inviteeId = await SeedUserAsync(db, store1Id, "invitee@p1inv.test");
 
         IMerchantMembershipSystemProvisioning acctProv = new MerchantMembershipService(db, TimeProvider.System);
@@ -132,36 +133,41 @@ public sealed class Stage2AuthzRemediationPhase1Tests
         var invSvc = new MerchantAccountInvitationService(db, new EphemeralDataProtectionProvider(), TimeProvider.System, storeSvc);
 
         var owner1Am = (await acctProv.CreateForSystemProvisioningAsync(accountId, owner1Id, MerchantAccountMembershipRole.Owner, owner1Id, "Seed", CancellationToken.None)).Value!;
+        var acct = await db.MerchantAccounts.SingleAsync(a => a.Id == accountId);
+        acct.DesignateInitialFoundingOwner(owner1Am);
+        await db.SaveChangesAsync();
+
+        _ = (await acctProv.CreateForSystemProvisioningAsync(accountId, nonFoOwnerId, MerchantAccountMembershipRole.Owner, owner1Id, "Seed", CancellationToken.None)).Value!;
         Assert.True((await storeProv.AssignForSystemProvisioningAsync(accountId, store1Id, owner1Am.Id, StoreMembershipRole.StoreManager, owner1Id, "Seed", CancellationToken.None)).Succeeded);
 
-        // 1. Unassigned store (store2Id) rejected.
-        var unassigned = await invSvc.CreateAsync(
+        // 1. Standalone StoreStaff invitation is permanently disabled under 2026-12-30 Owner Decision.
+        var staffDisabled = await invSvc.CreateAsync(
             accountId,
             owner1Id,
             new CreateMerchantAccountInvitationRequest("new@p1inv.test", MerchantInvitationScope.Store, MerchantAccountMembershipRole.Member, store2Id, StoreMembershipRole.StoreStaff),
             CancellationToken.None);
-        Assert.False(unassigned.Succeeded);
-        Assert.Equal("Forbidden", unassigned.ErrorCode);
+        Assert.False(staffDisabled.Succeeded);
+        Assert.Equal("StoreStaffInvitationDisabled", staffDisabled.ErrorCode);
 
         // 2. Self-invitation rejected.
         var selfInv = await invSvc.CreateAsync(
             accountId,
             owner1Id,
-            new CreateMerchantAccountInvitationRequest("owner1@p1inv.test", MerchantInvitationScope.Store, MerchantAccountMembershipRole.Member, store1Id, StoreMembershipRole.StoreStaff),
+            new CreateMerchantAccountInvitationRequest("owner1@p1inv.test", MerchantInvitationScope.Store, MerchantAccountMembershipRole.Member, store1Id, StoreMembershipRole.StoreManager),
             CancellationToken.None);
         Assert.False(selfInv.Succeeded);
         Assert.Equal("SelfInvitationForbidden", selfInv.ErrorCode);
 
-        // 3. Granting StoreManager via store invitation rejected.
-        var mgrInv = await invSvc.CreateAsync(
+        // 3. Non-Founding-Owner cannot issue StoreManager invitation (founding_owner_required).
+        var nonFoMgrInv = await invSvc.CreateAsync(
             accountId,
-            owner1Id,
+            nonFoOwnerId,
             new CreateMerchantAccountInvitationRequest("newmgr@p1inv.test", MerchantInvitationScope.Store, MerchantAccountMembershipRole.Member, store1Id, StoreMembershipRole.StoreManager),
             CancellationToken.None);
-        Assert.False(mgrInv.Succeeded);
-        Assert.Equal("StoreManagerGrantForbidden", mgrInv.ErrorCode);
+        Assert.False(nonFoMgrInv.Succeeded);
+        Assert.Equal(MerchantGovernanceErrors.FoundingOwnerRequired, nonFoMgrInv.ErrorCode);
 
-        // 4. Valid StoreStaff invite succeeds; if invitee already has a Revoked StoreMembership, acceptance MUST fail closed.
+        // 4. Valid StoreManager invite from designated Founding Owner succeeds; if invitee already has a Revoked StoreMembership, acceptance MUST fail closed.
         var owner1StoreSvc = new StoreMembershipService(db, TimeProvider.System, TestCurrentActorAccessor.ForUser(owner1Id));
         var inviteeAm = (await acctProv.CreateForSystemProvisioningAsync(accountId, inviteeId, MerchantAccountMembershipRole.Member, owner1Id, "Seed", CancellationToken.None)).Value!;
         var inviteeSm = (await storeProv.AssignForSystemProvisioningAsync(accountId, store1Id, inviteeAm.Id, StoreMembershipRole.StoreStaff, owner1Id, "Seed", CancellationToken.None)).Value!;
@@ -170,9 +176,9 @@ public sealed class Stage2AuthzRemediationPhase1Tests
         var validInv = await invSvc.CreateAsync(
             accountId,
             owner1Id,
-            new CreateMerchantAccountInvitationRequest("invitee@p1inv.test", MerchantInvitationScope.Store, MerchantAccountMembershipRole.Member, store1Id, StoreMembershipRole.StoreStaff),
+            new CreateMerchantAccountInvitationRequest("invitee@p1inv.test", MerchantInvitationScope.Store, MerchantAccountMembershipRole.Member, store1Id, StoreMembershipRole.StoreManager),
             CancellationToken.None);
-        Assert.True(validInv.Succeeded, $"Expected valid StoreStaff invite, got {validInv.ErrorCode}: {validInv.ErrorMessage}");
+        Assert.True(validInv.Succeeded, $"Expected valid StoreManager invite, got {validInv.ErrorCode}: {validInv.ErrorMessage}");
 
         var accept = await invSvc.AcceptForExistingUserAsync(validInv.Value!.RawToken, inviteeId, CancellationToken.None);
         Assert.False(accept.Succeeded);
@@ -187,46 +193,48 @@ public sealed class Stage2AuthzRemediationPhase1Tests
         await using var db = CreateDbContext(database.TargetConnectionString);
         await db.Database.MigrateAsync();
 
-        var (accountId, store1Id, _) = await SeedAccountAndTwoStoresAsync(db, "p1-inv2");
+        var (accountId, store1Id, store2Id) = await SeedAccountAndTwoStoresAsync(db, "p1-inv2");
         var ownerId = await SeedUserAsync(db, store1Id, "owner@p1inv2.test");
         var brandNewUserId = await SeedUserAsync(db, store1Id, "brandnew@p1inv2.test");
-        var secondUserId = await SeedUserAsync(db, store1Id, "second@p1inv2.test");
+        var secondUserId = await SeedUserAsync(db, store2Id, "second@p1inv2.test");
 
         IMerchantMembershipSystemProvisioning acctProv = new MerchantMembershipService(db, TimeProvider.System);
         var storeSvc = new StoreMembershipService(db, TimeProvider.System, TestCurrentActorAccessor.ForUser(ownerId));
-        IStoreMembershipSystemProvisioning storeProv = storeSvc;
         var invSvc = new MerchantAccountInvitationService(db, new EphemeralDataProtectionProvider(), TimeProvider.System, storeSvc);
 
         var ownerAm = (await acctProv.CreateForSystemProvisioningAsync(accountId, ownerId, MerchantAccountMembershipRole.Owner, ownerId, "Seed", CancellationToken.None)).Value!;
-        var ownerSm = (await storeProv.AssignForSystemProvisioningAsync(accountId, store1Id, ownerAm.Id, StoreMembershipRole.StoreManager, ownerId, "Seed", CancellationToken.None)).Value!;
+        var acct = await db.MerchantAccounts.SingleAsync(a => a.Id == accountId);
+        acct.DesignateInitialFoundingOwner(ownerAm);
+        await db.SaveChangesAsync();
 
-        // 1. Brand-new user with NO prior MerchantAccountMembership accepts StoreStaff invite cleanly.
+        // 1. Brand-new user with NO prior MerchantAccountMembership accepts StoreManager invite cleanly as Member + StoreManager.
         var invNew = await invSvc.CreateAsync(
             accountId,
             ownerId,
-            new CreateMerchantAccountInvitationRequest("brandnew@p1inv2.test", MerchantInvitationScope.Store, MerchantAccountMembershipRole.Member, store1Id, StoreMembershipRole.StoreStaff),
+            new CreateMerchantAccountInvitationRequest("brandnew@p1inv2.test", MerchantInvitationScope.Store, MerchantAccountMembershipRole.Member, store1Id, StoreMembershipRole.StoreManager),
             CancellationToken.None);
-        Assert.True(invNew.Succeeded);
+        Assert.True(invNew.Succeeded, invNew.ErrorMessage);
 
         var acceptNew = await invSvc.AcceptForExistingUserAsync(invNew.Value!.RawToken, brandNewUserId, CancellationToken.None);
         Assert.True(acceptNew.Succeeded, $"Expected brand-new user accept to succeed, got {acceptNew.ErrorCode}: {acceptNew.ErrorMessage}");
-        Assert.Equal(StoreMembershipRole.StoreStaff, acceptNew.Value!.StoreMembership!.Role);
+        Assert.Equal(MerchantAccountMembershipRole.Member, acceptNew.Value!.MerchantAccountMembership.Role);
+        Assert.Equal(StoreMembershipRole.StoreManager, acceptNew.Value!.StoreMembership!.Role);
 
-        // 2. Inviter loses StoreManager on store1Id (demoted to StoreStaff) -> pending invite auto-revokes on accept (IssuerAuthorityLost).
+        // 2. Inviter loses active Founding Owner authority (user deactivated) -> pending invite auto-revokes on accept (IssuerAuthorityLost).
         var invSecond = await invSvc.CreateAsync(
             accountId,
             ownerId,
-            new CreateMerchantAccountInvitationRequest("second@p1inv2.test", MerchantInvitationScope.Store, MerchantAccountMembershipRole.Member, store1Id, StoreMembershipRole.StoreStaff),
+            new CreateMerchantAccountInvitationRequest("second@p1inv2.test", MerchantInvitationScope.Store, MerchantAccountMembershipRole.Member, store2Id, StoreMembershipRole.StoreManager),
             CancellationToken.None);
-        Assert.True(invSecond.Succeeded);
+        Assert.True(invSecond.Succeeded, invSecond.ErrorMessage);
 
-        // Demote ownerSm directly via domain method (ownerId cannot self-demote under F-01 forbidSelfTarget).
-        ownerSm.ChangeRole(StoreMembershipRole.StoreStaff, DateTimeOffset.UtcNow, "DemoteInviter");
-        await db.SaveChangesAsync();
+        await db.Users.Where(u => u.Id == ownerId).ExecuteUpdateAsync(s => s.SetProperty(u => u.IsActive, false));
+        db.ChangeTracker.Clear();
 
         var acceptRevoked = await invSvc.AcceptForExistingUserAsync(invSecond.Value!.RawToken, secondUserId, CancellationToken.None);
         Assert.False(acceptRevoked.Succeeded);
         Assert.Equal("IssuerAuthorityLost", acceptRevoked.ErrorCode);
+        Assert.Equal(MerchantInvitationStatus.Revoked, (await db.MerchantInvitations.AsNoTracking().SingleAsync(i => i.Id == invSecond.Value.Invitation.Id)).Status);
     }
 
     [Fact]
@@ -336,13 +344,16 @@ public sealed class Stage2AuthzRemediationPhase1Tests
 
         var owner1Am = (await acctProv.CreateForSystemProvisioningAsync(account1Id, owner1Id, MerchantAccountMembershipRole.Owner, owner1Id, "Seed", CancellationToken.None)).Value!;
         var ownerNoStoreAm = (await acctProv.CreateForSystemProvisioningAsync(account1Id, ownerNoStoreId, MerchantAccountMembershipRole.Owner, owner1Id, "Seed", CancellationToken.None)).Value!;
+        var edgeAcctInit = await db.MerchantAccounts.SingleAsync(a => a.Id == account1Id);
+        edgeAcctInit.DesignateInitialFoundingOwner(owner1Am);
+        await db.SaveChangesAsync();
         Assert.True((await storeProv.AssignForSystemProvisioningAsync(account1Id, store1Id, owner1Am.Id, StoreMembershipRole.StoreManager, owner1Id, "Seed", CancellationToken.None)).Succeeded);
 
         // 1. Cross-MerchantAccount store invitation is rejected.
         var wrongAcct = await invSvc.CreateAsync(
             account1Id,
             owner1Id,
-            new CreateMerchantAccountInvitationRequest("x@p1edge.test", MerchantInvitationScope.Store, MerchantAccountMembershipRole.Member, otherAccountStoreId, StoreMembershipRole.StoreStaff),
+            new CreateMerchantAccountInvitationRequest("x@p1edge.test", MerchantInvitationScope.Store, MerchantAccountMembershipRole.Member, otherAccountStoreId, StoreMembershipRole.StoreManager),
             CancellationToken.None);
         Assert.False(wrongAcct.Succeeded);
         Assert.Equal("StoreNotFound", wrongAcct.ErrorCode);
@@ -355,18 +366,18 @@ public sealed class Stage2AuthzRemediationPhase1Tests
         var suspInv = await invSvc.CreateAsync(
             account1Id,
             owner1Id,
-            new CreateMerchantAccountInvitationRequest("suspended@p1edge.test", MerchantInvitationScope.Store, MerchantAccountMembershipRole.Member, store1Id, StoreMembershipRole.StoreStaff),
+            new CreateMerchantAccountInvitationRequest("suspended@p1edge.test", MerchantInvitationScope.Store, MerchantAccountMembershipRole.Member, store1Id, StoreMembershipRole.StoreManager),
             CancellationToken.None);
-        Assert.True(suspInv.Succeeded);
+        Assert.True(suspInv.Succeeded, suspInv.ErrorMessage);
 
-        // 3. Resend / Revoke on Store-scoped invite require active StoreManager on target store.
+        // 3. Resend / Revoke on Store-scoped StoreManager invite require designated Founding Owner (uniform Forbidden per OD-2).
         var resendDenied = await invSvc.ResendAsync(account1Id, suspInv.Value!.Invitation.Id, ownerNoStoreId, CancellationToken.None);
         Assert.False(resendDenied.Succeeded);
-        Assert.Equal("Forbidden", resendDenied.ErrorCode);
+        Assert.Equal(MerchantGovernanceErrors.FoundingOwnerRequired, resendDenied.ErrorCode);
 
         var revokeDenied = await invSvc.RevokeAsync(account1Id, suspInv.Value.Invitation.Id, ownerNoStoreId, CancellationToken.None);
         Assert.False(revokeDenied.Succeeded);
-        Assert.Equal("Forbidden", revokeDenied.ErrorCode);
+        Assert.Equal(MerchantGovernanceErrors.FoundingOwnerRequired, revokeDenied.ErrorCode);
 
         var suspAccept = await invSvc.AcceptForExistingUserAsync(suspInv.Value.RawToken, suspendedInviteeId, CancellationToken.None);
         Assert.False(suspAccept.Succeeded);
@@ -374,13 +385,16 @@ public sealed class Stage2AuthzRemediationPhase1Tests
         Assert.Equal(MembershipStatus.Suspended, (await db.StoreMemberships.AsNoTracking().SingleAsync(s => s.Id == suspSm.Id)).Status);
         Assert.Equal(MerchantInvitationStatus.Pending, (await db.MerchantInvitations.AsNoTracking().SingleAsync(i => i.Id == suspInv.Value.Invitation.Id)).Status);
 
+        // Revoke suspInv so we can test duplicate/concurrent StoreManager invitations on store1Id cleanly.
+        Assert.True((await invSvc.RevokeAsync(account1Id, suspInv.Value.Invitation.Id, owner1Id, CancellationToken.None)).Succeeded);
+
         // 4. Duplicate acceptance fails with ConcurrencyConflict.
         var dupInv = await invSvc.CreateAsync(
             account1Id,
             owner1Id,
-            new CreateMerchantAccountInvitationRequest("dup@p1edge.test", MerchantInvitationScope.Store, MerchantAccountMembershipRole.Member, store1Id, StoreMembershipRole.StoreStaff),
+            new CreateMerchantAccountInvitationRequest("dup@p1edge.test", MerchantInvitationScope.Store, MerchantAccountMembershipRole.Member, store1Id, StoreMembershipRole.StoreManager),
             CancellationToken.None);
-        Assert.True(dupInv.Succeeded);
+        Assert.True(dupInv.Succeeded, dupInv.ErrorMessage);
         Assert.True((await invSvc.AcceptForExistingUserAsync(dupInv.Value!.RawToken, dupInviteeId, CancellationToken.None)).Succeeded);
         var dupAgain = await invSvc.AcceptForExistingUserAsync(dupInv.Value.RawToken, dupInviteeId, CancellationToken.None);
         Assert.False(dupAgain.Succeeded);
@@ -390,9 +404,9 @@ public sealed class Stage2AuthzRemediationPhase1Tests
         var concInv = await invSvc.CreateAsync(
             account1Id,
             owner1Id,
-            new CreateMerchantAccountInvitationRequest("conc@p1edge.test", MerchantInvitationScope.Store, MerchantAccountMembershipRole.Member, store1Id, StoreMembershipRole.StoreStaff),
+            new CreateMerchantAccountInvitationRequest("conc@p1edge.test", MerchantInvitationScope.Store, MerchantAccountMembershipRole.Member, store1Id, StoreMembershipRole.StoreManager),
             CancellationToken.None);
-        Assert.True(concInv.Succeeded);
+        Assert.True(concInv.Succeeded, concInv.ErrorMessage);
 
         var concTasks = Enumerable.Range(0, 2).Select(async _ =>
         {
@@ -406,17 +420,16 @@ public sealed class Stage2AuthzRemediationPhase1Tests
         var concAm = await db.MerchantAccountMemberships.AsNoTracking().SingleAsync(m => m.MerchantAccountId == account1Id && m.UserId == concInviteeId);
         Assert.Equal(1, await db.StoreMemberships.AsNoTracking().CountAsync(sm => sm.StoreId == store1Id && sm.MerchantAccountMembershipId == concAm.Id));
 
-        // 6. Inviter losing parent MerchantAccountMembership proactively auto-revokes pending invite
+        // 6. Inviter replaced as Founding Owner & suspended proactively auto-revokes pending invite
         //    (MerchantMembershipService.SuspendAsync -> InvitationAutoRevoked), and acceptance fails closed.
         var pLostInv = await invSvc.CreateAsync(
             account1Id,
             owner1Id,
-            new CreateMerchantAccountInvitationRequest("plost@p1edge.test", MerchantInvitationScope.Store, MerchantAccountMembershipRole.Member, store1Id, StoreMembershipRole.StoreStaff),
+            new CreateMerchantAccountInvitationRequest("plost@p1edge.test", MerchantInvitationScope.Store, MerchantAccountMembershipRole.Member, store1Id, StoreMembershipRole.StoreManager),
             CancellationToken.None);
-        Assert.True(pLostInv.Succeeded);
-        // Designate ownerNoStoreAm as Founding Owner right before suspending owner1Am (after step 3 non-FO denial checks).
+        Assert.True(pLostInv.Succeeded, pLostInv.ErrorMessage);
         var edgeAcct = await db.MerchantAccounts.SingleAsync(a => a.Id == account1Id);
-        edgeAcct.DesignateInitialFoundingOwner(ownerNoStoreAm);
+        edgeAcct.ReplaceFoundingOwner(owner1Am.Id, ownerNoStoreAm);
         await db.SaveChangesAsync();
         Assert.True((await acctSvc.SuspendAsync(owner1Am.Id, ownerNoStoreId, "ParentSuspendedForTest", CancellationToken.None)).Succeeded);
         Assert.Equal(MerchantInvitationStatus.Revoked, (await db.MerchantInvitations.AsNoTracking().SingleAsync(i => i.Id == pLostInv.Value!.Invitation.Id)).Status);
@@ -439,11 +452,11 @@ public sealed class Stage2AuthzRemediationPhase1Tests
         await using var db = CreateDbContext(database.TargetConnectionString);
         await db.Database.MigrateAsync();
 
-        var (accountId, storeId, _) = await SeedAccountAndTwoStoresAsync(db, "p1-lockorder");
+        var (accountId, storeId, store2Id) = await SeedAccountAndTwoStoresAsync(db, "p1-lockorder");
         var ownerId = await SeedUserAsync(db, storeId, "owner@p1lock.test");
         var newInviteeId = await SeedUserAsync(db, storeId, "newinv@p1lock.test");
         var concUserAId = await SeedUserAsync(db, storeId, "conca@p1lock.test");
-        var concUserBId = await SeedUserAsync(db, storeId, "concb@p1lock.test");
+        var concUserBId = await SeedUserAsync(db, store2Id, "concb@p1lock.test");
 
         IMerchantMembershipSystemProvisioning acctProv = new MerchantMembershipService(db, TimeProvider.System);
         var storeSvc = new StoreMembershipService(db, TimeProvider.System);
@@ -451,17 +464,20 @@ public sealed class Stage2AuthzRemediationPhase1Tests
         var dp = new EphemeralDataProtectionProvider();
 
         var ownerAm = (await acctProv.CreateForSystemProvisioningAsync(accountId, ownerId, MerchantAccountMembershipRole.Owner, ownerId, "Setup", CancellationToken.None)).Value!;
+        var lockAcct = await db.MerchantAccounts.SingleAsync(a => a.Id == accountId);
+        lockAcct.DesignateInitialFoundingOwner(ownerAm);
+        await db.SaveChangesAsync();
         Assert.True((await storeProv.AssignForSystemProvisioningAsync(accountId, storeId, ownerAm.Id, StoreMembershipRole.StoreManager, ownerId, "Setup", CancellationToken.None)).Succeeded);
 
         var invSvc = new MerchantAccountInvitationService(db, dp, TimeProvider.System, storeSvc);
 
-        // 1. Capture exact sp_getapplock resource order during NEW-invitee acceptance.
+        // 1. Capture exact sp_getapplock resource order during NEW-invitee StoreManager acceptance.
         var newInv = await invSvc.CreateAsync(
             accountId,
             ownerId,
-            new CreateMerchantAccountInvitationRequest("newinv@p1lock.test", MerchantInvitationScope.Store, MerchantAccountMembershipRole.Member, storeId, StoreMembershipRole.StoreStaff),
+            new CreateMerchantAccountInvitationRequest("newinv@p1lock.test", MerchantInvitationScope.Store, MerchantAccountMembershipRole.Member, storeId, StoreMembershipRole.StoreManager),
             CancellationToken.None);
-        Assert.True(newInv.Succeeded);
+        Assert.True(newInv.Succeeded, newInv.ErrorMessage);
 
         var targetDbName = new Microsoft.Data.SqlClient.SqlConnectionStringBuilder(database.TargetConnectionString).InitialCatalog;
         var capture = new SqlClientAppLockObserver(targetDbName);
@@ -483,25 +499,26 @@ public sealed class Stage2AuthzRemediationPhase1Tests
                 $"Canonical lock order violated: '{capture.Resources[i - 1]}' (L{levels[i - 1]}) acquired before '{capture.Resources[i]}' (L{levels[i]}).");
         }
 
-        // Verify atomic persistence of new account membership, store membership, invitation, and audit rows.
+        // Verify atomic persistence of new account membership (Member, NOT Owner), store membership (StoreManager), invitation, and audit rows.
         var newAm = await db.MerchantAccountMemberships.AsNoTracking().SingleAsync(m => m.MerchantAccountId == accountId && m.UserId == newInviteeId);
         Assert.Equal(MembershipStatus.Active, newAm.Status);
+        Assert.Equal(MerchantAccountMembershipRole.Member, newAm.Role);
         var newSm = await db.StoreMemberships.AsNoTracking().SingleAsync(sm => sm.StoreId == storeId && sm.MerchantAccountMembershipId == newAm.Id);
-        Assert.Equal(StoreMembershipRole.StoreStaff, newSm.Role);
+        Assert.Equal(StoreMembershipRole.StoreManager, newSm.Role);
         Assert.Equal(MerchantInvitationStatus.Accepted, (await db.MerchantInvitations.AsNoTracking().SingleAsync(i => i.Id == newInv.Value!.Invitation.Id)).Status);
         Assert.True(await db.MembershipAuditLogs.AsNoTracking().AnyAsync(a => a.MerchantAccountMembershipId == newAm.Id && a.Action == "MerchantMembershipCreatedByInvitation"));
         Assert.True(await db.MembershipAuditLogs.AsNoTracking().AnyAsync(a => a.StoreMembershipId == newSm.Id && a.Action == "StoreMembershipCreated"));
 
-        // 2. Concurrent acceptance of TWO DIFFERENT invitations targeting the same account and store.
+        // 2. Concurrent acceptance of TWO DIFFERENT StoreManager invitations targeting two stores in the same account.
         var invA = await invSvc.CreateAsync(
             accountId,
             ownerId,
-            new CreateMerchantAccountInvitationRequest("conca@p1lock.test", MerchantInvitationScope.Store, MerchantAccountMembershipRole.Member, storeId, StoreMembershipRole.StoreStaff),
+            new CreateMerchantAccountInvitationRequest("conca@p1lock.test", MerchantInvitationScope.Store, MerchantAccountMembershipRole.Member, storeId, StoreMembershipRole.StoreManager),
             CancellationToken.None);
         var invB = await invSvc.CreateAsync(
             accountId,
             ownerId,
-            new CreateMerchantAccountInvitationRequest("concb@p1lock.test", MerchantInvitationScope.Store, MerchantAccountMembershipRole.Member, storeId, StoreMembershipRole.StoreStaff),
+            new CreateMerchantAccountInvitationRequest("concb@p1lock.test", MerchantInvitationScope.Store, MerchantAccountMembershipRole.Member, store2Id, StoreMembershipRole.StoreManager),
             CancellationToken.None);
         Assert.True(invA.Succeeded && invB.Succeeded);
 
@@ -520,9 +537,8 @@ public sealed class Stage2AuthzRemediationPhase1Tests
         var results = await Task.WhenAll(tA, tB);
         Assert.All(results, r => Assert.True(r.Succeeded, r.ErrorMessage));
         Assert.Equal(2, await db.StoreMemberships.AsNoTracking().CountAsync(sm =>
-            sm.StoreId == storeId &&
-            (sm.MerchantAccountMembershipId == results[0].Value!.MerchantAccountMembership.Id ||
-             sm.MerchantAccountMembershipId == results[1].Value!.MerchantAccountMembership.Id)));
+            (sm.StoreId == storeId && sm.MerchantAccountMembershipId == results[0].Value!.MerchantAccountMembership.Id) ||
+            (sm.StoreId == store2Id && sm.MerchantAccountMembershipId == results[1].Value!.MerchantAccountMembership.Id)));
     }
 
     [Fact]
@@ -662,6 +678,9 @@ public sealed class Stage2AuthzRemediationPhase1Tests
         var dp = new EphemeralDataProtectionProvider();
 
         var ownerAm = (await acctProv.CreateForSystemProvisioningAsync(accountId, ownerId, MerchantAccountMembershipRole.Owner, ownerId, "Setup", CancellationToken.None)).Value!;
+        var l5Acct = await db.MerchantAccounts.SingleAsync(a => a.Id == accountId);
+        l5Acct.DesignateInitialFoundingOwner(ownerAm);
+        await db.SaveChangesAsync();
         Assert.True((await storeProv.AssignForSystemProvisioningAsync(accountId, storeId, ownerAm.Id, StoreMembershipRole.StoreManager, ownerId, "Setup", CancellationToken.None)).Succeeded);
 
         // 1. Existing invitee WITHOUT StoreMembership: canonical lock order holds L3 before L4 and succeeds.
@@ -670,9 +689,9 @@ public sealed class Stage2AuthzRemediationPhase1Tests
         var invNoStore = await invSvc.CreateAsync(
             accountId,
             ownerId,
-            new CreateMerchantAccountInvitationRequest("nostore@p1l5.test", MerchantInvitationScope.Store, MerchantAccountMembershipRole.Member, storeId, StoreMembershipRole.StoreStaff),
+            new CreateMerchantAccountInvitationRequest("nostore@p1l5.test", MerchantInvitationScope.Store, MerchantAccountMembershipRole.Member, storeId, StoreMembershipRole.StoreManager),
             CancellationToken.None);
-        Assert.True(invNoStore.Succeeded);
+        Assert.True(invNoStore.Succeeded, invNoStore.ErrorMessage);
 
         var targetDbName = new Microsoft.Data.SqlClient.SqlConnectionStringBuilder(database.TargetConnectionString).InitialCatalog;
         var captureNoStore = new SqlClientAppLockObserver(targetDbName);
@@ -724,7 +743,7 @@ public sealed class Stage2AuthzRemediationPhase1Tests
         var l6Idx = captureUpgrade.Resources.FindIndex(r => r.StartsWith($"RetailFlow:UserSession:{upgradeUserId:N}", StringComparison.Ordinal));
         Assert.True(l5Idx >= 0 && l6Idx > l5Idx, $"Expected L5 ({l5Idx}) before L6 ({l6Idx}).");
 
-        // 3. Concurrent invitation acceptance vs StoreMembership revocation on the same row:
+        // 3. Concurrent StoreManager invitation acceptance vs StoreMembership revocation on the same row:
         //    serialized cleanly via L5 Exclusive — either revoke wins (accept returns StoreMembershipRevoked & row stays Revoked)
         //    or accept wins (revoke transitions row to Revoked) with zero deadlocks or silent reactivation.
         var raceAm = (await acctProv.CreateForSystemProvisioningAsync(accountId, raceUserId, MerchantAccountMembershipRole.Member, ownerId, "Setup", CancellationToken.None)).Value!;
@@ -732,9 +751,9 @@ public sealed class Stage2AuthzRemediationPhase1Tests
         var raceInv = await invSvc.CreateAsync(
             accountId,
             ownerId,
-            new CreateMerchantAccountInvitationRequest("race@p1l5.test", MerchantInvitationScope.Store, MerchantAccountMembershipRole.Member, storeId, StoreMembershipRole.StoreStaff),
+            new CreateMerchantAccountInvitationRequest("race@p1l5.test", MerchantInvitationScope.Store, MerchantAccountMembershipRole.Member, storeId, StoreMembershipRole.StoreManager),
             CancellationToken.None);
-        Assert.True(raceInv.Succeeded);
+        Assert.True(raceInv.Succeeded, raceInv.ErrorMessage);
 
         var acceptTask = Task.Run(async () =>
         {

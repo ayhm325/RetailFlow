@@ -25,6 +25,16 @@ namespace RetailFlow.Api.IntegrationTests;
 
 public sealed class MerchantOwnershipLifecycleTests
 {
+    private static RetailFlow.Infrastructure.Stores.PlatformStoreService CreateAuthenticatedPlatformStoreService(
+        IServiceProvider services,
+        Guid adminId) =>
+        new(
+            services.GetRequiredService<RetailFlowDbContext>(),
+            services.GetRequiredService<Microsoft.AspNetCore.DataProtection.IDataProtectionProvider>(),
+            services.GetRequiredService<IPlatformAuditLogService>(),
+            F01bTestActorHelper.ForPlatformAdmin(adminId),
+            services.GetRequiredService<TimeProvider>());
+
     [Fact]
     public async Task D02_LastActiveOwnerProtection_SerializesConcurrentDeactivationsViaAppLock()
     {
@@ -34,14 +44,15 @@ public sealed class MerchantOwnershipLifecycleTests
         Guid storeId;
         Guid owner1Id;
         Guid owner2Id;
-        var adminId = Guid.NewGuid();
+        Guid adminId;
 
         await using (var setup = factory.Services.CreateAsyncScope())
         {
             var db = setup.ServiceProvider.GetRequiredService<RetailFlowDbContext>();
             await db.Database.MigrateAsync();
+            adminId = await F01bTestActorHelper.EnsureActivePlatformAdminAsync(db, email: "admin@rf11.test");
 
-            var storeService = setup.ServiceProvider.GetRequiredService<IPlatformStoreService>();
+            var storeService = CreateAuthenticatedPlatformStoreService(setup.ServiceProvider, adminId);
             var authService = setup.ServiceProvider.GetRequiredService<IAuthService>();
             var actor = new PlatformAuditActor(adminId, "admin@rf11.test", "corr-setup", "127.0.0.1");
 
@@ -58,13 +69,7 @@ public sealed class MerchantOwnershipLifecycleTests
         }
 
         // Simultaneous deactivation as authenticated PlatformAdmin: verifies L2/L4/L6 last-active-owner serialization.
-        Guid platformAdminId;
-        await using (var adminScope = factory.Services.CreateAsyncScope())
-        {
-            var authSvc = adminScope.ServiceProvider.GetRequiredService<IAuthService>();
-            platformAdminId = (await authSvc.EnsurePlatformAdminAsync(
-                "pa@rf11.test", "PA RF11", "ValidStrong!Password99", CancellationToken.None))!.Value;
-        }
+        var platformAdminId = adminId;
 
         var t1 = Task.Run(async () =>
         {
@@ -112,8 +117,9 @@ public sealed class MerchantOwnershipLifecycleTests
         {
             var db = setup.ServiceProvider.GetRequiredService<RetailFlowDbContext>();
             await db.Database.MigrateAsync();
+            await F01bTestActorHelper.EnsureActivePlatformAdminAsync(db, adminId, "admin@rf11.test");
 
-            var storeService = setup.ServiceProvider.GetRequiredService<IPlatformStoreService>();
+            var storeService = CreateAuthenticatedPlatformStoreService(setup.ServiceProvider, adminId);
             var actor = new PlatformAuditActor(adminId, "admin@rf11.test", "corr-susp", "127.0.0.1");
 
             var tempStore = await storeService.CreateStoreAsync(
@@ -121,22 +127,31 @@ public sealed class MerchantOwnershipLifecycleTests
                 actor, CancellationToken.None);
             tempStoreId = tempStore.Id;
             await storeService.ApproveStoreAsync(tempStoreId, actor, CancellationToken.None);
-            tempInvId = (await storeService.CreateMerchantInvitationAsync(
-                tempStoreId, adminId, new CreateMerchantInvitationCommand("temp-inv@rf11.test"), actor, CancellationToken.None))!.Id;
+            var tempAcctId = await db.Stores.AsNoTracking().Where(s => s.Id == tempStoreId).Select(s => s.MerchantAccountId).SingleAsync();
+            var tempInv = MerchantInvitation.CreateStoreScoped(
+                Guid.NewGuid(), tempAcctId, tempStoreId, MerchantAccountMembershipRole.Member, StoreMembershipRole.StoreManager,
+                "temp-inv@rf11.test", adminId, SHA256.HashData(RandomNumberGenerator.GetBytes(32)), null, DateTimeOffset.UtcNow, DateTimeOffset.UtcNow.AddDays(2));
+            db.MerchantInvitations.Add(tempInv);
+            await db.SaveChangesAsync();
+            tempInvId = tempInv.Id;
 
             var secStore = await storeService.CreateStoreAsync(
                 new CreateStoreCommand("Sec Store", "rf11-sec", StoreType.OnlineOnly, "JOD", "UTC", true, false),
                 actor, CancellationToken.None);
             secStoreId = secStore.Id;
             await storeService.ApproveStoreAsync(secStoreId, actor, CancellationToken.None);
-            secInvId = (await storeService.CreateMerchantInvitationAsync(
-                secStoreId, adminId, new CreateMerchantInvitationCommand("sec-inv@rf11.test"), actor, CancellationToken.None))!.Id;
+            var secAcctId = await db.Stores.AsNoTracking().Where(s => s.Id == secStoreId).Select(s => s.MerchantAccountId).SingleAsync();
+            var secInv = MerchantInvitation.CreateStoreScoped(
+                Guid.NewGuid(), secAcctId, secStoreId, MerchantAccountMembershipRole.Member, StoreMembershipRole.StoreManager,
+                "sec-inv@rf11.test", adminId, SHA256.HashData(RandomNumberGenerator.GetBytes(32)), null, DateTimeOffset.UtcNow, DateTimeOffset.UtcNow.AddDays(2));
+            db.MerchantInvitations.Add(secInv);
+            await db.SaveChangesAsync();
+            secInvId = secInv.Id;
 
             var now = DateTimeOffset.UtcNow;
             var tempCustId = Guid.NewGuid();
             var secCustId = Guid.NewGuid();
             db.Users.AddRange(
-                new RetailFlowIdentityUser { Id = adminId, UserName = adminId.ToString("N"), Email = "admin@rf11.test", NormalizedEmail = "ADMIN@RF11.TEST", NormalizedUserName = adminId.ToString("N").ToUpperInvariant(), DisplayName = "Admin", StoreId = null, IsActive = true, CreatedAtUtc = now, SecurityStamp = "s0", ConcurrencyStamp = "c0" },
                 new RetailFlowIdentityUser { Id = tempCustId, UserName = tempCustId.ToString("N"), Email = "tc@rf11.test", NormalizedEmail = "TC@RF11.TEST", NormalizedUserName = tempCustId.ToString("N").ToUpperInvariant(), DisplayName = "TC", StoreId = tempStoreId, IsActive = true, CreatedAtUtc = now, SecurityStamp = "s1", ConcurrencyStamp = "c1" },
                 new RetailFlowIdentityUser { Id = secCustId, UserName = secCustId.ToString("N"), Email = "sc@rf11.test", NormalizedEmail = "SC@RF11.TEST", NormalizedUserName = secCustId.ToString("N").ToUpperInvariant(), DisplayName = "SC", StoreId = secStoreId, IsActive = true, CreatedAtUtc = now, SecurityStamp = "s2", ConcurrencyStamp = "c2" });
             await db.SaveChangesAsync();
@@ -153,14 +168,14 @@ public sealed class MerchantOwnershipLifecycleTests
         // 1. Temporary suspension (fresh scope, matching HTTP request lifetime so background outbox writes never leave stale tracked invitations).
         await using (var tempScope = factory.Services.CreateAsyncScope())
         {
-            var svc = tempScope.ServiceProvider.GetRequiredService<IPlatformStoreService>();
+            var svc = CreateAuthenticatedPlatformStoreService(tempScope.ServiceProvider, adminId);
             Assert.True(await svc.SuspendStoreAsync(tempStoreId, suspActor, "Temporary maintenance window", StoreSuspensionKind.Temporary, CancellationToken.None));
         }
 
         // 2. Security suspension (fresh scope) revokes pending invitation + deletes customer ticket (preserves platform ticket).
         await using (var secScope = factory.Services.CreateAsyncScope())
         {
-            var svc = secScope.ServiceProvider.GetRequiredService<IPlatformStoreService>();
+            var svc = CreateAuthenticatedPlatformStoreService(secScope.ServiceProvider, adminId);
             Assert.True(await svc.SuspendStoreAsync(secStoreId, suspActor, "Suspected account compromise", StoreSuspensionKind.Security, CancellationToken.None));
         }
 
@@ -187,12 +202,13 @@ public sealed class MerchantOwnershipLifecycleTests
         await using var scope = factory.Services.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<RetailFlowDbContext>();
         await db.Database.MigrateAsync();
+        var adminId = await F01bTestActorHelper.EnsureActivePlatformAdminAsync(db, email: "admin@rf11.test");
 
-        var storeService = scope.ServiceProvider.GetRequiredService<IPlatformStoreService>();
+        var storeService = CreateAuthenticatedPlatformStoreService(scope.ServiceProvider, adminId);
         var authService = scope.ServiceProvider.GetRequiredService<IAuthService>();
         var userManager = scope.ServiceProvider.GetRequiredService<UserManager<RetailFlowIdentityUser>>();
         var scopeAccessor = scope.ServiceProvider.GetRequiredService<IIdentityLookupScopeAccessor>();
-        var actor = new PlatformAuditActor(Guid.NewGuid(), "admin@rf11.test", "corr-totp", "127.0.0.1");
+        var actor = new PlatformAuditActor(adminId, "admin@rf11.test", "corr-totp", "127.0.0.1");
 
         var storeA = await storeService.CreateStoreAsync(
             new CreateStoreCommand("TOTP A", "rf11-totp-a", StoreType.OnlineOnly, "JOD", "UTC", true, false), actor, CancellationToken.None);
@@ -304,8 +320,9 @@ public sealed class MerchantOwnershipLifecycleTests
         {
             var db = setup.ServiceProvider.GetRequiredService<RetailFlowDbContext>();
             await db.Database.MigrateAsync();
+            await F01bTestActorHelper.EnsureActivePlatformAdminAsync(db, adminId, "admin@rf14.test");
 
-            var storeService = setup.ServiceProvider.GetRequiredService<IPlatformStoreService>();
+            var storeService = CreateAuthenticatedPlatformStoreService(setup.ServiceProvider, adminId);
             var actor = new PlatformAuditActor(adminId, "admin@rf14.test", "corr-rf14-setup", "127.0.0.1");
 
             var store = await storeService.CreateStoreAsync(
@@ -313,8 +330,16 @@ public sealed class MerchantOwnershipLifecycleTests
                 actor, CancellationToken.None);
             storeId = store.Id;
             await storeService.ApproveStoreAsync(storeId, actor, CancellationToken.None);
-            invId = (await storeService.CreateMerchantInvitationAsync(
-                storeId, adminId, new CreateMerchantInvitationCommand("rf14-inv@rf14.test"), actor, CancellationToken.None))!.Id;
+            var rf14AcctId = await db.Stores.AsNoTracking().Where(s => s.Id == storeId).Select(s => s.MerchantAccountId).SingleAsync();
+            var rf14Hash = SHA256.HashData(RandomNumberGenerator.GetBytes(32));
+            var rf14Inv = MerchantInvitation.CreateStoreScoped(
+                Guid.NewGuid(), rf14AcctId, storeId, MerchantAccountMembershipRole.Member, StoreMembershipRole.StoreManager,
+                "rf14-inv@rf14.test", adminId, rf14Hash, null, DateTimeOffset.UtcNow, DateTimeOffset.UtcNow.AddDays(2));
+            db.MerchantInvitations.Add(rf14Inv);
+            db.EmailOutboxMessages.Add(EmailOutboxMessage.CreatePending(
+                Guid.NewGuid(), rf14Inv.Id, storeId, EmailCooldownPurpose.MerchantInvitation, SHA256.HashData(rf14Hash), DateTimeOffset.UtcNow));
+            await db.SaveChangesAsync();
+            invId = rf14Inv.Id;
 
             var now = DateTimeOffset.UtcNow;
             var custId = Guid.NewGuid();
@@ -346,7 +371,7 @@ public sealed class MerchantOwnershipLifecycleTests
             var suspendTask = Task.Run(async () =>
             {
                 await using var s = factory.Services.CreateAsyncScope();
-                var svc = s.ServiceProvider.GetRequiredService<IPlatformStoreService>();
+                var svc = CreateAuthenticatedPlatformStoreService(s.ServiceProvider, adminId);
                 return await svc.SuspendStoreAsync(storeId, actorRef, "Temporary hold", StoreSuspensionKind.Temporary, CancellationToken.None);
             });
 
@@ -369,7 +394,7 @@ public sealed class MerchantOwnershipLifecycleTests
         // 2. Resend on temporarily suspended store must fail with conflict (no stale status bypass, no extra outbox row).
         await using (var resendScope = factory.Services.CreateAsyncScope())
         {
-            var svc = resendScope.ServiceProvider.GetRequiredService<IPlatformStoreService>();
+            var svc = CreateAuthenticatedPlatformStoreService(resendScope.ServiceProvider, adminId);
             var ex = await Assert.ThrowsAsync<StoreOperationException>(() =>
                 svc.ResendMerchantInvitationAsync(storeId, invId, actorRef, CancellationToken.None));
             Assert.True(ex.IsConflict);
@@ -384,7 +409,7 @@ public sealed class MerchantOwnershipLifecycleTests
         var reactivateTasks = Enumerable.Range(0, 2).Select(_ => Task.Run(async () =>
         {
             await using var s = factory.Services.CreateAsyncScope();
-            var svc = s.ServiceProvider.GetRequiredService<IPlatformStoreService>();
+            var svc = CreateAuthenticatedPlatformStoreService(s.ServiceProvider, adminId);
             try
             {
                 return await svc.ReactivateStoreAsync(storeId, actorRef, "Back online", CancellationToken.None);
@@ -402,7 +427,7 @@ public sealed class MerchantOwnershipLifecycleTests
         // 4. Security suspension followed by reactivation must NOT restore revoked invitation or deleted customer ticket.
         await using (var secScope = factory.Services.CreateAsyncScope())
         {
-            var svc = secScope.ServiceProvider.GetRequiredService<IPlatformStoreService>();
+            var svc = CreateAuthenticatedPlatformStoreService(secScope.ServiceProvider, adminId);
             Assert.True(await svc.SuspendStoreAsync(storeId, actorRef, "Security incident", StoreSuspensionKind.Security, CancellationToken.None));
             Assert.True(await svc.ReactivateStoreAsync(storeId, actorRef, "Incident remediated", CancellationToken.None));
         }
@@ -439,8 +464,9 @@ public sealed class MerchantOwnershipLifecycleTests
         {
             var db = setup.ServiceProvider.GetRequiredService<RetailFlowDbContext>();
             await db.Database.MigrateAsync();
+            await F01bTestActorHelper.EnsureActivePlatformAdminAsync(db, adminId, "admin@rf14-timeout.test");
 
-            var svc = setup.ServiceProvider.GetRequiredService<IPlatformStoreService>();
+            var svc = CreateAuthenticatedPlatformStoreService(setup.ServiceProvider, adminId);
             var store = await svc.CreateStoreAsync(
                 new CreateStoreCommand("RF14 Timeout", "rf14-timeout", StoreType.OnlineOnly, "JOD", "UTC", true, false),
                 actor, CancellationToken.None);
@@ -459,7 +485,7 @@ public sealed class MerchantOwnershipLifecycleTests
         await using (var barrier = await AcquireExternalStoreLifecycleLockAsync(testDb.TargetConnectionString, storeId))
         {
             await using var scope = factory.Services.CreateAsyncScope();
-            var svc = scope.ServiceProvider.GetRequiredService<IPlatformStoreService>();
+            var svc = CreateAuthenticatedPlatformStoreService(scope.ServiceProvider, adminId);
             var ex = await Assert.ThrowsAsync<InvalidOperationException>(() =>
                 svc.ReactivateStoreAsync(storeId, actor, "Should fail closed", CancellationToken.None));
             Assert.Contains("Failed to acquire store lifecycle transaction lock", ex.Message, StringComparison.Ordinal);
@@ -489,8 +515,9 @@ public sealed class MerchantOwnershipLifecycleTests
         {
             var db = setup.ServiceProvider.GetRequiredService<RetailFlowDbContext>();
             await db.Database.MigrateAsync();
+            await F01bTestActorHelper.EnsureActivePlatformAdminAsync(db, adminId, "admin@rf15.test");
 
-            var storeService = setup.ServiceProvider.GetRequiredService<IPlatformStoreService>();
+            var storeService = CreateAuthenticatedPlatformStoreService(setup.ServiceProvider, adminId);
             var actor = new PlatformAuditActor(adminId, "admin@rf15.test", "corr-rf15-setup", "127.0.0.1");
 
             var store = await storeService.CreateStoreAsync(
@@ -498,15 +525,30 @@ public sealed class MerchantOwnershipLifecycleTests
                 actor, CancellationToken.None);
             storeId = store.Id;
             await storeService.ApproveStoreAsync(storeId, actor, CancellationToken.None);
-            invId = (await storeService.CreateMerchantInvitationAsync(
-                storeId, adminId, new CreateMerchantInvitationCommand(inviteEmail), actor, CancellationToken.None))!.Id;
 
-            var inv = await db.MerchantInvitations.AsNoTracking().SingleAsync(i => i.Id == invId);
+            // IA-09: Legacy CreateMerchantInvitationAsync is retired (IA-01). Seed a StoreScoped invitation directly.
+            var storeAccountId = await db.Stores.AsNoTracking().Where(s => s.Id == storeId).Select(s => s.MerchantAccountId).SingleAsync();
+            rawToken = Microsoft.AspNetCore.WebUtilities.WebEncoders.Base64UrlEncode(RandomNumberGenerator.GetBytes(32));
+            var rawHash = SHA256.HashData(Encoding.UTF8.GetBytes(rawToken));
             var dpProvider = setup.ServiceProvider.GetRequiredService<Microsoft.AspNetCore.DataProtection.IDataProtectionProvider>();
             var protector = Microsoft.AspNetCore.DataProtection.DataProtectionCommonExtensions.CreateProtector(
                 dpProvider, "RetailFlow.MerchantInvitation.Outbox.v1");
-            rawToken = Microsoft.AspNetCore.DataProtection.DataProtectionCommonExtensions.Unprotect(
-                protector, inv.ProtectedDeliveryToken!);
+            var protectedToken = Microsoft.AspNetCore.DataProtection.DataProtectionCommonExtensions.Protect(protector, rawToken);
+            var seededInv = MerchantInvitation.CreateStoreScoped(
+                Guid.NewGuid(),
+                storeAccountId,
+                storeId,
+                MerchantAccountMembershipRole.Member,
+                StoreMembershipRole.StoreManager,
+                inviteEmail,
+                adminId,
+                rawHash,
+                protectedToken,
+                DateTimeOffset.UtcNow,
+                DateTimeOffset.UtcNow.AddDays(2));
+            db.MerchantInvitations.Add(seededInv);
+            await db.SaveChangesAsync();
+            invId = seededInv.Id;
         }
 
         // 1. Hold exclusive StoreLifecycle barrier lock.
@@ -578,7 +620,7 @@ public sealed class MerchantOwnershipLifecycleTests
                 "ValidStrong!Password99",
                 CancellationToken.None))!.Value;
 
-            var storeService = setup.ServiceProvider.GetRequiredService<IPlatformStoreService>();
+            var storeService = CreateAuthenticatedPlatformStoreService(setup.ServiceProvider, adminId);
             var actor = new PlatformAuditActor(adminId, "admin@rf15.test", "corr-rfpm02-setup", "127.0.0.1");
 
             var store = await storeService.CreateStoreAsync(
@@ -586,15 +628,56 @@ public sealed class MerchantOwnershipLifecycleTests
                 actor, CancellationToken.None);
             storeId = store.Id;
             await storeService.ApproveStoreAsync(storeId, actor, CancellationToken.None);
-            invId = (await storeService.CreateMerchantInvitationAsync(
-                storeId, adminId, new CreateMerchantInvitationCommand(inviteEmail), actor, CancellationToken.None))!.Id;
 
-            var inv = await db.MerchantInvitations.AsNoTracking().SingleAsync(i => i.Id == invId);
+            // IA-09 / F01B-09: Legacy CreateMerchantInvitationAsync is retired (IA-01).
+            // Seed a designated Founding Owner and a StoreScoped (Member, StoreManager) invitation issued by that Founding Owner.
+            var storeAccountId = await db.Stores.AsNoTracking().Where(s => s.Id == storeId).Select(s => s.MerchantAccountId).SingleAsync();
+            var foUserId = Guid.NewGuid();
+            var foEmail = $"rfpm02-fo-{Guid.NewGuid():N}@rf15.test";
+            var nowFo = DateTimeOffset.UtcNow;
+            db.Users.Add(new RetailFlowIdentityUser
+            {
+                Id = foUserId,
+                UserName = foUserId.ToString("N"),
+                NormalizedUserName = foUserId.ToString("N").ToUpperInvariant(),
+                Email = foEmail,
+                NormalizedEmail = foEmail.ToUpperInvariant(),
+                DisplayName = "RFPM02 Founding Owner",
+                StoreId = storeId,
+                IsActive = true,
+                EmailConfirmed = true,
+                CreatedAtUtc = nowFo,
+                SecurityStamp = Guid.NewGuid().ToString("N"),
+                ConcurrencyStamp = Guid.NewGuid().ToString("N")
+            });
+            var foMam = MerchantAccountMembership.Create(Guid.NewGuid(), storeAccountId, foUserId, MerchantAccountMembershipRole.Owner, nowFo);
+            db.MerchantAccountMemberships.Add(foMam);
+            await db.SaveChangesAsync();
+            var trackedAccount = await db.MerchantAccounts.SingleAsync(a => a.Id == storeAccountId);
+            trackedAccount.DesignateInitialFoundingOwner(foMam);
+            await db.SaveChangesAsync();
+
+            tokenA = Microsoft.AspNetCore.WebUtilities.WebEncoders.Base64UrlEncode(RandomNumberGenerator.GetBytes(32));
+            var hashA = SHA256.HashData(Encoding.UTF8.GetBytes(tokenA));
             var dpProvider = setup.ServiceProvider.GetRequiredService<Microsoft.AspNetCore.DataProtection.IDataProtectionProvider>();
             var protector = Microsoft.AspNetCore.DataProtection.DataProtectionCommonExtensions.CreateProtector(
                 dpProvider, "RetailFlow.MerchantInvitation.Outbox.v1");
-            tokenA = Microsoft.AspNetCore.DataProtection.DataProtectionCommonExtensions.Unprotect(
-                protector, inv.ProtectedDeliveryToken!);
+            var protectedTokenA = Microsoft.AspNetCore.DataProtection.DataProtectionCommonExtensions.Protect(protector, tokenA);
+            var seededInv = MerchantInvitation.CreateStoreScoped(
+                Guid.NewGuid(),
+                storeAccountId,
+                storeId,
+                MerchantAccountMembershipRole.Member,
+                StoreMembershipRole.StoreManager,
+                inviteEmail,
+                foUserId,
+                hashA,
+                protectedTokenA,
+                nowFo,
+                nowFo.AddDays(2));
+            db.MerchantInvitations.Add(seededInv);
+            await db.SaveChangesAsync();
+            invId = seededInv.Id;
         }
 
         // 1. Hold exclusive StoreLifecycle barrier lock.
@@ -647,6 +730,18 @@ public sealed class MerchantOwnershipLifecycleTests
                 new AcceptMerchantInvitationCommand(tokenB, "Valid Token B User", "ValidStrong!Password99"),
                 CancellationToken.None);
             Assert.Equal(AppRole.MerchantOwner, accepted.Role);
+
+            // P0 Regression Check: Accepting a StoreScoped (Member, StoreManager) invitation via AuthService
+            // MUST assign MerchantAccountMembershipRole.Member (NEVER Owner!) and StoreMembershipRole.StoreManager.
+            await using var roleDb = CreateDbContext(testDb.TargetConnectionString);
+            var acceptedMam = await roleDb.MerchantAccountMemberships
+                .AsNoTracking()
+                .SingleAsync(m => m.UserId == accepted.UserId);
+            Assert.Equal(MerchantAccountMembershipRole.Member, acceptedMam.Role);
+            var acceptedSm = await roleDb.StoreMemberships
+                .AsNoTracking()
+                .SingleAsync(sm => sm.StoreId == storeId && sm.MerchantAccountMembershipId == acceptedMam.Id);
+            Assert.Equal(StoreMembershipRole.StoreManager, acceptedSm.Role);
         }
     }
 
@@ -665,8 +760,9 @@ public sealed class MerchantOwnershipLifecycleTests
         {
             var db = setup.ServiceProvider.GetRequiredService<RetailFlowDbContext>();
             await db.Database.MigrateAsync();
+            await F01bTestActorHelper.EnsureActivePlatformAdminAsync(db, adminId, "admin@rf15.test");
 
-            var storeService = setup.ServiceProvider.GetRequiredService<IPlatformStoreService>();
+            var storeService = CreateAuthenticatedPlatformStoreService(setup.ServiceProvider, adminId);
             var authService = setup.ServiceProvider.GetRequiredService<IAuthService>();
             var actor = new PlatformAuditActor(adminId, "admin@rf15.test", "corr-rfpm02-sec01", "127.0.0.1");
 
@@ -740,7 +836,7 @@ public sealed class MerchantOwnershipLifecycleTests
         // 6. Reactivate store and confirm ZERO session tickets survived.
         await using (var reactScope = factory.Services.CreateAsyncScope())
         {
-            var storeService = reactScope.ServiceProvider.GetRequiredService<IPlatformStoreService>();
+            var storeService = CreateAuthenticatedPlatformStoreService(reactScope.ServiceProvider, adminId);
             var actor = new PlatformAuditActor(adminId, "admin@rf15.test", "corr-rfpm02-react", "127.0.0.1");
             Assert.True(await storeService.ReactivateStoreAsync(storeId, actor, "Incident resolved", CancellationToken.None));
         }

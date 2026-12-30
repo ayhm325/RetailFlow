@@ -253,7 +253,7 @@ public sealed class AtomicUserAndSessionRevocationTests : IClassFixture<CatalogS
         await using (var scope = testFactory.Services.CreateAsyncScope())
         {
             PrepareScope(scope.ServiceProvider, storeId);
-            var auth = scope.ServiceProvider.GetRequiredService<IAuthService>();
+            var auth = (RetailFlow.Infrastructure.Identity.AuthService)scope.ServiceProvider.GetRequiredService<IAuthService>();
             await Assert.ThrowsAsync<InvalidOperationException>(
                 () => auth.DeactivateUserAsync(userId, CancellationToken.None));
         }
@@ -322,7 +322,7 @@ public sealed class AtomicUserAndSessionRevocationTests : IClassFixture<CatalogS
         await using (var scope = testFactory.Services.CreateAsyncScope())
         {
             PrepareScope(scope.ServiceProvider, storeId);
-            var auth = scope.ServiceProvider.GetRequiredService<IAuthService>();
+            var auth = (RetailFlow.Infrastructure.Identity.AuthService)scope.ServiceProvider.GetRequiredService<IAuthService>();
             await Assert.ThrowsAnyAsync<OperationCanceledException>(
                 () => auth.DeactivateUserAsync(userId, cts.Token));
         }
@@ -371,7 +371,7 @@ public sealed class AtomicUserAndSessionRevocationTests : IClassFixture<CatalogS
             Assert.Equal(AuthSignInOutcome.Succeeded, relogin.Outcome);
             Assert.True(await db.SessionTickets.AsNoTracking().AnyAsync(t => t.UserId == userId));
 
-            Assert.True(await auth.DeactivateUserAsync(userId, CancellationToken.None));
+            Assert.True(await ((RetailFlow.Infrastructure.Identity.AuthService)auth).DeactivateUserAsync(userId, CancellationToken.None));
             var afterDeactivate = await db.Users.AsNoTracking().SingleAsync(u => u.Id == userId);
             Assert.False(afterDeactivate.IsActive);
             Assert.False(await db.SessionTickets.AsNoTracking().AnyAsync(t => t.UserId == userId));
@@ -424,7 +424,7 @@ public sealed class AtomicUserAndSessionRevocationTests : IClassFixture<CatalogS
         {
             await using var scope = setupFactory.Services.CreateAsyncScope();
             PrepareScope(scope.ServiceProvider, storeId);
-            var auth = scope.ServiceProvider.GetRequiredService<IAuthService>();
+            var auth = (RetailFlow.Infrastructure.Identity.AuthService)scope.ServiceProvider.GetRequiredService<IAuthService>();
             return await auth.DeactivateUserAsync(userId, CancellationToken.None);
         });
 

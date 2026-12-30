@@ -1,6 +1,6 @@
 # ADR-023: F-01 Service-Layer Actor Authorization Boundary & Governance Boundaries
 
-**Status:** Proposed — Pending Owner Decision (`OD-1` through `OD-5` are **not** self-approved)
+**Status:** Partially Accepted (`OD-1`, `OD-2`, `OD-3`, `OD-4` **Accepted** by Project Owner on `2026-12-30`; `OD-5` remains **Proposed — Pending Owner Decision**)
 **Date:** 2026-12-30
 **Owner / Approver:** Project Owner
 **Related Work Package:** `F-01` / `F-01-R1` (`S2-AUTHZ-F01`), `F-01b` (deferred)
@@ -33,14 +33,14 @@ Related governance records:
 2. **Option B — Fully replace all service signatures removing `actorUserId`:** Breaks existing API/test contracts unnecessarily in a single step. *Deferred* beyond `F-01-R1`.
 3. **Option C — Hybrid Boundary (`ICurrentActorAccessor` + internal provisioning contracts + locked-transaction validation):** Implemented in `F-01` / `F-01-R1`. Enforces authenticated actor checks inside public interactive service methods, separates non-interactive provisioning behind `internal` interfaces (`IMerchantMembershipSystemProvisioning`, `IStoreMembershipSystemProvisioning`), validates transaction ID and SQL Server `APPLOCK_MODE` before any side effect, and preserves existing public `actorUserId` signatures with strict mismatch rejection.
 
-## Proposed Decisions (`OD-1` through `OD-5` — Pending Owner Approval)
+## Decisions (`OD-1` through `OD-5`)
 
 | ID | Topic | Proposed Decision | Status |
 |---|---|---|---|
 | `OD-1` | PlatformAdmin separation from Merchant Membership Services | Reject `ActorKind.PlatformAdmin` in merchant-only `MerchantMembershipService` and `StoreMembershipService`; PlatformAdmin operations use separate controlled workflows (`AuthService` / future central governance endpoints). | **Accepted — Project Owner Approved (`2026-12-30`)** |
-| `OD-2` | Owner vs. Founding Owner authorization boundaries | Evaluate active `MerchantAccount` `Owner` membership **before** Founding Owner governance checks (`H-04`) so `Member`/`Admin` callers receive uniform `Forbidden` instead of `founding_owner_required` or `founding_owner_designation_missing`. | **Proposed — Pending Owner Decision** |
-| `OD-3` | StoreManager delegation & self-target restrictions | Non-Founding-Owner `StoreManager` actors may only manage `StoreStaff` targets on the assigned store (checking **both** `existingTargetRole` and requested `targetRole`, `H-01`), must hold an `L5 Shared` lock on their own active `StoreManager` membership (`H-03`), and are barred from self-targeting. | **Proposed — Pending Owner Decision** |
-| `OD-4` | `F-01b` scope separation | Defer `PlatformStoreService` (`SuspendStoreAsync`, `*MerchantInvitationAsync`) and `AuthService.DeactivateUserAsync` to a separate `F-01b` work package to keep `F-01-R1` bounded and auditable. | **Proposed — Pending Owner Decision** |
+| `OD-2` | Owner vs. Founding Owner authorization boundaries | Evaluate active `MerchantAccount` `Owner` membership **before** Founding Owner governance checks (`H-04`) so `Member`/`Admin` callers receive uniform `Forbidden` instead of `founding_owner_required` or `founding_owner_designation_missing`. | **Accepted — Project Owner Approved (`2026-12-30`)** |
+| `OD-3` | StoreManager delegation & self-target restrictions | Non-Founding-Owner `StoreManager` actors may only manage `StoreStaff` targets on the assigned store (checking **both** `existingTargetRole` and requested `targetRole`, `H-01`), must hold an `L5 Shared` lock on their own active `StoreManager` membership (`H-03`), and are barred from self-targeting. | **Accepted — Project Owner Approved (`2026-12-30`)** |
+| `OD-4` | `F-01b` scope separation | Separate `F-01b` (`PlatformStoreService`, `IMerchantStoreOwnerInvitationService`, `AuthService.DeactivateUserAsync`) into its own work package, implemented on `2026-12-30` with local SQL Server LocalDB verification (`12/12` passed). | **Accepted — Project Owner Approved & Implemented Locally (`2026-12-30`)** |
 | `OD-5` | `ICurrentActorAccessor` combined with existing `actorUserId` parameters | Retain existing `actorUserId` parameters temporarily for contract stability, while enforcing `ICurrentActorAccessor` as the sole trusted identity source (`ResolveInteractiveActor` / `ResolvePlatformAdminActor`). **Required guardrails:** (1) `ICurrentActorAccessor` is the sole trusted identity source; (2) missing trusted identity fails closed; (3) any non-empty mismatch between `actorUserId` and session identity is rejected as `Forbidden`; (4) `actorUserId` must never be used for authorization decisions or Audit Log actor attribution; (5) any `Guid.Empty` caller usage remains strictly transitional and tracked for explicit rejection under `M-04`; (6) parameter removal is deferred to a dedicated refactor once callers and tests are inventoried. | **Proposed — Conditional Retention Recommended (Awaiting Explicit Owner Sign-Off)** |
 
 ## Security, Concurrency & Domain Implications
@@ -69,7 +69,19 @@ Related governance records:
   - `M-03`: `HttpCurrentActorAccessor` classifies `ActorKind.PlatformAdmin` from role claim without checking `!homeStoreId.HasValue` (DB `IsActivePlatformAdminAsync` enforces `u.StoreId == null`).
   - `M-04`: `ResolveInteractiveActor` accepts `Guid.Empty` as `claimedActorUserId` while still returning the authenticated `current.UserId`.
   - `M-05`: Several early `Forbidden` returns in `AuthService.AdminAndInvitations.cs` rely on `await using var tx` disposal rollback rather than explicit `RollbackAsync`.
-  - `F-01b` (`PlatformStoreService`, `AuthService.DeactivateUserAsync`) remains out of scope and pending separate remediation.
+  - `F-01b` (`PlatformStoreService`, `AuthService.DeactivateUserAsync`) remains out of scope for `F-01-R1` and was implemented separately on `main` @ `fdc7d91` (uncommitted).
+
+## F01B-09 Final Security Hardening & Closure Verification Addendum (`2026-12-30`)
+
+- **Status:** **Final Hardening Complete & Single-Run Verified Locally** on branch `feature/f01b09-invitation-security-remediation` (based on `fdc7d91`, uncommitted). Release build: `0` errors, `0` production warnings (`1` expected `CS0618` test warning on `MerchantInvitation.Create` in `FoundingOwnerAuthorizationEnforcementTests.cs:622`). `RetailFlow.Domain.UnitTests`: **`142/142` Passed** (`53 ms`). Single clean 9-suite SQL Server LocalDB run (`nine-suite-final-run.trx` on `(localdb)\MSSQLLocalDB`, `RetailFlowTest_*` only; `RetailFlowProduct` untouched): **`54/54` Passed, `0` Failed, `0` Skipped** (`3 m 42 s`).
+- **`IA-13` Decision — `IdentityRoleNames.MerchantOwner` Semantics (Option A):** Kept strictly as a broad Merchant Dashboard login/MFA policy role (`RequireMerchantMfa = true`, `MerchantPortal`). **Zero** Founding Owner governance operations rely on `IdentityRoleNames.MerchantOwner` alone; all governance endpoints/services independently validate persisted `MerchantAccount.Status == Active`, `MerchantAccountMembership.Status == Active`, `Role == Owner`, `FoundingOwnerMembershipId == ActorMembershipId`, and `AspNetUsers.IsActive == true`.
+- **Remediated (`IA-10`–`IA-12` + Prior `IA-01`–`IA-09`):**
+  - `IA-10` (`MerchantEndpoints.Team.cs`): Re-reads and revalidates `Store.MerchantAccountId == store.MerchantAccountId && Store.Status == StoreStatus.Active` **under `L4 StoreLifecycle` lock** before adding `StoreStaff` (`409 store_not_active`).
+  - `IA-11` (`MerchantEndpoints.Team.cs`): Replaced global `.Take(2)` email lookup with scope-first resolution (target `StoreId` -> target `MerchantAccount` members -> unambiguous global fallback) to avoid false ambiguity from unrelated stores under `RequireUniqueEmail = false`.
+  - `IA-12` (`MerchantAccountInvitationService.cs`, `AuthService.AdminAndInvitations.cs`): Revalidates `AspNetUsers.IsActive == true` for the Founding Owner issuer/actor under lock in `CreateAsync`, `ResendAsync`, `RevokeAsync`, `AcceptForExistingUserAsync`, and `AuthService.AcceptMerchantInvitationAsync`.
+  - `MerchantInvitationPolicy` (`src/RetailFlow.Domain/Identity/MerchantInvitationPolicy.cs`): Single authoritative policy permitting **only** `(Account, Owner, null)` and `(Store, Member, StoreManager)`.
+  - Renamed `MerchantInvitation_FullLifecycle_OutboxFragment_Replay_CrossTenant_And_Concurrency` → `LegacyMerchantOwnerInvitationEndpoints_Return410Gone`.
+- **Remaining Gates:** GitHub Actions CI via PR (pending push/PR authorization). `OD-5` remains **Proposed — Pending Owner Decision**. Model C Stage 3 remains **PROHIBITED**.
 
 ## Evidence & Verification
 

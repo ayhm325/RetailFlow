@@ -498,9 +498,12 @@ public sealed class F01R1CloseoutConcurrencyTests
         var rawToken = "inv-token-h02-canonical-order-test-123456";
         var tokenHash = System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(rawToken));
         var now = DateTimeOffset.UtcNow;
-        var invitation = MerchantInvitation.Create(
+        var invitation = MerchantInvitation.CreateStoreScoped(
             Guid.NewGuid(),
+            accountId,
             store1Id,
+            MerchantAccountMembershipRole.Member,
+            StoreMembershipRole.StoreManager,
             "newowner@h02auth.test",
             foUserId,
             tokenHash,

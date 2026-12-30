@@ -282,6 +282,7 @@ public sealed class EmailOutboxProcessor
                 MerchantInvitation? invitation;
                 string targetDisplayName;
                 string inviteLinkPrefix;
+                MerchantInvitationEmailKind invitationKind;
 
                 if (message.StoreId.HasValue)
                 {
@@ -297,6 +298,7 @@ public sealed class EmailOutboxProcessor
                             stoppingToken);
                     targetDisplayName = storeName ?? storeSlug;
                     inviteLinkPrefix = $"{baseUrl}/s/{UrlEncoder.Default.Encode(storeSlug)}/accept-invitation";
+                    invitationKind = MerchantInvitationEmailKind.StoreManager;
                 }
                 else
                 {
@@ -328,6 +330,7 @@ public sealed class EmailOutboxProcessor
 
                     targetDisplayName = accountName;
                     inviteLinkPrefix = $"{baseUrl}/merchant-accounts/{accountId}/accept-invitation";
+                    invitationKind = MerchantInvitationEmailKind.FoundingOwner;
                 }
 
                 if (invitation is null ||
@@ -347,8 +350,18 @@ public sealed class EmailOutboxProcessor
                 }
 
                 var dpProvider = scope.ServiceProvider.GetRequiredService<IDataProtectionProvider>();
-                var protector = dpProvider.CreateProtector("RetailFlow.MerchantInvitation.Outbox.v1");
-                var rawToken = protector.Unprotect(invitation.ProtectedDeliveryToken);
+                var outboxProtector = dpProvider.CreateProtector("RetailFlow.MerchantInvitation.Outbox.v1");
+                string rawToken;
+                try
+                {
+                    rawToken = outboxProtector.Unprotect(invitation.ProtectedDeliveryToken);
+                }
+                catch (CryptographicException)
+                {
+                    // Backward-compatible read fallback for any token protected with legacy DeliveryToken.v1 purpose.
+                    var legacyProtector = dpProvider.CreateProtector("RetailFlow.MerchantInvitation.DeliveryToken.v1");
+                    rawToken = legacyProtector.Unprotect(invitation.ProtectedDeliveryToken);
+                }
 
                 var inviteLink = $"{inviteLinkPrefix}#token={UrlEncoder.Default.Encode(rawToken)}";
 
@@ -357,6 +370,7 @@ public sealed class EmailOutboxProcessor
                     invitation.IntendedEmail,
                     targetDisplayName,
                     inviteLink,
+                    invitationKind,
                     message.Id,
                     stoppingToken);
 

@@ -74,9 +74,11 @@ public sealed class Remediation08Tests
         await db.Database.MigrateAsync();
 
         var dataProtection = DataProtectionProvider.Create("RetailFlow.Tests");
-        var actor = new PlatformAuditActor(Guid.NewGuid(), "admin@retailflow.test", "corr-08", "127.0.0.1");
+        var adminId = await F01bTestActorHelper.EnsureActivePlatformAdminAsync(db);
+        var actorAccessor = TestCurrentActorAccessor.ForPlatformAdmin(adminId);
+        var actor = new PlatformAuditActor(adminId, "admin@retailflow.test", "corr-08", "127.0.0.1");
         var failingAudit = new ThrowingPlatformAuditLogService();
-        var failingService = new PlatformStoreService(db, dataProtection, auditLogService: failingAudit);
+        var failingService = new PlatformStoreService(db, dataProtection, failingAudit, actorAccessor);
 
         // 1. CreateStore failure on audit rolls back Store + StoreSettings
         await Assert.ThrowsAsync<InvalidOperationException>(() =>
@@ -90,7 +92,7 @@ public sealed class Remediation08Tests
 
         // 2. Successful CreateStore persists Store + StoreSettings + StoreCreated audit atomically
         var realAudit = new PlatformAuditLogService(db, TimeProvider.System);
-        var realService = new PlatformStoreService(db, dataProtection, auditLogService: realAudit);
+        var realService = new PlatformStoreService(db, dataProtection, realAudit, actorAccessor);
         var created = await realService.CreateStoreAsync(
             new CreateStoreCommand("Committed Store", "committed-store", StoreType.OnlineOnly, "JOD", "UTC", true, false),
             actor,
@@ -110,8 +112,8 @@ public sealed class Remediation08Tests
         db.ChangeTracker.Clear();
         Assert.Equal(StoreType.OnlineOnly, (await db.Stores.AsNoTracking().SingleAsync(s => s.Id == created.Id)).StoreType);
 
-        // 4. CreateMerchantInvitation failure on audit rolls back invitation + outbox
-        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+        // 4. Legacy CreateMerchantInvitation / ResendMerchantInvitation are permanently disabled (IA-01).
+        await Assert.ThrowsAsync<StoreOperationException>(() =>
             failingService.CreateMerchantInvitationAsync(
                 created.Id,
                 actor.UserId!.Value,
@@ -122,26 +124,24 @@ public sealed class Remediation08Tests
         Assert.Equal(0, await db.MerchantInvitations.CountAsync());
         Assert.Equal(0, await db.EmailOutboxMessages.CountAsync());
 
-        // Seed valid invitation for resend/revoke tests
-        var inv = await realService.CreateMerchantInvitationAsync(
-            created.Id,
-            actor.UserId!.Value,
-            new CreateMerchantInvitationCommand("owner@committed.test"),
-            actor,
-            CancellationToken.None);
-        Assert.NotNull(inv);
+        // Seed valid StoreScoped invitation for revoke audit-failure rollback test.
+        var createdAcctId = await db.Stores.AsNoTracking().Where(s => s.Id == created.Id).Select(s => s.MerchantAccountId).SingleAsync();
+        var inv = MerchantInvitation.CreateStoreScoped(
+            Guid.NewGuid(), createdAcctId, created.Id, MerchantAccountMembershipRole.Member, StoreMembershipRole.StoreManager,
+            "owner@committed.test", adminId, System.Security.Cryptography.SHA256.HashData(System.Security.Cryptography.RandomNumberGenerator.GetBytes(32)),
+            null, DateTimeOffset.UtcNow, DateTimeOffset.UtcNow.AddDays(2));
+        db.MerchantInvitations.Add(inv);
+        await db.SaveChangesAsync();
 
-        // 5. ResendMerchantInvitation failure on audit rolls back new outbox message
-        await Assert.ThrowsAsync<InvalidOperationException>(() =>
-            failingService.ResendMerchantInvitationAsync(created.Id, inv!.Id, actor, CancellationToken.None));
-        db.ChangeTracker.Clear();
-        Assert.Equal(1, await db.EmailOutboxMessages.CountAsync());
+        // 5. Legacy ResendMerchantInvitation is permanently disabled (IA-01).
+        await Assert.ThrowsAsync<StoreOperationException>(() =>
+            failingService.ResendMerchantInvitationAsync(created.Id, inv.Id, actor, CancellationToken.None));
 
         // 6. RevokeMerchantInvitation failure on audit rolls back status transition
         await Assert.ThrowsAsync<InvalidOperationException>(() =>
-            failingService.RevokeMerchantInvitationAsync(created.Id, inv!.Id, actor, CancellationToken.None));
+            failingService.RevokeMerchantInvitationAsync(created.Id, inv.Id, actor, CancellationToken.None));
         db.ChangeTracker.Clear();
-        Assert.Equal(MerchantInvitationStatus.Pending, (await db.MerchantInvitations.AsNoTracking().SingleAsync(i => i.Id == inv!.Id)).Status);
+        Assert.Equal(MerchantInvitationStatus.Pending, (await db.MerchantInvitations.AsNoTracking().SingleAsync(i => i.Id == inv.Id)).Status);
     }
 
     [Fact]
@@ -169,9 +169,15 @@ public sealed class Remediation08Tests
         var db = scope.ServiceProvider.GetRequiredService<RetailFlowDbContext>();
         await db.Database.MigrateAsync();
 
-        var platformStoreService = scope.ServiceProvider.GetRequiredService<IPlatformStoreService>();
+        var adminId = await F01bTestActorHelper.EnsureActivePlatformAdminAsync(db);
+        var platformStoreService = new PlatformStoreService(
+            db,
+            scope.ServiceProvider.GetRequiredService<IDataProtectionProvider>(),
+            scope.ServiceProvider.GetRequiredService<IPlatformAuditLogService>(),
+            F01bTestActorHelper.ForPlatformAdmin(adminId),
+            TimeProvider.System);
         var authService = scope.ServiceProvider.GetRequiredService<IAuthService>();
-        var actor = new PlatformAuditActor(Guid.NewGuid(), "admin-d04@retailflow.test", "corr-d04-real", "127.0.0.1");
+        var actor = new PlatformAuditActor(adminId, "admin-d04@retailflow.test", "corr-d04-real", "127.0.0.1");
 
         // Create baseline active store for CreateMerchantOwner tests
         var baseStore = await platformStoreService.CreateStoreAsync(
@@ -238,7 +244,7 @@ END");
             await using (var verifyDb = CreateDbContext(testDb.TargetConnectionString))
             {
                 Assert.False(await verifyDb.Users.AnyAsync(u => u.NormalizedEmail == "ROLLBACK-OWNER@D04.TEST"));
-                Assert.Equal(0, await verifyDb.UserRoles.CountAsync());
+                Assert.Equal(0, await verifyDb.UserRoles.CountAsync(ur => ur.UserId != adminId));
                 Assert.False(await verifyDb.PlatformAuditLogs.AnyAsync(a => a.Action == "LegacyMerchantOwnerCreated" && a.TargetStoreId == baseStore.Id));
             }
         }

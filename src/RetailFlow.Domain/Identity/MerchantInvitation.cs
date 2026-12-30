@@ -55,6 +55,7 @@ public sealed class MerchantInvitation
 
     public byte[] RowVersion { get; private set; } = [];
 
+    [Obsolete("Legacy Merchant Owner invitation factory is retired by 2026-12-30 Owner Decision (F01B-09). Use CreateAccountScoped (Founding Owner) or CreateStoreScoped (StoreManager).")]
     public static MerchantInvitation Create(
         Guid id,
         Guid storeId,

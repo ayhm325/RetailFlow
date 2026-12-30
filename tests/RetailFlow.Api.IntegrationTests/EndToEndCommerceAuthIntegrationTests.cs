@@ -100,7 +100,7 @@ public sealed class EndToEndCommerceAuthIntegrationTests : IClassFixture<Catalog
                 scopeAccessor.SetCurrent(RetailFlow.Infrastructure.Identity.IdentityLookupScope.ForStore(store.Id));
                 var db = scope.ServiceProvider.GetRequiredService<RetailFlow.Infrastructure.Persistence.RetailFlowDbContext>();
                 var userId = await db.Users.Where(u => u.StoreId == store.Id).Select(u => u.Id).SingleAsync();
-                var authService = scope.ServiceProvider.GetRequiredService<IAuthService>();
+                var authService = (RetailFlow.Infrastructure.Identity.AuthService)scope.ServiceProvider.GetRequiredService<IAuthService>();
                 Assert.True(await authService.DeactivateUserAsync(userId, CancellationToken.None));
             }
 

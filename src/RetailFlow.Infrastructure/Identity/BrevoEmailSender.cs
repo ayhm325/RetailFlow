@@ -23,19 +23,22 @@ internal sealed class BrevoEmailSender : IRetailFlowEmailSender
     private readonly IHostEnvironment _environment;
     private readonly ILogger<BrevoEmailSender> _logger;
     private readonly IEmailSuppressionStore? _suppressionStore;
+    private readonly IEmailTemplateRenderer _templateRenderer;
 
     public BrevoEmailSender(
         HttpClient httpClient,
         IOptions<EmailSettings> settings,
         IHostEnvironment environment,
         ILogger<BrevoEmailSender> logger,
-        IEmailSuppressionStore? suppressionStore = null)
+        IEmailSuppressionStore? suppressionStore = null,
+        IEmailTemplateRenderer? templateRenderer = null)
     {
         _httpClient = httpClient;
         _settings = settings.Value;
         _environment = environment;
         _logger = logger;
         _suppressionStore = suppressionStore;
+        _templateRenderer = templateRenderer ?? BilingualEmailTemplateRenderer.Default;
     }
 
     public Task SendPasswordResetAsync(
@@ -51,8 +54,7 @@ internal sealed class BrevoEmailSender : IRetailFlowEmailSender
         CancellationToken cancellationToken) =>
         SendAsync(
             toEmail,
-            "RetailFlow Password Reset",
-            $"A password reset was requested for your account. Open the following link to reset your password:\n\n{resetLink}\n\nIf you did not request this, you can safely ignore this email.",
+            _templateRenderer.RenderPasswordReset(resetLink),
             "PasswordReset",
             outboxMessageId,
             cancellationToken);
@@ -70,8 +72,7 @@ internal sealed class BrevoEmailSender : IRetailFlowEmailSender
         CancellationToken cancellationToken) =>
         SendAsync(
             toEmail,
-            "RetailFlow Email Confirmation",
-            $"Please confirm your email address by opening the following link:\n\n{confirmationLink}",
+            _templateRenderer.RenderEmailConfirmation(confirmationLink),
             "EmailConfirmation",
             outboxMessageId,
             cancellationToken);
@@ -81,14 +82,25 @@ internal sealed class BrevoEmailSender : IRetailFlowEmailSender
         string subject,
         string message,
         CancellationToken cancellationToken) =>
-        SendAsync(toEmail, subject, message, "SecurityNotification", Guid.NewGuid(), cancellationToken);
+        SendAsync(
+            toEmail,
+            _templateRenderer.RenderSecurityNotification(subject, message),
+            "SecurityNotification",
+            Guid.NewGuid(),
+            cancellationToken);
 
     public Task SendMerchantInvitationAsync(
         string toEmail,
         string storeName,
         string invitationLink,
         CancellationToken cancellationToken) =>
-        SendMerchantInvitationAsync(toEmail, storeName, invitationLink, Guid.NewGuid(), cancellationToken);
+        SendMerchantInvitationAsync(
+            toEmail,
+            storeName,
+            invitationLink,
+            MerchantInvitationEmailKind.StoreManager,
+            Guid.NewGuid(),
+            cancellationToken);
 
     public Task SendMerchantInvitationAsync(
         string toEmail,
@@ -96,18 +108,31 @@ internal sealed class BrevoEmailSender : IRetailFlowEmailSender
         string invitationLink,
         Guid outboxMessageId,
         CancellationToken cancellationToken) =>
+        SendMerchantInvitationAsync(
+            toEmail,
+            storeName,
+            invitationLink,
+            MerchantInvitationEmailKind.StoreManager,
+            outboxMessageId,
+            cancellationToken);
+
+    public Task SendMerchantInvitationAsync(
+        string toEmail,
+        string targetName,
+        string invitationLink,
+        MerchantInvitationEmailKind kind,
+        Guid outboxMessageId,
+        CancellationToken cancellationToken) =>
         SendAsync(
             toEmail,
-            $"RetailFlow Merchant Invitation — {storeName}",
-            $"You have been invited to manage '{storeName}' on RetailFlow. Open the following link to accept your invitation and set your password:\n\n{invitationLink}\n\nIf you did not expect this invitation, you can safely ignore this email.",
+            _templateRenderer.RenderMerchantInvitation(kind, targetName, invitationLink),
             "MerchantInvitation",
             outboxMessageId,
             cancellationToken);
 
     private async Task SendAsync(
         string toEmail,
-        string subject,
-        string textContent,
+        EmailContent content,
         string category,
         Guid idempotencyKey,
         CancellationToken cancellationToken)
@@ -167,8 +192,9 @@ internal sealed class BrevoEmailSender : IRetailFlowEmailSender
         var payload = new BrevoTransactionalEmailRequest(
             new BrevoSender(_settings.FromName, senderAddress.Address),
             [new BrevoRecipient(toEmail.Trim())],
-            subject,
-            textContent,
+            content.Subject,
+            content.HtmlBody,
+            content.TextBody,
             ["retailflow", category],
             new Dictionary<string, string>(StringComparer.Ordinal)
             {
@@ -291,6 +317,7 @@ internal sealed class BrevoEmailSender : IRetailFlowEmailSender
         BrevoSender Sender,
         IReadOnlyList<BrevoRecipient> To,
         string Subject,
+        string HtmlContent,
         string TextContent,
         IReadOnlyList<string> Tags,
         IReadOnlyDictionary<string, string> Headers);

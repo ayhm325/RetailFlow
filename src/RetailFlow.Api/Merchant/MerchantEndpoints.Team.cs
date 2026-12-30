@@ -101,6 +101,7 @@ public static partial class MerchantEndpoints
                     where mam.MerchantAccountId == store.MerchantAccountId
                           && mam.Status == MembershipStatus.Active
                           && u.IsActive
+                          && u.EmailConfirmed
                           && u.Id != actorId
                           && !assignedAccountMembershipIds.Contains(mam.Id)
                     orderby u.DisplayName, u.Email
@@ -130,6 +131,7 @@ public static partial class MerchantEndpoints
             IStoreRequestContextAccessor accessor,
             RetailFlowDbContext db,
             IStoreMembershipService storeMembershipService,
+            TimeProvider timeProvider,
             CancellationToken ct) =>
         {
             var store = accessor.Current;
@@ -143,6 +145,10 @@ public static partial class MerchantEndpoints
                 ? request.MerchantAccountMembershipId.Value
                 : null;
 
+            var reason = string.IsNullOrWhiteSpace(request.Reason)
+                ? "AddedByStoreManager"
+                : request.Reason.Trim();
+
             if (!targetMembershipId.HasValue)
             {
                 var normalizedEmail = request.Email?.Trim().ToUpperInvariant();
@@ -151,30 +157,278 @@ public static partial class MerchantEndpoints
                     return ValidationError(httpContext, "email", "Provide an active account member or email address.");
                 }
 
-                targetMembershipId = await (
-                    from mam in db.MerchantAccountMemberships.AsNoTracking()
-                    join u in db.Users.AsNoTracking() on mam.UserId equals u.Id
-                    where mam.MerchantAccountId == store.MerchantAccountId
-                          && mam.Status == MembershipStatus.Active
-                          && u.IsActive
-                          && u.NormalizedEmail == normalizedEmail
-                    select (Guid?)mam.Id)
-                    .FirstOrDefaultAsync(ct);
+                // IA-11: Scope-first exact-email lookup (RequireUniqueEmail = false).
+                // 1. Check target store first (immune to unrelated duplicates in other stores).
+                // 2. If none in target store, check existing MerchantAccount members for this company.
+                // 3. If none in either, check globally for exactly one unambiguous verified user.
+                // Never select arbitrarily from multiple matching accounts.
+                var storeMatches = await db.Users
+                    .AsNoTracking()
+                    .Where(u => u.StoreId == store.StoreId && u.NormalizedEmail == normalizedEmail && u.IsActive && u.EmailConfirmed)
+                    .Select(u => new { u.Id, u.StoreId })
+                    .Take(2)
+                    .ToListAsync(ct);
 
-                if (!targetMembershipId.HasValue)
+                var candidates = storeMatches;
+                if (candidates.Count == 0)
+                {
+                    candidates = await (
+                        from mam in db.MerchantAccountMemberships.AsNoTracking()
+                        join u in db.Users.AsNoTracking() on mam.UserId equals u.Id
+                        where mam.MerchantAccountId == store.MerchantAccountId
+                              && u.NormalizedEmail == normalizedEmail
+                              && u.IsActive
+                              && u.EmailConfirmed
+                        select new { u.Id, u.StoreId })
+                        .Take(2)
+                        .ToListAsync(ct);
+                }
+
+                if (candidates.Count == 0)
+                {
+                    candidates = await db.Users
+                        .AsNoTracking()
+                        .Where(u => u.NormalizedEmail == normalizedEmail && u.IsActive && u.EmailConfirmed)
+                        .Select(u => new { u.Id, u.StoreId })
+                        .Take(2)
+                        .ToListAsync(ct);
+                }
+
+                if (candidates.Count > 1)
+                {
+                    return TypedResults.Problem(
+                        statusCode: StatusCodes.Status409Conflict,
+                        title: "Ambiguous email address",
+                        detail: "Multiple accounts match this email. Specify an existing company member instead.",
+                        instance: httpContext.Request.Path,
+                        extensions: new Dictionary<string, object?> { ["code"] = "email_ambiguous" });
+                }
+
+                var targetUser = candidates.Count == 1 ? candidates[0] : null;
+
+                if (targetUser is null)
                 {
                     return TypedResults.Problem(
                         statusCode: StatusCodes.Status404NotFound,
-                        title: "Account member not found",
-                        detail: "No active merchant account membership was found for this email in the company.",
+                        title: "Eligible user not found",
+                        detail: "No active, email-verified user was found for this email address.",
                         instance: httpContext.Request.Path,
-                        extensions: new Dictionary<string, object?> { ["code"] = "account_member_not_found" });
+                        extensions: new Dictionary<string, object?> { ["code"] = "eligible_user_not_found" });
+                }
+
+                if (targetUser.Id == actorId)
+                {
+                    return MapTeamMembershipError("SelfGrantForbidden", "Self-modification of store membership is not permitted.");
+                }
+
+                var actorStoreMembershipId = await (
+                    from sm in db.StoreMemberships.AsNoTracking()
+                    join mam in db.MerchantAccountMemberships.AsNoTracking() on sm.MerchantAccountMembershipId equals mam.Id
+                    where sm.StoreId == store.StoreId
+                          && sm.MerchantAccountId == store.MerchantAccountId
+                          && mam.UserId == actorId
+                          && sm.Role == StoreMembershipRole.StoreManager
+                          && sm.Status == MembershipStatus.Active
+                          && mam.Status == MembershipStatus.Active
+                    select (Guid?)sm.Id)
+                    .SingleOrDefaultAsync(ct);
+
+                if (!actorStoreMembershipId.HasValue)
+                {
+                    return TypedResults.Forbid();
+                }
+
+                // Single transaction: canonical locks L2b Excl -> L4 Excl -> L5 Shared (acting StoreManager).
+                await using var tx = await db.Database.BeginTransactionAsync(System.Data.IsolationLevel.ReadCommitted, ct);
+                await RetailFlow.Infrastructure.Identity.AppLockResourceFactory.AcquireAsync(
+                    db,
+                    tx,
+                    RetailFlow.Infrastructure.Identity.AppLockResourceFactory.MerchantAccountUser(store.MerchantAccountId, targetUser.Id),
+                    RetailFlow.Infrastructure.Identity.AppLockMode.Exclusive,
+                    ct);
+                await RetailFlow.Infrastructure.Identity.AppLockResourceFactory.AcquireAsync(
+                    db,
+                    tx,
+                    RetailFlow.Infrastructure.Identity.AppLockResourceFactory.StoreLifecycle(store.StoreId),
+                    RetailFlow.Infrastructure.Identity.AppLockMode.Exclusive,
+                    ct);
+                await RetailFlow.Infrastructure.Identity.AppLockResourceFactory.AcquireAsync(
+                    db,
+                    tx,
+                    RetailFlow.Infrastructure.Identity.AppLockResourceFactory.StoreMembership(actorStoreMembershipId.Value),
+                    RetailFlow.Infrastructure.Identity.AppLockMode.Shared,
+                    ct);
+
+                // IA-10: Re-read and revalidate Store belongs to MerchantAccount and is Active under L4 lock.
+                var lockedStoreStatus = await db.Stores
+                    .AsNoTracking()
+                    .Where(s => s.Id == store.StoreId && s.MerchantAccountId == store.MerchantAccountId)
+                    .Select(s => (Domain.Stores.StoreStatus?)s.Status)
+                    .SingleOrDefaultAsync(ct);
+                if (lockedStoreStatus != Domain.Stores.StoreStatus.Active)
+                {
+                    await tx.RollbackAsync(CancellationToken.None);
+                    return TypedResults.Problem(
+                        statusCode: StatusCodes.Status409Conflict,
+                        title: "Store is not active",
+                        detail: "Store staff cannot be added while the store is not Active.",
+                        instance: httpContext.Request.Path,
+                        extensions: new Dictionary<string, object?> { ["code"] = "store_not_active" });
+                }
+
+                // Re-validate acting StoreManager is still active under lock (H-03).
+                var actorStillManager = await (
+                    from sm in db.StoreMemberships.AsNoTracking()
+                    join mam in db.MerchantAccountMemberships.AsNoTracking() on sm.MerchantAccountMembershipId equals mam.Id
+                    where sm.Id == actorStoreMembershipId.Value
+                          && sm.StoreId == store.StoreId
+                          && sm.Status == MembershipStatus.Active
+                          && sm.Role == StoreMembershipRole.StoreManager
+                          && mam.Status == MembershipStatus.Active
+                    select sm.Id)
+                    .AnyAsync(ct);
+                if (!actorStillManager)
+                {
+                    await tx.RollbackAsync(CancellationToken.None);
+                    return TypedResults.Forbid();
+                }
+
+                // Re-validate target user is still active and email-confirmed under lock (prevent race).
+                var lockedTargetUser = await db.Users
+                    .AsNoTracking()
+                    .Where(u => u.Id == targetUser.Id)
+                    .Select(u => new { u.IsActive, u.EmailConfirmed })
+                    .SingleOrDefaultAsync(ct);
+                if (lockedTargetUser is null || !lockedTargetUser.IsActive || !lockedTargetUser.EmailConfirmed)
+                {
+                    await tx.RollbackAsync(CancellationToken.None);
+                    return TypedResults.Problem(
+                        statusCode: StatusCodes.Status404NotFound,
+                        title: "Eligible user not found",
+                        detail: "No active, email-verified user was found for this email address.",
+                        instance: httpContext.Request.Path,
+                        extensions: new Dictionary<string, object?> { ["code"] = "eligible_user_not_found" });
+                }
+
+                var nowUtc = timeProvider.GetUtcNow();
+                var existingMam = await db.MerchantAccountMemberships
+                    .SingleOrDefaultAsync(
+                        m => m.MerchantAccountId == store.MerchantAccountId && m.UserId == targetUser.Id,
+                        ct);
+
+                if (existingMam is null)
+                {
+                    existingMam = MerchantAccountMembership.Create(
+                        Guid.NewGuid(),
+                        store.MerchantAccountId,
+                        targetUser.Id,
+                        MerchantAccountMembershipRole.Member,
+                        nowUtc);
+                    db.MerchantAccountMemberships.Add(existingMam);
+                    db.MembershipAuditLogs.Add(MembershipAuditLog.Create(
+                        id: Guid.NewGuid(),
+                        merchantAccountId: store.MerchantAccountId,
+                        storeId: store.StoreId,
+                        merchantAccountMembershipId: existingMam.Id,
+                        storeMembershipId: null,
+                        actorUserId: actorId,
+                        action: "MerchantAccountMembershipAutoCreatedForStaff",
+                        previousRole: null,
+                        newRole: (short)MerchantAccountMembershipRole.Member,
+                        previousStatus: null,
+                        newStatus: MembershipStatus.Active,
+                        reason: reason,
+                        createdAtUtc: nowUtc));
+                    await db.SaveChangesAsync(ct);
+                }
+                else if (existingMam.Status != MembershipStatus.Active)
+                {
+                    await tx.RollbackAsync(CancellationToken.None);
+                    return TypedResults.Problem(
+                        statusCode: StatusCodes.Status409Conflict,
+                        title: "Account membership inactive",
+                        detail: "The user's company membership is not active.",
+                        instance: httpContext.Request.Path,
+                        extensions: new Dictionary<string, object?> { ["code"] = "account_membership_inactive" });
+                }
+
+                var alreadyInStore = await db.StoreMemberships
+                    .AsNoTracking()
+                    .AnyAsync(
+                        sm => sm.StoreId == store.StoreId &&
+                              sm.MerchantAccountMembershipId == existingMam.Id &&
+                              sm.Status == MembershipStatus.Active,
+                        ct);
+                if (alreadyInStore)
+                {
+                    await tx.RollbackAsync(CancellationToken.None);
+                    return TypedResults.Problem(
+                        statusCode: StatusCodes.Status409Conflict,
+                        title: "Already a store member",
+                        detail: "This user already holds an active membership in this store.",
+                        instance: httpContext.Request.Path,
+                        extensions: new Dictionary<string, object?> { ["code"] = "store_membership_exists" });
+                }
+
+                var staffMembership = StoreMembership.Create(
+                    Guid.NewGuid(),
+                    store.MerchantAccountId,
+                    store.StoreId,
+                    existingMam.Id,
+                    StoreMembershipRole.StoreStaff,
+                    nowUtc);
+                db.StoreMemberships.Add(staffMembership);
+                db.MembershipAuditLogs.Add(MembershipAuditLog.Create(
+                    id: Guid.NewGuid(),
+                    merchantAccountId: store.MerchantAccountId,
+                    storeId: store.StoreId,
+                    merchantAccountMembershipId: existingMam.Id,
+                    storeMembershipId: staffMembership.Id,
+                    actorUserId: actorId,
+                    action: "StoreStaffAddedDirectly",
+                    previousRole: null,
+                    newRole: (short)StoreMembershipRole.StoreStaff,
+                    previousStatus: null,
+                    newStatus: MembershipStatus.Active,
+                    reason: reason,
+                    createdAtUtc: nowUtc));
+                await db.SaveChangesAsync(ct);
+                await tx.CommitAsync(ct);
+
+                return TypedResults.Ok(new
+                {
+                    staffMembership.Id,
+                    staffMembership.MerchantAccountId,
+                    staffMembership.StoreId,
+                    staffMembership.MerchantAccountMembershipId,
+                    Role = staffMembership.Role.ToString(),
+                    Status = staffMembership.Status.ToString(),
+                    staffMembership.CreatedAtUtc
+                });
+            }
+            else
+            {
+                var targetVerified = await (
+                    from mam in db.MerchantAccountMemberships.AsNoTracking()
+                    join u in db.Users.AsNoTracking() on mam.UserId equals u.Id
+                    where mam.Id == targetMembershipId.Value
+                          && mam.MerchantAccountId == store.MerchantAccountId
+                          && mam.Status == MembershipStatus.Active
+                          && u.IsActive
+                          && u.EmailConfirmed
+                    select mam.Id)
+                    .AnyAsync(ct);
+
+                if (!targetVerified)
+                {
+                    return TypedResults.Problem(
+                        statusCode: StatusCodes.Status404NotFound,
+                        title: "Eligible account member not found",
+                        detail: "The specified member must be active and email-verified in this company.",
+                        instance: httpContext.Request.Path,
+                        extensions: new Dictionary<string, object?> { ["code"] = "eligible_user_not_found" });
                 }
             }
-
-            var reason = string.IsNullOrWhiteSpace(request.Reason)
-                ? "AddedByStoreManager"
-                : request.Reason.Trim();
 
             var result = await storeMembershipService.AssignAsync(
                 store.MerchantAccountId,

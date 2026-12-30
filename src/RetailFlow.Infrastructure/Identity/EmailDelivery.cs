@@ -1,5 +1,7 @@
 using System.Net;
 using System.Net.Mail;
+using System.Net.Mime;
+using System.Text;
 
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
@@ -179,52 +181,95 @@ internal sealed class SmtpEmailSender : IRetailFlowEmailSender
     private readonly EmailSettings _settings;
     private readonly IHostEnvironment _environment;
     private readonly ILogger<SmtpEmailSender> _logger;
+    private readonly IEmailTemplateRenderer _templateRenderer;
 
     public SmtpEmailSender(
         IOptions<EmailSettings> settings,
         IHostEnvironment environment,
-        ILogger<SmtpEmailSender> logger)
+        ILogger<SmtpEmailSender> logger,
+        IEmailTemplateRenderer? templateRenderer = null)
     {
         _settings = settings.Value;
         _environment = environment;
         _logger = logger;
+        _templateRenderer = templateRenderer ?? BilingualEmailTemplateRenderer.Default;
     }
 
     public Task SendPasswordResetAsync(string toEmail, string resetLink, CancellationToken cancellationToken) =>
         SendAsync(
             toEmail,
-            "RetailFlow Password Reset",
-            $"A password reset was requested for your account:\n\n{resetLink}\n\nIf you did not request this, you can safely ignore this email.",
+            _templateRenderer.RenderPasswordReset(resetLink),
             "PasswordReset",
             cancellationToken);
 
     public Task SendEmailConfirmationAsync(string toEmail, string confirmationLink, CancellationToken cancellationToken) =>
         SendAsync(
             toEmail,
-            "RetailFlow Email Confirmation",
-            $"Please confirm your email address by opening the following link:\n\n{confirmationLink}",
+            _templateRenderer.RenderEmailConfirmation(confirmationLink),
             "EmailConfirmation",
             cancellationToken);
 
     public Task SendSecurityNotificationAsync(string toEmail, string subject, string message, CancellationToken cancellationToken) =>
-        SendAsync(toEmail, subject, message, "SecurityNotification", cancellationToken);
+        SendAsync(
+            toEmail,
+            _templateRenderer.RenderSecurityNotification(subject, message),
+            "SecurityNotification",
+            cancellationToken);
 
     public Task SendMerchantInvitationAsync(
         string toEmail,
         string storeName,
         string invitationLink,
         CancellationToken cancellationToken) =>
+        SendMerchantInvitationAsync(
+            toEmail,
+            storeName,
+            invitationLink,
+            MerchantInvitationEmailKind.StoreManager,
+            Guid.NewGuid(),
+            cancellationToken);
+
+    public Task SendMerchantInvitationAsync(
+        string toEmail,
+        string targetName,
+        string invitationLink,
+        MerchantInvitationEmailKind kind,
+        Guid outboxMessageId,
+        CancellationToken cancellationToken) =>
         SendAsync(
             toEmail,
-            $"RetailFlow Merchant Invitation — {storeName}",
-            $"You have been invited to manage '{storeName}' on RetailFlow. Open the following link to accept your invitation and set your password:\n\n{invitationLink}\n\nIf you did not expect this invitation, you can safely ignore this email.",
+            _templateRenderer.RenderMerchantInvitation(kind, targetName, invitationLink),
             "MerchantInvitation",
             cancellationToken);
 
+    internal static MailMessage BuildMailMessage(string fromAddress, string toEmail, EmailContent content)
+    {
+        var message = new MailMessage(fromAddress, toEmail)
+        {
+            Subject = content.Subject,
+            SubjectEncoding = Encoding.UTF8,
+            Body = content.TextBody,
+            BodyEncoding = Encoding.UTF8,
+            IsBodyHtml = false
+        };
+
+        var plainView = AlternateView.CreateAlternateViewFromString(
+            content.TextBody,
+            Encoding.UTF8,
+            MediaTypeNames.Text.Plain);
+        var htmlView = AlternateView.CreateAlternateViewFromString(
+            content.HtmlBody,
+            Encoding.UTF8,
+            MediaTypeNames.Text.Html);
+
+        message.AlternateViews.Add(plainView);
+        message.AlternateViews.Add(htmlView);
+        return message;
+    }
+
     private async Task SendAsync(
         string toEmail,
-        string subject,
-        string body,
+        EmailContent content,
         string category,
         CancellationToken cancellationToken)
     {
@@ -254,10 +299,7 @@ internal sealed class SmtpEmailSender : IRetailFlowEmailSender
                 "SMTP TLS (Email:EnableSsl=true) is required outside Development.");
         }
 
-        using var message = new MailMessage(_settings.FromAddress, toEmail, subject, body)
-        {
-            IsBodyHtml = false
-        };
+        using var message = BuildMailMessage(_settings.FromAddress, toEmail, content);
 
         var timeoutSeconds = Math.Clamp(_settings.TimeoutSeconds, 1, 120);
         using var client = new SmtpClient(_settings.SmtpHost, _settings.SmtpPort)
