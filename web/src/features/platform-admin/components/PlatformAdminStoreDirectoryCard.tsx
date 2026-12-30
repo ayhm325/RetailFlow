@@ -1,4 +1,4 @@
-import { Store as StoreIcon } from 'lucide-react';
+import { Search, Store as StoreIcon } from 'lucide-react';
 import {
   StoreType,
   type PagedPlatformStoresDto,
@@ -75,8 +75,15 @@ export function PlatformAdminStoreDirectoryCard({
     <Card>
       <CardHeader>
         <CardTitle className="flex items-center gap-2 text-base">
-          <StoreIcon className="size-4 text-primary" aria-hidden="true" />
+          <span className="rf-admin-card-icon" aria-hidden="true">
+            <StoreIcon />
+          </span>
           <span>{isAr ? 'دليل المتاجر' : 'Store Management Directory'}</span>
+          {storesPage && (
+            <span className="rf-admin-count-chip">
+              {formatNumber(storesPage.totalCount, locale)} {isAr ? 'متجر' : 'stores'}
+            </span>
+          )}
         </CardTitle>
         <CardDescription>
           {isAr
@@ -85,9 +92,11 @@ export function PlatformAdminStoreDirectoryCard({
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-4">
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        <div className="rf-admin-filter-bar grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
           <div className="space-y-1">
             <Label htmlFor="storeSearch">{isAr ? 'بحث' : 'Search'}</Label>
+            <div className="rf-admin-search">
+            <Search aria-hidden="true" />
             <Input
               id="storeSearch"
               value={searchTerm}
@@ -95,6 +104,7 @@ export function PlatformAdminStoreDirectoryCard({
               placeholder={isAr ? 'الاسم، الرابط، البريد، أو المعرف' : 'Name, slug, email, or ID'}
               className="border-input bg-card shadow-xs"
             />
+            </div>
           </div>
           <div className="space-y-1">
             <Label htmlFor="storeStatusFilter">{isAr ? 'الحالة' : 'Status'}</Label>
@@ -147,8 +157,11 @@ export function PlatformAdminStoreDirectoryCard({
         {storesLoading && !storesPage ? (
           <Skeleton className="h-36 w-full" />
         ) : !storesPage || storesPage.items.length === 0 ? (
-          <div className="rounded-[var(--radius-control)] border border-dashed border-border p-6 text-center text-sm">
-            <p className="font-medium text-foreground">
+          <div className="rf-admin-empty text-sm">
+            <span className="rf-admin-empty__icon" aria-hidden="true">
+              <StoreIcon />
+            </span>
+            <p className="font-semibold text-foreground">
               {isAr ? 'لا توجد متاجر مطابقة' : 'No matching stores'}
             </p>
             <p className="mt-1 text-xs text-muted-foreground">

@@ -17,6 +17,11 @@ interface PlatformAdminAccessCardProps {
   currentAdminId?: string;
 }
 
+function getInitials(fullName: string): string {
+  const parts = fullName.trim().split(/\s+/).filter(Boolean);
+  return parts.slice(0, 2).map(part => part.charAt(0)).join('').toUpperCase() || '?';
+}
+
 export function PlatformAdminAccessCard({
   isAr,
   locale,
@@ -62,7 +67,9 @@ export function PlatformAdminAccessCard({
       <CardHeader className="flex flex-wrap items-start justify-between gap-3">
         <div className="flex flex-col gap-1">
           <CardTitle className="flex items-center gap-2 text-base">
-            <ShieldCheck className="size-4 text-primary" aria-hidden="true" />
+            <span className="rf-admin-card-icon rf-admin-card-icon--slate" aria-hidden="true">
+              <ShieldCheck />
+            </span>
             <span>{isAr ? 'حسابات إدارة المنصة' : 'Platform Admin Accounts'}</span>
           </CardTitle>
           <CardDescription>
@@ -111,10 +118,14 @@ export function PlatformAdminAccessCard({
             {admins.map(a => (
               <div
                 key={a.id}
-                className="flex flex-wrap items-center justify-between gap-2 rounded-[var(--radius-control)] border border-border p-3 text-xs"
+                className="rf-admin-account-row flex flex-wrap items-center justify-between gap-3 rounded-[var(--radius-control)] border border-border p-3 text-xs"
               >
-                <div className="flex flex-col gap-0.5">
-                  <p className="font-semibold text-foreground">
+                <div className="flex min-w-0 items-center gap-3">
+                <span className="rf-admin-avatar" aria-hidden="true">
+                  {getInitials(a.fullName)}
+                </span>
+                <div className="flex min-w-0 flex-col gap-0.5">
+                  <p className="text-sm font-semibold text-foreground">
                     {a.fullName}{' '}
                     {currentAdminId === a.id && (
                       <span className="text-[11px] font-normal text-muted-foreground">
@@ -128,6 +139,7 @@ export function PlatformAdminAccessCard({
                       {formatDateTime(new Date(a.createdAtUtc), locale)}
                     </span>
                   </p>
+                </div>
                 </div>
                 <div className="flex flex-wrap items-center gap-1.5">
                   <Badge variant="outline">PlatformAdmin</Badge>

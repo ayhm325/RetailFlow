@@ -281,3 +281,588 @@
     animation: none;
   }
 }
+
+
+/* -------------------------------------------------------------------------- */
+/* Platform Console in-page component polish (visual only, no layout change). */
+/* Scoped to the platform console <main> and its portaled dialogs. Unlayered  */
+/* on purpose so it composes over Tailwind utilities without touching markup. */
+/* -------------------------------------------------------------------------- */
+
+:root[data-console="platform"] {
+  --platform-accent-gradient: linear-gradient(90deg, #5b60f0 0%, #2dd4bf 55%, #a78bfa 100%);
+  --platform-card-shadow:
+    0 1px 2px rgba(20, 26, 46, 0.04),
+    0 10px 28px -18px rgba(59, 63, 196, 0.28);
+  --platform-card-shadow-hover:
+    0 1px 2px rgba(20, 26, 46, 0.05),
+    0 18px 38px -20px rgba(59, 63, 196, 0.42);
+  --platform-ease: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* Cards: hairline accent rail on top + faint indigo corner wash. */
+:root[data-console="platform"] main [data-slot="card"] {
+  background-image:
+    var(--platform-accent-gradient),
+    radial-gradient(120% 70% at 100% 0%, rgba(91, 96, 240, 0.05) 0%, transparent 60%);
+  background-size: 100% 2px, 100% 100%;
+  background-repeat: no-repeat;
+  background-position: top, top;
+  box-shadow: var(--platform-card-shadow);
+  transition: box-shadow 260ms var(--platform-ease), border-color 260ms var(--platform-ease);
+}
+
+:root[data-console="platform"] main [data-slot="card"]:hover {
+  box-shadow: var(--platform-card-shadow-hover);
+}
+
+/* Card titles: small gradient marker before section titles. */
+:root[data-console="platform"] main [data-slot="card"]:not(.rf-admin-metric) [data-slot="card-header"] [data-slot="card-title"]:not(:has(.rf-admin-card-icon))::before {
+  content: "";
+  display: inline-block;
+  width: 4px;
+  height: 1em;
+  margin-inline-end: 0.55rem;
+  border-radius: 999px;
+  background: linear-gradient(180deg, #5b60f0, #2dd4bf);
+  vertical-align: -0.14em;
+  box-shadow: 0 0 10px rgba(91, 96, 240, 0.45);
+}
+
+/* KPI tiles: lift + richer wash on hover. */
+:root[data-console="platform"] main .rf-admin-metric {
+  background-image:
+    var(--platform-accent-gradient),
+    radial-gradient(90% 80% at 100% 0%, rgba(91, 96, 240, 0.08) 0%, transparent 65%),
+    radial-gradient(80% 70% at 0% 100%, rgba(45, 212, 191, 0.06) 0%, transparent 65%);
+  background-size: 100% 2px, 100% 100%, 100% 100%;
+  transition:
+    transform 260ms var(--platform-ease),
+    box-shadow 260ms var(--platform-ease),
+    border-color 260ms var(--platform-ease);
+}
+
+:root[data-console="platform"] main .rf-admin-metric:hover {
+  transform: translateY(-2px);
+  border-color: color-mix(in srgb, var(--primary) 35%, var(--border));
+  box-shadow: var(--platform-card-shadow-hover);
+}
+
+/* Tables: tinted header band and accented row hover. */
+:root[data-console="platform"] main [data-slot="table-header"] [data-slot="table-row"] {
+  border-bottom-color: color-mix(in srgb, var(--primary) 14%, var(--border));
+  background: linear-gradient(180deg, #f5f6fd 0%, #eef0fa 100%);
+}
+
+:root[data-console="platform"] main [data-slot="table-head"] {
+  color: #4a5175;
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+}
+
+:root[data-console="platform"] main [data-slot="table-header"] [data-slot="table-head"]:first-child {
+  border-start-start-radius: var(--radius-control);
+}
+
+:root[data-console="platform"] main [data-slot="table-header"] [data-slot="table-head"]:last-child {
+  border-start-end-radius: var(--radius-control);
+}
+
+:root[data-console="platform"] main [data-slot="table-body"] [data-slot="table-row"] {
+  transition: background-color 180ms ease, box-shadow 180ms ease;
+}
+
+:root[data-console="platform"] main [data-slot="table-body"] [data-slot="table-row"]:hover {
+  background-color: rgba(91, 96, 240, 0.05);
+  box-shadow: inset 3px 0 0 #5b60f0;
+}
+
+:root[data-console="platform"][dir="rtl"] main [data-slot="table-body"] [data-slot="table-row"]:hover {
+  box-shadow: inset -3px 0 0 #5b60f0;
+}
+
+/* Badges: status dot for semantic variants without their own icon. */
+:root[data-console="platform"] main [data-slot="badge"]:is([data-variant="success"], [data-variant="warning"], [data-variant="destructive"]):not(:has(svg))::before {
+  content: "";
+  width: 0.4rem;
+  height: 0.4rem;
+  flex-shrink: 0;
+  border-radius: 999px;
+  background: currentColor;
+  box-shadow: 0 0 0 2px color-mix(in srgb, currentColor 18%, transparent);
+}
+
+/* Inputs & selects: softer hover, branded focus halo. */
+:root[data-console="platform"] main :is([data-slot="input"], [data-slot="select-trigger"], [data-slot="textarea"]) {
+  transition: border-color 180ms ease, box-shadow 180ms ease, background-color 180ms ease;
+}
+
+:root[data-console="platform"] main :is([data-slot="input"], [data-slot="select-trigger"], [data-slot="textarea"]):hover:not(:disabled) {
+  border-color: color-mix(in srgb, var(--primary) 45%, var(--input));
+}
+
+:root[data-console="platform"] main :is([data-slot="input"], [data-slot="select-trigger"], [data-slot="textarea"]):focus-visible {
+  border-color: var(--primary);
+  box-shadow: 0 0 0 3px rgba(59, 63, 196, 0.18), 0 6px 16px -10px rgba(59, 63, 196, 0.5);
+}
+
+/* Primary buttons inside cards and dialogs: indigo gradient with glow. */
+:root[data-console="platform"] :is(main [data-slot="card"], [data-slot="dialog-content"]) [data-slot="button"][data-variant="default"] {
+  background-image: linear-gradient(135deg, #5357e6 0%, #3b3fc4 55%, #3034a6 100%);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.18), 0 8px 18px -10px rgba(59, 63, 196, 0.8);
+}
+
+:root[data-console="platform"] :is(main [data-slot="card"], [data-slot="dialog-content"]) [data-slot="button"][data-variant="default"]:hover:not(:disabled) {
+  background-image: linear-gradient(135deg, #6266f0 0%, #4448d4 55%, #363ab4 100%);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.22), 0 12px 24px -12px rgba(59, 63, 196, 0.9);
+}
+
+/* Alerts: inline-start accent stripe. */
+:root[data-console="platform"] main [data-slot="alert"]:is([data-variant="success"], [data-variant="warning"], [data-variant="destructive"]) {
+  border-inline-start-width: 3px;
+}
+
+/* Skeletons: shimmer sweep instead of flat pulse. */
+:root[data-console="platform"] main [data-slot="skeleton"] {
+  background-image: linear-gradient(90deg, transparent 0%, rgba(255, 255, 255, 0.7) 50%, transparent 100%);
+  background-size: 200% 100%;
+  background-repeat: no-repeat;
+  animation: rf-admin-shimmer 1.6s ease-in-out infinite;
+}
+
+/* Dialogs: accent rail and frosted overlay. */
+:root[data-console="platform"] [data-slot="dialog-content"] {
+  background-image: var(--platform-accent-gradient);
+  background-size: 100% 3px;
+  background-repeat: no-repeat;
+  box-shadow: var(--shadow-overlay), 0 0 0 1px rgba(91, 96, 240, 0.08);
+}
+
+:root[data-console="platform"] [data-slot="dialog-overlay"] {
+  backdrop-filter: blur(4px);
+}
+
+/* Section entrance: gentle staggered fade-up (no lingering transform). */
+:root[data-console="platform"] main > * {
+  animation: rf-admin-rise 480ms var(--platform-ease) backwards;
+}
+
+:root[data-console="platform"] main > :nth-child(2) { animation-delay: 60ms; }
+:root[data-console="platform"] main > :nth-child(3) { animation-delay: 120ms; }
+:root[data-console="platform"] main > :nth-child(4) { animation-delay: 180ms; }
+:root[data-console="platform"] main > :nth-child(n + 5) { animation-delay: 240ms; }
+
+@keyframes rf-admin-shimmer {
+  0% { background-position: 150% 0; }
+  100% { background-position: -50% 0; }
+}
+
+@keyframes rf-admin-rise {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root[data-console="platform"] main > *,
+  :root[data-console="platform"] main [data-slot="skeleton"] {
+    animation: none;
+  }
+
+  :root[data-console="platform"] main [data-slot="card"],
+  :root[data-console="platform"] main .rf-admin-metric,
+  :root[data-console="platform"] main [data-slot="table-body"] [data-slot="table-row"] {
+    transition: none;
+  }
+
+  :root[data-console="platform"] main .rf-admin-metric:hover {
+    transform: none;
+  }
+}
+
+/* -------------------------------------------------------------------------- */
+/* Platform Admin hero title: eyebrow chip, glowing mark, shimmering gradient */
+/* headline and animated accent rail. Decorative parts are aria-hidden.       */
+/* -------------------------------------------------------------------------- */
+
+.rf-admin-title__eyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.28rem 0.75rem;
+  border: 1px solid rgba(199, 203, 255, 0.22);
+  border-radius: 999px;
+  background: linear-gradient(90deg, rgba(91, 96, 240, 0.28), rgba(45, 212, 191, 0.18));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.1), 0 6px 18px -10px rgba(91, 96, 240, 0.9);
+  backdrop-filter: blur(12px);
+  color: #dfe3ff;
+  font-size: 0.72rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+}
+
+.rf-admin-title__eyebrow svg {
+  color: #8ff0e3;
+}
+
+.rf-admin-title__mark {
+  position: relative;
+  isolation: isolate;
+  display: inline-grid;
+  place-items: center;
+  flex-shrink: 0;
+  width: 3.25rem;
+  height: 3.25rem;
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  border-radius: 1rem;
+  background: linear-gradient(135deg, #5b60f0 0%, #7c5cf5 50%, #2dd4bf 100%);
+  color: #ffffff;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.3), 0 14px 30px -10px rgba(91, 96, 240, 0.9);
+}
+
+.rf-admin-title__mark::before {
+  content: "";
+  position: absolute;
+  inset: -4px;
+  z-index: -1;
+  border-radius: 1.2rem;
+  background: conic-gradient(from 0deg, #5b60f0, #2dd4bf, #a78bfa, #ff9ffc, #5b60f0);
+  filter: blur(8px);
+  opacity: 0.75;
+  animation: rf-console-spin 7s linear infinite;
+}
+
+@media (min-width: 640px) {
+  .rf-admin-title__mark {
+    width: 3.75rem;
+    height: 3.75rem;
+  }
+}
+
+.rf-admin-title__text {
+  display: inline-block;
+  padding-block: 0.06em;
+  background-image: linear-gradient(
+    110deg,
+    #ffffff 0%,
+    #ffffff 32%,
+    #c7cbff 42%,
+    #8ff0e3 50%,
+    #f0c8ff 58%,
+    #ffffff 68%,
+    #ffffff 100%
+  );
+  background-size: 250% 100%;
+  background-position: 100% 0;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  filter: drop-shadow(0 0 22px rgba(124, 128, 255, 0.45));
+  animation: rf-admin-title-shimmer 6s ease-in-out infinite;
+}
+
+.rf-admin-title__rail {
+  display: block;
+  width: 4.5rem;
+  height: 3px;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #5b60f0, #2dd4bf, #a78bfa, #5b60f0);
+  background-size: 200% 100%;
+  box-shadow: 0 0 12px rgba(91, 96, 240, 0.8);
+  animation:
+    rf-admin-rail-grow 900ms cubic-bezier(0.22, 1, 0.36, 1) 200ms backwards,
+    rf-console-rail 5s linear infinite;
+}
+
+[dir="rtl"] .rf-admin-title__rail {
+  transform-origin: right;
+}
+
+[dir="ltr"] .rf-admin-title__rail {
+  transform-origin: left;
+}
+
+@keyframes rf-admin-title-shimmer {
+  0%, 20% { background-position: 100% 0; }
+  60%, 100% { background-position: 0% 0; }
+}
+
+@keyframes rf-admin-rail-grow {
+  from { transform: scaleX(0); opacity: 0; }
+  to { transform: scaleX(1); opacity: 1; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .rf-admin-title__text,
+  .rf-admin-title__rail,
+  .rf-admin-title__mark::before {
+    animation: none;
+  }
+}
+
+/* -------------------------------------------------------------------------- */
+/* Platform Admin card building blocks: icon tiles, filter bar, empty states, */
+/* health tiles, option toggles and avatars.                                   */
+/* -------------------------------------------------------------------------- */
+
+.rf-admin-card-icon {
+  --rf-tile-a: #5b60f0;
+  --rf-tile-b: #8b7cf6;
+  display: inline-grid;
+  place-items: center;
+  flex-shrink: 0;
+  width: 2.1rem;
+  height: 2.1rem;
+  border-radius: 0.7rem;
+  background: linear-gradient(135deg, var(--rf-tile-a), var(--rf-tile-b));
+  color: #ffffff;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.3),
+    0 8px 18px -8px color-mix(in srgb, var(--rf-tile-a) 85%, transparent);
+}
+
+.rf-admin-card-icon svg {
+  width: 1.05rem;
+  height: 1.05rem;
+}
+
+.rf-admin-card-icon--teal { --rf-tile-a: #0d9488; --rf-tile-b: #2dd4bf; }
+.rf-admin-card-icon--violet { --rf-tile-a: #7c3aed; --rf-tile-b: #c084fc; }
+.rf-admin-card-icon--emerald { --rf-tile-a: #059669; --rf-tile-b: #34d399; }
+.rf-admin-card-icon--slate { --rf-tile-a: #334155; --rf-tile-b: #6366f1; }
+
+.rf-admin-count-chip {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.12rem 0.55rem;
+  border: 1px solid color-mix(in srgb, var(--primary) 22%, transparent);
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--primary) 8%, transparent);
+  color: var(--primary);
+  font-size: 0.7rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Filter bar: soft well with hairline border. */
+.rf-admin-filter-bar {
+  padding: 0.9rem;
+  border: 1px solid var(--border);
+  border-radius: calc(var(--radius-card) - 2px);
+  background:
+    radial-gradient(80% 120% at 100% 0%, rgba(91, 96, 240, 0.06), transparent 60%),
+    linear-gradient(180deg, #f8f9fd 0%, #f2f4fa 100%);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.9);
+}
+
+.rf-admin-search {
+  position: relative;
+}
+
+.rf-admin-search > svg {
+  position: absolute;
+  inset-inline-start: 0.7rem;
+  top: 50%;
+  width: 1rem;
+  height: 1rem;
+  color: var(--muted-foreground);
+  transform: translateY(-50%);
+  pointer-events: none;
+}
+
+.rf-admin-search > [data-slot="input"] {
+  padding-inline-start: 2.2rem;
+}
+
+/* Empty states: glowing icon orb + centered copy. */
+.rf-admin-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 2rem 1.25rem;
+  border: 1px dashed color-mix(in srgb, var(--primary) 22%, var(--border));
+  border-radius: calc(var(--radius-card) - 2px);
+  background:
+    radial-gradient(60% 90% at 50% 0%, rgba(91, 96, 240, 0.07), transparent 70%),
+    var(--card);
+  text-align: center;
+}
+
+.rf-admin-empty__icon {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 3.25rem;
+  height: 3.25rem;
+  margin-bottom: 0.5rem;
+  border-radius: 999px;
+  background: linear-gradient(135deg, rgba(91, 96, 240, 0.14), rgba(45, 212, 191, 0.14));
+  color: var(--primary);
+  box-shadow: 0 0 0 6px rgba(91, 96, 240, 0.05), 0 10px 26px -12px rgba(91, 96, 240, 0.6);
+}
+
+.rf-admin-empty__icon svg {
+  width: 1.4rem;
+  height: 1.4rem;
+}
+
+/* Create store form sections and option toggles. */
+.rf-admin-form-section {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  color: var(--muted-foreground);
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+}
+
+.rf-admin-form-section::after {
+  content: "";
+  flex: 1;
+  height: 1px;
+  background: linear-gradient(90deg, var(--border), transparent);
+}
+
+[dir="rtl"] .rf-admin-form-section::after {
+  background: linear-gradient(270deg, var(--border), transparent);
+}
+
+.rf-admin-option {
+  display: flex;
+  flex: 1 1 10rem;
+  align-items: center;
+  gap: 0.6rem;
+  padding: 0.6rem 0.8rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+  background: var(--card);
+  cursor: pointer;
+  transition: border-color 180ms ease, background-color 180ms ease, box-shadow 180ms ease;
+}
+
+.rf-admin-option input {
+  width: 1rem;
+  height: 1rem;
+  accent-color: var(--primary);
+}
+
+.rf-admin-option:hover {
+  border-color: color-mix(in srgb, var(--primary) 40%, var(--border));
+}
+
+.rf-admin-option:has(input:checked) {
+  border-color: color-mix(in srgb, var(--primary) 55%, var(--border));
+  background: color-mix(in srgb, var(--primary) 6%, var(--card));
+  box-shadow: 0 6px 16px -12px rgba(59, 63, 196, 0.7);
+}
+
+.rf-admin-option:has(input:focus-visible) {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+
+.rf-admin-option:has(input:disabled) {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+
+.rf-admin-option > svg {
+  width: 1rem;
+  height: 1rem;
+  color: var(--primary);
+}
+
+/* Health tiles: status stripe + live pulse. */
+.rf-admin-health-tile {
+  --rf-status: var(--ok-ink);
+  position: relative;
+  overflow: hidden;
+  border-inline-start: 3px solid var(--rf-status);
+  background:
+    radial-gradient(90% 80% at 100% 0%, color-mix(in srgb, var(--rf-status) 7%, transparent), transparent 70%),
+    var(--card);
+  transition: box-shadow 220ms ease, transform 220ms ease;
+}
+
+.rf-admin-health-tile:hover {
+  box-shadow: 0 12px 26px -18px color-mix(in srgb, var(--rf-status) 70%, transparent);
+  transform: translateY(-1px);
+}
+
+.rf-admin-health-tile[data-status="Degraded"],
+.rf-admin-health-tile[data-status="attention"] { --rf-status: var(--warn-ink); }
+.rf-admin-health-tile[data-status="Unhealthy"] { --rf-status: var(--destructive); }
+
+.rf-admin-health-tile__icon {
+  display: inline-grid;
+  place-items: center;
+  width: 1.75rem;
+  height: 1.75rem;
+  flex-shrink: 0;
+  border-radius: 0.55rem;
+  background: color-mix(in srgb, var(--rf-status) 12%, transparent);
+  color: var(--rf-status);
+}
+
+.rf-admin-health-tile__icon svg {
+  width: 0.95rem;
+  height: 0.95rem;
+}
+
+.rf-admin-live-badge[data-variant="success"]::before {
+  animation: rf-admin-live-pulse 1.8s ease-out infinite;
+}
+
+@keyframes rf-admin-live-pulse {
+  0% { box-shadow: 0 0 0 0 color-mix(in srgb, currentColor 55%, transparent); }
+  100% { box-shadow: 0 0 0 6px transparent; }
+}
+
+/* Admin account rows with gradient initials avatar. */
+.rf-admin-account-row {
+  transition: border-color 180ms ease, box-shadow 180ms ease, background-color 180ms ease;
+}
+
+.rf-admin-account-row:hover {
+  border-color: color-mix(in srgb, var(--primary) 30%, var(--border));
+  background: color-mix(in srgb, var(--primary) 3%, var(--card));
+  box-shadow: 0 10px 24px -18px rgba(59, 63, 196, 0.7);
+}
+
+.rf-admin-avatar {
+  display: inline-grid;
+  place-items: center;
+  flex-shrink: 0;
+  width: 2.5rem;
+  height: 2.5rem;
+  border-radius: 999px;
+  background: linear-gradient(135deg, #5b60f0, #8b5cf6 55%, #2dd4bf);
+  color: #ffffff;
+  font-size: 0.8rem;
+  font-weight: 700;
+  box-shadow: 0 0 0 3px #ffffff, 0 0 0 4px rgba(91, 96, 240, 0.25), 0 8px 18px -8px rgba(91, 96, 240, 0.8);
+}
+
+/* Scroll reveal for cards where scroll-driven animations are supported. */
+@supports (animation-timeline: view()) {
+  :root[data-console="platform"] main [data-slot="card"]:not(.rf-admin-metric) {
+    animation: rf-admin-rise linear both;
+    animation-timeline: view();
+    animation-range: entry 0% entry 35%;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .rf-admin-live-badge[data-variant="success"]::before,
+  :root[data-console="platform"] main [data-slot="card"]:not(.rf-admin-metric) {
+    animation: none;
+  }
+
+  .rf-admin-health-tile,
+  .rf-admin-health-tile:hover {
+    transition: none;
+    transform: none;
+  }
+}

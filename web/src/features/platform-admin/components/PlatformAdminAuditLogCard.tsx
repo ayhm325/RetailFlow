@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Download, RefreshCw, ShieldCheck } from 'lucide-react';
+import { Download, RefreshCw, ScrollText, Search, ShieldCheck } from 'lucide-react';
 import type { ApiError } from '@/api/client';
 import type { PagedPlatformAuditLogsDto, PlatformStoreListItemDto } from '@/api/contracts';
 import { platformApi } from '@/api/endpoints';
@@ -185,7 +185,9 @@ export function PlatformAdminAuditLogCard({
       <CardHeader className="flex flex-wrap items-start justify-between gap-3">
         <div className="flex flex-col gap-1">
           <CardTitle className="flex items-center gap-2 text-base">
-            <ShieldCheck className="size-4 text-primary" aria-hidden="true" />
+            <span className="rf-admin-card-icon rf-admin-card-icon--violet" aria-hidden="true">
+              <ShieldCheck />
+            </span>
             <span>{isAr ? 'سجل تدقيق المنصة والأدلة' : 'Platform Audit & Evidence Center'}</span>
           </CardTitle>
           <CardDescription>
@@ -219,9 +221,11 @@ export function PlatformAdminAuditLogCard({
       </CardHeader>
 
       <CardContent className="flex flex-col gap-4">
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        <div className="rf-admin-filter-bar grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
           <div className="flex flex-col gap-1">
             <Label htmlFor="auditSearchInput">{isAr ? 'بحث' : 'Search'}</Label>
+            <div className="rf-admin-search">
+            <Search aria-hidden="true" />
             <Input
               id="auditSearchInput"
               type="text"
@@ -233,6 +237,7 @@ export function PlatformAdminAuditLogCard({
                 setPage(1);
               }}
             />
+            </div>
           </div>
 
           <div className="flex flex-col gap-1">
@@ -387,8 +392,11 @@ export function PlatformAdminAuditLogCard({
             <Skeleton className="h-10 w-full" />
           </div>
         ) : !data || data.items.length === 0 ? (
-          <div className="rounded-[var(--radius-control)] border border-dashed border-border p-6 text-center text-sm">
-            <p className="font-medium text-foreground">
+          <div className="rf-admin-empty text-sm">
+            <span className="rf-admin-empty__icon" aria-hidden="true">
+              <ScrollText />
+            </span>
+            <p className="font-semibold text-foreground">
               {isAr ? 'لا توجد سجلات تدقيق مطابقة' : 'No matching audit log entries'}
             </p>
             <p className="mt-1 text-xs text-muted-foreground">

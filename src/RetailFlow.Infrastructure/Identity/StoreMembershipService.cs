@@ -141,6 +141,22 @@ public sealed class StoreMembershipService : IStoreMembershipService, IStoreMemb
         string? reason,
         CancellationToken cancellationToken)
     {
+        // Validate caller-owned transaction, scope, required Exclusive L4 + (L3 or Exclusive L2b)
+        // app locks, parent membership ownership, and target store ownership BEFORE resolving or
+        // creating SystemProvisioningActor so rejected calls have zero persistence side effects.
+        var preflightError = await ValidateLockedAssignScopeAsync(
+            lockedScope,
+            merchantAccountId,
+            storeId,
+            merchantAccountMembershipId,
+            requireExclusiveL4: true,
+            requireExplicitParentScope: true,
+            cancellationToken);
+        if (preflightError is not null)
+        {
+            return preflightError;
+        }
+
         var nowUtc = _timeProvider.GetUtcNow();
         var (auditActorId, attributionReason) = await SystemProvisioningActor.ResolveAuditActorAsync(
             _dbContext,
@@ -158,7 +174,100 @@ public sealed class StoreMembershipService : IStoreMembershipService, IStoreMemb
             acquireLocks: false,
             enforceInteractiveActor: false,
             cancellationToken,
-            lockedScope: lockedScope);
+            lockedScope: lockedScope,
+            scopeAlreadyValidated: true);
+    }
+
+    private async Task<MembershipOperationResult<StoreMembership>?> ValidateLockedAssignScopeAsync(
+        LockedStoreMembershipScope? lockedScope,
+        Guid merchantAccountId,
+        Guid storeId,
+        Guid merchantAccountMembershipId,
+        bool requireExclusiveL4,
+        bool requireExplicitParentScope,
+        CancellationToken cancellationToken)
+    {
+        var currentTx = _dbContext.Database.CurrentTransaction
+            ?? throw new InvalidOperationException(
+                "AssignWithinLockedTransactionAsync requires an active caller-owned transaction holding canonical locks.");
+
+        if (!lockedScope.HasValue || lockedScope.Value.TransactionId != currentTx.TransactionId)
+        {
+            throw new InvalidOperationException(
+                "AssignWithinLockedTransactionAsync requires a LockedStoreMembershipScope matching the active transaction.");
+        }
+
+        if (lockedScope.Value.StoreId != storeId)
+        {
+            throw new InvalidOperationException(
+                "AssignWithinLockedTransactionAsync requires the locked L4 StoreLifecycle scope to match the target StoreId.");
+        }
+
+        if (requireExplicitParentScope && !lockedScope.Value.MerchantAccountMembershipId.HasValue)
+        {
+            throw new InvalidOperationException(
+                "AssignForSystemProvisioningWithinLockedTransactionAsync requires an explicit MerchantAccountMembershipId in LockedStoreMembershipScope.");
+        }
+
+        if (lockedScope.Value.MerchantAccountMembershipId.HasValue &&
+            lockedScope.Value.MerchantAccountMembershipId.Value != merchantAccountMembershipId)
+        {
+            throw new InvalidOperationException(
+                "AssignWithinLockedTransactionAsync requires the locked L3 MerchantAccountMembership scope to match the target MerchantAccountMembershipId.");
+        }
+
+        await EnsureAppLockHeldAsync(
+            currentTx,
+            AppLockResourceFactory.StoreLifecycle(storeId),
+            requireExclusive: requireExclusiveL4,
+            requireExclusiveL4
+                ? "AssignForSystemProvisioningWithinLockedTransactionAsync requires an Exclusive L4 StoreLifecycle app lock on the target Store."
+                : "AssignWithinLockedTransactionAsync requires an L4 StoreLifecycle app lock on the target Store.",
+            cancellationToken);
+
+        var parentUserId = await _dbContext.MerchantAccountMemberships
+            .AsNoTracking()
+            .Where(m => m.Id == merchantAccountMembershipId && m.MerchantAccountId == merchantAccountId)
+            .Select(m => (Guid?)m.UserId)
+            .SingleOrDefaultAsync(cancellationToken);
+
+        // Check L3 / L2b unconditionally — never skip lock verification when parent membership is absent.
+        var hasL3 = await IsAppLockHeldAsync(
+            currentTx,
+            AppLockResourceFactory.MerchantAccountMembership(merchantAccountMembershipId),
+            requireExclusive: false,
+            cancellationToken);
+        var hasL2b = !hasL3 && parentUserId.HasValue && await IsAppLockHeldAsync(
+            currentTx,
+            AppLockResourceFactory.MerchantAccountUser(merchantAccountId, parentUserId.Value),
+            requireExclusive: true,
+            cancellationToken);
+
+        if (!hasL3 && !hasL2b)
+        {
+            throw new InvalidOperationException(
+                "AssignWithinLockedTransactionAsync requires either an L3 MerchantAccountMembership app lock or an Exclusive L2b MerchantAccountUser app lock.");
+        }
+
+        if (!parentUserId.HasValue)
+        {
+            return MembershipOperationResult<StoreMembership>.Failure(
+                "ParentMembershipNotFound",
+                "Parent merchant account membership was not found for this account.");
+        }
+
+        var storeExists = await _dbContext.Stores
+            .AsNoTracking()
+            .AnyAsync(s => s.Id == storeId && s.MerchantAccountId == merchantAccountId, cancellationToken);
+
+        if (!storeExists)
+        {
+            return MembershipOperationResult<StoreMembership>.Failure(
+                "StoreNotFound",
+                "Store was not found in the specified merchant account.");
+        }
+
+        return null;
     }
 
     Task<MembershipOperationResult<StoreMembership>> IStoreMembershipLockedOperations.AssignWithinLockedTransactionAsync(
@@ -192,7 +301,8 @@ public sealed class StoreMembershipService : IStoreMembershipService, IStoreMemb
         bool acquireLocks,
         bool enforceInteractiveActor,
         CancellationToken cancellationToken,
-        LockedStoreMembershipScope? lockedScope = null)
+        LockedStoreMembershipScope? lockedScope = null,
+        bool scopeAlreadyValidated = false)
     {
         Guid? actorMembershipId = null;
         Guid? actorStoreMembershipId = null;
@@ -222,40 +332,20 @@ public sealed class StoreMembershipService : IStoreMembershipService, IStoreMemb
                 .SingleOrDefaultAsync(cancellationToken);
         }
         var ownsTx = _dbContext.Database.CurrentTransaction is null;
-        if (!acquireLocks)
+        if (!acquireLocks && !scopeAlreadyValidated)
         {
-            if (ownsTx)
-            {
-                throw new InvalidOperationException(
-                    "AssignWithinLockedTransactionAsync requires an active caller-owned transaction holding canonical locks.");
-            }
-
-            var currentTx = _dbContext.Database.CurrentTransaction!;
-            if (!lockedScope.HasValue || lockedScope.Value.TransactionId != currentTx.TransactionId)
-            {
-                throw new InvalidOperationException(
-                    "AssignWithinLockedTransactionAsync requires a LockedStoreMembershipScope matching the active transaction.");
-            }
-
-            if (lockedScope.Value.StoreId != storeId)
-            {
-                throw new InvalidOperationException(
-                    "AssignWithinLockedTransactionAsync requires the locked L4 StoreLifecycle scope to match the target StoreId.");
-            }
-
-            if (lockedScope.Value.MerchantAccountMembershipId.HasValue &&
-                lockedScope.Value.MerchantAccountMembershipId.Value != merchantAccountMembershipId)
-            {
-                throw new InvalidOperationException(
-                    "AssignWithinLockedTransactionAsync requires the locked L3 MerchantAccountMembership scope to match the target MerchantAccountMembershipId.");
-            }
-
-            await EnsureAppLockHeldAsync(
-                currentTx,
-                AppLockResourceFactory.StoreLifecycle(storeId),
-                requireExclusive: false,
-                "AssignWithinLockedTransactionAsync requires an L4 StoreLifecycle app lock on the target Store.",
+            var preflightError = await ValidateLockedAssignScopeAsync(
+                lockedScope,
+                merchantAccountId,
+                storeId,
+                merchantAccountMembershipId,
+                requireExclusiveL4: false,
+                requireExplicitParentScope: false,
                 cancellationToken);
+            if (preflightError is not null)
+            {
+                return preflightError;
+            }
         }
 
         await using var tx = ownsTx
@@ -315,25 +405,6 @@ public sealed class StoreMembershipService : IStoreMembershipService, IStoreMemb
                 .SingleOrDefaultAsync(
                     m => m.Id == merchantAccountMembershipId && m.MerchantAccountId == merchantAccountId,
                     cancellationToken);
-
-            if (!acquireLocks && parent is not null)
-            {
-                var hasL3 = await IsAppLockHeldAsync(
-                    activeTx,
-                    AppLockResourceFactory.MerchantAccountMembership(merchantAccountMembershipId),
-                    requireExclusive: false,
-                    cancellationToken);
-                var hasL2b = !hasL3 && await IsAppLockHeldAsync(
-                    activeTx,
-                    AppLockResourceFactory.MerchantAccountUser(merchantAccountId, parent.UserId),
-                    requireExclusive: true,
-                    cancellationToken);
-                if (!hasL3 && !hasL2b)
-                {
-                    throw new InvalidOperationException(
-                        "AssignWithinLockedTransactionAsync requires either an L3 MerchantAccountMembership app lock or an Exclusive L2b MerchantAccountUser app lock.");
-                }
-            }
 
             if (parent is null)
             {

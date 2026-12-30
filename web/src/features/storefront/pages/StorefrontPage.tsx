@@ -63,7 +63,6 @@ export function StorefrontPage({ slug, store, user, onNavigate, locationSearch =
   const [page, setPage] = useState(1);
   const [settledKey, setSettledKey] = useState('');
   const [error, setError] = useState<ApiError | null>(null);
-  const [homeCatalogLoadFailed, setHomeCatalogLoadFailed] = useState(false);
   const [feedback, setFeedback] = useState<string | null>(null);
   const [detail, setDetail] = useState<CatalogProductDetailsDto | null>(null);
   const [galleryIndex, setGalleryIndex] = useState(0);
@@ -164,13 +163,11 @@ export function StorefrontPage({ slug, store, user, onNavigate, locationSearch =
           setProducts(res);
           res.items.forEach(item => rememberProductImage(slug, item));
           setError(null);
-          setHomeCatalogLoadFailed(false);
         }
       })
       .catch(err => {
         if (!controller.signal.aborted) {
           setError(err as ApiError);
-          setHomeCatalogLoadFailed(!search.trim() && categorySlug === 'all' && page === 1);
         }
       })
       .finally(() => {
@@ -215,7 +212,6 @@ export function StorefrontPage({ slug, store, user, onNavigate, locationSearch =
     } catch (err) {
       releaseRejectedCartAddOperation(operationLineKey, err);
       setError(err as ApiError);
-      setHomeCatalogLoadFailed(false);
     } finally {
       setAddingId(null);
       inFlightAddRef.current.delete(productId);
@@ -231,7 +227,6 @@ export function StorefrontPage({ slug, store, user, onNavigate, locationSearch =
       setDetail(res);
     } catch (err) {
       setError(err as ApiError);
-      setHomeCatalogLoadFailed(false);
     }
   };
 
@@ -264,7 +259,6 @@ export function StorefrontPage({ slug, store, user, onNavigate, locationSearch =
 
   const hasActiveFilters = Boolean(search.trim() || categorySlug !== 'all' || (sort !== 'newest' && sort !== 'random'));
   const showErrorBanner = !(error?.status === 404 && !store);
-  void homeCatalogLoadFailed;
   const storeServices = store && (store.deliveryEnabled || store.pickupEnabled || store.contactPhone || store.contactEmail) ? (
     <section className="rf-store-benefits" aria-label={isAr ? 'معلومات وخدمات المتجر' : 'Store services'}>
       {store.deliveryEnabled && <div className="rf-store-benefit"><span><Truck className="size-4" /></span><div><b>{isAr ? 'خيارات توصيل' : 'Delivery options'}</b><small>{isAr ? 'تعرّف على مناطق ورسوم التوصيل أثناء إتمام الطلب.' : 'Delivery areas and fees are shown during checkout.'}</small></div></div>}
