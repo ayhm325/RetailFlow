@@ -293,6 +293,9 @@ export function PortalLoginPage({ onNavigate }: PortalLoginPageProps) {
 
       onNavigate(`/s/${encodeURIComponent(trimmedSlug)}/merchant/overview`);
     } catch (err) {
+      if (twoFactorCode.trim().length > 0) {
+        setTwoFactorCode('');
+      }
       setError(
         (err as ApiError)?.message
           ? (err as ApiError)

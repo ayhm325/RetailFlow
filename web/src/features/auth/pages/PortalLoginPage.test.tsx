@@ -134,4 +134,44 @@ describe('PortalLoginPage', () => {
     expect(screen.getByRole('button', { name: 'إرسال رابط إعادة التعيين' }).hasAttribute('disabled')).toBe(true);
     expect(fetchMock.mock.calls.length).toBe(callCountBefore);
   });
+
+  it('clears the 6-digit TOTP field when sign-in fails', async () => {
+    const fetchMock = vi.fn<typeof fetch>(() =>
+      Promise.resolve(
+        new Response(
+          JSON.stringify({ title: 'Invalid code', status: 401, detail: 'Invalid authenticator code.' }),
+          { status: 401, headers: { 'Content-Type': 'application/problem+json' } }
+        )
+      )
+    );
+    vi.stubGlobal('fetch', fetchMock);
+    renderPortal();
+
+    fireEvent.click(screen.getByRole('radio', { name: 'أدمن المنصة' }));
+    fireEvent.change(screen.getByLabelText('البريد الإلكتروني'), { target: { value: 'admin@retailflow.test' } });
+    fireEvent.change(screen.getByLabelText('كلمة المرور'), { target: { value: 'Passw0rd!' } });
+
+    const totpInput = document.getElementById('portal-totp-0') as HTMLInputElement;
+    fireEvent.paste(totpInput, {
+      clipboardData: { getData: () => '123456' },
+    });
+    expect(screen.getByText('6')).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('button', { name: 'تسجيل الدخول' }));
+
+    await waitFor(() => {
+      expect(screen.getByRole('alert')).toBeTruthy();
+      expect(screen.getByText('6').style.opacity).toBe('0');
+    });
+    expect(JSON.parse(String(fetchMock.mock.calls[0]?.[1]?.body))).toEqual(
+      expect.objectContaining({ twoFactorCode: '123456' })
+    );
+
+    // Submitting again without re-entering code sends twoFactorCode: null
+    fireEvent.click(screen.getByRole('button', { name: 'تسجيل الدخول' }));
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
+    expect(JSON.parse(String(fetchMock.mock.calls[1]?.[1]?.body))).toEqual(
+      expect.objectContaining({ twoFactorCode: null })
+    );
+  });
 });
