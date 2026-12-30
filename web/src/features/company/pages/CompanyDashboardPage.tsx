@@ -71,9 +71,11 @@ export function CompanyDashboardPage({
   const [companyName, setCompanyName] = useState(initialCompanyName);
   const [stores, setStores] = useState<CompanyOverviewStoreDto[]>([]);
   const [members, setMembers] = useState<CompanyOverviewMemberDto[]>([]);
-  const [loading, setLoading] = useState(true);
   const [error, setError] = useState<ApiError | string | null>(null);
   const [reloadTick, setReloadTick] = useState(0);
+  const requestKey = `${merchantAccountId}:${reloadTick}`;
+  const [settledKey, setSettledKey] = useState('');
+  const loading = settledKey !== requestKey;
 
   const refreshOverview = useCallback(() => {
     setReloadTick((t) => t + 1);
@@ -82,8 +84,8 @@ export function CompanyDashboardPage({
   useEffect(() => {
     const controller = new AbortController();
     let cancelled = false;
+    const currentKey = requestKey;
 
-    setLoading(true);
     companyApi
       .getOverview(merchantAccountId, controller.signal)
       .then((data) => {
@@ -92,6 +94,7 @@ export function CompanyDashboardPage({
         setStores(data.stores);
         setMembers(data.members);
         setError(null);
+        setSettledKey(currentKey);
       })
       .catch((err: unknown) => {
         if (
@@ -102,16 +105,14 @@ export function CompanyDashboardPage({
           return;
         }
         setError(err as ApiError);
-      })
-      .finally(() => {
-        if (!cancelled) setLoading(false);
+        setSettledKey(currentKey);
       });
 
     return () => {
       cancelled = true;
       controller.abort();
     };
-  }, [merchantAccountId, reloadTick]);
+  }, [merchantAccountId, requestKey]);
 
   const activeStoresCount = stores.filter((s) => isStoreStatus(s.status, 2, 'Active')).length;
   const pendingStoresCount = stores.filter((s) =>

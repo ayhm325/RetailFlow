@@ -99,11 +99,9 @@ export function PlatformAdminStoreDirectoryCard({
 
   useEffect(() => {
     if (companyFilter === 'all') {
-      setCompanyDetail(null);
       return;
     }
     let active = true;
-    setCompanyLoading(true);
     platformCompaniesApi
       .getById(companyFilter)
       .then(data => {
@@ -172,7 +170,18 @@ export function PlatformAdminStoreDirectoryCard({
               <Building2 className="size-3.5 text-primary" aria-hidden="true" />
               {isAr ? 'الشركة' : 'Company'}
             </Label>
-            <Select value={companyFilter} onValueChange={setCompanyFilter}>
+            <Select
+              value={companyFilter}
+              onValueChange={next => {
+                setCompanyFilter(next);
+                if (next === 'all') {
+                  setCompanyDetail(null);
+                  setCompanyLoading(false);
+                } else {
+                  setCompanyLoading(true);
+                }
+              }}
+            >
               <SelectTrigger id="storeCompanyFilter" className="w-full" aria-label={isAr ? 'تصفية حسب الشركة' : 'Filter by company'}>
                 <SelectValue />
               </SelectTrigger>

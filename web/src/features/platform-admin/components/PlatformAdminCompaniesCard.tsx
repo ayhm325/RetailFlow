@@ -86,8 +86,24 @@ export function PlatformAdminCompaniesCard({ isAr }: PlatformAdminCompaniesCardP
   }, []);
 
   useEffect(() => {
-    void loadCompanies();
-  }, [loadCompanies]);
+    let active = true;
+    platformCompaniesApi
+      .list()
+      .then(items => {
+        if (!active) return;
+        setCompanies(items);
+      })
+      .catch(err => {
+        if (!active) return;
+        setError(err as ApiError);
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const handleSelect = (id: string) => {
     setSelectedId(id);
