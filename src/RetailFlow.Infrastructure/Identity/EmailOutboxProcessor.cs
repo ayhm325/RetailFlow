@@ -276,19 +276,59 @@ public sealed class EmailOutboxProcessor
 
             if (message.Purpose == EmailCooldownPurpose.MerchantInvitation)
             {
-                if (!message.StoreId.HasValue || string.IsNullOrWhiteSpace(storeSlug))
-                {
-                    await TransitionToCancelledAsync(db, message, "InvalidInvitationStoreScope", stoppingToken);
-                    return;
-                }
-
-                var invitation = await db.MerchantInvitations
-                    .SingleOrDefaultAsync(
-                        i => i.Id == message.UserId && i.StoreId == message.StoreId.Value,
-                        stoppingToken);
-
                 var timeProvider = scope.ServiceProvider.GetService<TimeProvider>() ?? TimeProvider.System;
                 var nowUtc = timeProvider.GetUtcNow();
+
+                MerchantInvitation? invitation;
+                string targetDisplayName;
+                string inviteLinkPrefix;
+
+                if (message.StoreId.HasValue)
+                {
+                    if (string.IsNullOrWhiteSpace(storeSlug))
+                    {
+                        await TransitionToCancelledAsync(db, message, "InvalidInvitationStoreScope", stoppingToken);
+                        return;
+                    }
+
+                    invitation = await db.MerchantInvitations
+                        .SingleOrDefaultAsync(
+                            i => i.Id == message.UserId && i.StoreId == message.StoreId.Value,
+                            stoppingToken);
+                    targetDisplayName = storeName ?? storeSlug;
+                    inviteLinkPrefix = $"{baseUrl}/s/{UrlEncoder.Default.Encode(storeSlug)}/accept-invitation";
+                }
+                else
+                {
+                    invitation = await db.MerchantInvitations
+                        .SingleOrDefaultAsync(
+                            i => i.Id == message.UserId
+                                 && i.StoreId == null
+                                 && i.InvitationScope == MerchantInvitationScope.Account
+                                 && i.TargetMerchantAccountId.HasValue,
+                            stoppingToken);
+
+                    if (invitation?.TargetMerchantAccountId is not { } accountId)
+                    {
+                        await TransitionToCancelledAsync(db, message, "InvalidInvitationAccountScope", stoppingToken);
+                        return;
+                    }
+
+                    var accountName = await db.MerchantAccounts
+                        .AsNoTracking()
+                        .Where(a => a.Id == accountId && a.Status == MerchantAccountStatus.Active)
+                        .Select(a => a.Name)
+                        .SingleOrDefaultAsync(stoppingToken);
+
+                    if (accountName is null)
+                    {
+                        await TransitionToCancelledAsync(db, message, "AccountInactiveOrMissing", stoppingToken);
+                        return;
+                    }
+
+                    targetDisplayName = accountName;
+                    inviteLinkPrefix = $"{baseUrl}/merchant-accounts/{accountId}/accept-invitation";
+                }
 
                 if (invitation is null ||
                     invitation.Status != MerchantInvitationStatus.Pending ||
@@ -310,13 +350,12 @@ public sealed class EmailOutboxProcessor
                 var protector = dpProvider.CreateProtector("RetailFlow.MerchantInvitation.Outbox.v1");
                 var rawToken = protector.Unprotect(invitation.ProtectedDeliveryToken);
 
-                var inviteLink =
-                    $"{baseUrl}/s/{UrlEncoder.Default.Encode(storeSlug)}/accept-invitation#token={UrlEncoder.Default.Encode(rawToken)}";
+                var inviteLink = $"{inviteLinkPrefix}#token={UrlEncoder.Default.Encode(rawToken)}";
 
                 reachedEmailProvider = true;
                 await emailSender.SendMerchantInvitationAsync(
                     invitation.IntendedEmail,
-                    storeName ?? storeSlug,
+                    targetDisplayName,
                     inviteLink,
                     message.Id,
                     stoppingToken);

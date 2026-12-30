@@ -16,7 +16,7 @@ public sealed record MerchantAccountEndpointMetadata();
 /// Canonical Account-scoped endpoints (A-001 through A-008) for managing
 /// MerchantAccount memberships, dual-role invitations, and store membership grants.
 /// </summary>
-public static class MerchantAccountEndpoints
+public static partial class MerchantAccountEndpoints
 {
     public sealed record CreateAccountInvitationHttpRequest(
         string Email,
@@ -443,6 +443,8 @@ public static class MerchantAccountEndpoints
                 })
                 : MapMembershipError(result.ErrorCode, result.ErrorMessage);
         });
+
+        MapCompanyManagementEndpoints(group);
 
         return app;
     }

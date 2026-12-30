@@ -32,6 +32,7 @@ public static partial class MerchantEndpoints
         MapReturnEndpoints(group);
         MapStockCountEndpoints(group);
         MapOwnerEndpoints(group);
+        MapTeamEndpoints(group);
 
         return app;
     }

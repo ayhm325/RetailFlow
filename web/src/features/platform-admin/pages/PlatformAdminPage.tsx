@@ -28,10 +28,10 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { ToastProvider, ToastViewport } from '@/components/ui/toast';
 import { useAppPreferences } from '@/lib/app-preferences';
 import { PlatformAdminAccessCard } from '../components/PlatformAdminAccessCard';
+import { PlatformAdminCompaniesCard } from '../components/PlatformAdminCompaniesCard';
 import { PlatformAdminAuditLogCard } from '../components/PlatformAdminAuditLogCard';
 import { PlatformAdminAuthCard } from '../components/PlatformAdminAuthCard';
 import { PlatformAdminConfirmDialogs } from '../components/PlatformAdminConfirmDialogs';
-import { PlatformAdminCreateStoreCard } from '../components/PlatformAdminCreateStoreCard';
 import { PlatformAdminHero } from '../components/PlatformAdminHero';
 import { PlatformAdminMfaEnrollment } from '../components/PlatformAdminMfaEnrollment';
 import { PlatformAdminNavBar } from '../components/PlatformAdminNavBar';
@@ -46,10 +46,11 @@ import { PlatformAdminStoreInvitationsCard } from '../components/PlatformAdminSt
 import { getPlatformStoreLifecycleCapabilities } from '../view-models/platform-admin.view-model';
 import { usePlatformConsoleTheme } from '@/lib/use-platform-console-theme';
 
-export type PlatformSectionId = 'all' | 'stores' | 'provision' | 'audit' | 'operations' | 'access';
+export type PlatformSectionId = 'all' | 'companies' | 'stores' | 'provision' | 'audit' | 'operations' | 'access';
 
 const PLATFORM_SECTIONS = new Set<PlatformSectionId>([
   'all',
+  'companies',
   'stores',
   'provision',
   'audit',
@@ -58,9 +59,10 @@ const PLATFORM_SECTIONS = new Set<PlatformSectionId>([
 ]);
 
 function resolvePlatformSection(raw?: string): PlatformSectionId {
-  const clean = (raw ?? 'all').trim().toLowerCase() as PlatformSectionId;
-  if (raw === 'overview') return 'all';
-  return PLATFORM_SECTIONS.has(clean) ? clean : 'all';
+  const clean = (raw ?? 'all').trim().toLowerCase();
+  if (clean === 'overview') return 'all';
+  if (clean === 'provision') return 'companies';
+  return PLATFORM_SECTIONS.has(clean as PlatformSectionId) ? (clean as PlatformSectionId) : 'all';
 }
 
 export interface PlatformAdminPageProps {
@@ -121,16 +123,6 @@ export function PlatformAdminPage({
   const [selectedStoreId, setSelectedStoreId] = useState<string | null>(null);
   const [storeDetails, setStoreDetails] = useState<PlatformStoreDetailsDto | null>(null);
   const [detailsLoading, setDetailsLoading] = useState(false);
-
-  // Create Store Form
-  const [storeName, setStoreName] = useState('');
-  const [storeSlug, setStoreSlug] = useState('');
-  const [currencyCode, setCurrencyCode] = useState('JOD');
-  const [timeZoneId, setTimeZoneId] = useState('Asia/Amman');
-  const [storeType, setStoreType] = useState<StoreType>(StoreType.Physical);
-  const [deliveryEnabled, setDeliveryEnabled] = useState(true);
-  const [pickupEnabled, setPickupEnabled] = useState(false);
-  const [creatingStore, setCreatingStore] = useState(false);
 
   // Invitations & Account Actions
   const [inviteEmail, setInviteEmail] = useState('');
@@ -342,56 +334,6 @@ export function PlatformAdminPage({
       setForgotError(err as ApiError);
     } finally {
       setForgotLoading(false);
-    }
-  };
-
-  const handleCreateStore = async (e: FormEvent) => {
-    e.preventDefault();
-    setError(null);
-    setStatusMsg(null);
-    const trimmedName = storeName.trim();
-    const trimmedSlug = storeSlug.trim().toLowerCase();
-    const trimmedCurrency = currencyCode.trim().toUpperCase();
-    const trimmedTimeZone = timeZoneId.trim();
-
-    if (!trimmedName || !trimmedSlug) {
-      setError(isAr ? 'اسم المتجر والرابط المختصر مطلوبان.' : 'Store name and slug are required.');
-      return;
-    }
-    if (!trimmedCurrency || trimmedCurrency.length !== 3) {
-      setError(isAr ? 'رمز العملة يجب أن يكون 3 أحرف.' : 'Currency code must be 3 characters.');
-      return;
-    }
-    if (!trimmedTimeZone) {
-      setError(isAr ? 'المنطقة الزمنية مطلوبة.' : 'TimeZoneId is required.');
-      return;
-    }
-
-    setCreatingStore(true);
-    try {
-      const created = await platformApi.createStore({
-        name: trimmedName,
-        slug: trimmedSlug,
-        storeType,
-        currencyCode: trimmedCurrency,
-        timeZoneId: trimmedTimeZone,
-        deliveryEnabled,
-        pickupEnabled: storeType === StoreType.OnlineOnly ? false : pickupEnabled,
-      });
-      setSelectedStoreId(created.id);
-      setEditStoreType(null);
-      setStoreName('');
-      setStoreSlug('');
-      setStatusMsg(
-        isAr
-          ? `تم إنشاء المتجر (${created.name}) بحالة بانتظار الاعتماد. الخطوة التالية: اعتماد المتجر.`
-          : `Store "${created.name}" created in Pending Approval status. Next: approve the store.`,
-      );
-      await refreshAll(created.id);
-    } catch (err) {
-      setError(err as ApiError);
-    } finally {
-      setCreatingStore(false);
     }
   };
 
@@ -702,7 +644,7 @@ export function PlatformAdminPage({
 
   const showAll = activeSection === 'all';
   const showStores = showAll || activeSection === 'stores';
-  const showProvision = showAll || activeSection === 'provision';
+  const showCompanies = showAll || activeSection === 'companies';
   const showAudit = showAll || activeSection === 'audit';
   const showOperations = showAll || activeSection === 'operations';
   const showAccess = showAll || activeSection === 'access';
@@ -746,6 +688,7 @@ export function PlatformAdminPage({
           locale={locale}
           activeFilterKey={activeMetricKey}
           onMetricClick={handleMetricClick}
+          onCompaniesClick={() => selectSection('companies')}
         />
       )}
 
@@ -836,7 +779,7 @@ export function PlatformAdminPage({
           >
             <TabsList aria-label={isAr ? 'تبويبات تفاصيل المتجر' : 'Store 360 tabs'}>
               <TabsTrigger value="overview">{isAr ? 'نظرة عامة' : 'Overview'}</TabsTrigger>
-              <TabsTrigger value="owners">{isAr ? 'الملاك والدعوات' : 'Owners & Invitations'}</TabsTrigger>
+              <TabsTrigger value="owners">{isAr ? 'الحسابات والدعوات' : 'Members & Invitations'}</TabsTrigger>
               <TabsTrigger value="lifecycle">{isAr ? 'دورة الحياة' : 'Lifecycle'}</TabsTrigger>
               <TabsTrigger value="audit">{isAr ? 'سجل النشاط' : 'Audit Activity'}</TabsTrigger>
             </TabsList>
@@ -930,32 +873,7 @@ export function PlatformAdminPage({
         </section>
       )}
 
-      {showProvision && (
-        <PlatformAdminCreateStoreCard
-          isAr={isAr}
-          storeName={storeName}
-          storeSlug={storeSlug}
-          currencyCode={currencyCode}
-          timeZoneId={timeZoneId}
-          storeType={storeType}
-          deliveryEnabled={deliveryEnabled}
-          pickupEnabled={pickupEnabled}
-          creatingStore={creatingStore}
-          onStoreNameChange={setStoreName}
-          onStoreSlugChange={setStoreSlug}
-          onCurrencyCodeChange={setCurrencyCode}
-          onTimeZoneIdChange={setTimeZoneId}
-          onStoreTypeChange={nextType => {
-            setStoreType(nextType);
-            if (nextType === StoreType.OnlineOnly) {
-              setPickupEnabled(false);
-            }
-          }}
-          onDeliveryEnabledChange={setDeliveryEnabled}
-          onPickupEnabledChange={setPickupEnabled}
-          onSubmit={handleCreateStore}
-        />
-      )}
+      {showCompanies && <PlatformAdminCompaniesCard isAr={isAr} />}
 
       <PlatformAdminConfirmDialogs
         isAr={isAr}

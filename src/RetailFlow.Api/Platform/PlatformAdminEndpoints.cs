@@ -8,7 +8,7 @@ using RetailFlow.Domain.Stores;
 
 namespace RetailFlow.Api.Platform;
 
-public static class PlatformAdminEndpoints
+public static partial class PlatformAdminEndpoints
 {
     public static WebApplication MapPlatformAdminEndpoints(this WebApplication app)
     {
@@ -521,6 +521,8 @@ public static class PlatformAdminEndpoints
 
             return MapGovernanceResult(status);
         });
+
+        MapMerchantAccountEndpoints(platformRoot);
 
         return app;
     }

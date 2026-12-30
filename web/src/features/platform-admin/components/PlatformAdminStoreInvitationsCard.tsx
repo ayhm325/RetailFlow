@@ -49,12 +49,12 @@ export function PlatformAdminStoreInvitationsCard({
       <CardHeader>
         <CardTitle className="flex items-center gap-2 text-base">
           <MailPlus className="size-4 text-primary" aria-hidden="true" />
-          <span>{isAr ? 'إدارة ملاك المتجر والدعوات' : 'Merchant Owners & Invitations'}</span>
+          <span>{isAr ? 'حسابات المتجر والدعوات' : 'Store Members & Invitations'}</span>
         </CardTitle>
         <CardDescription>
           {isAr
-            ? 'ادعُ مالك المتجر عبر البريد الإلكتروني ليعيّن كلمة مروره بنفسه بدون تمرير كلمات مرور من الإدارة.'
-            : 'Invite Merchant Owners by email so they set their own credentials through the invitation flow.'}
+            ? 'مالك الشركة الرئيسي (Founding Owner) يُدار من قسم «الشركات». يعرض هذا القسم دعوات وحسابات الوصول المرتبطة بالمتجر.'
+            : 'Company Founding Owners are managed in the Companies section. This panel shows store-scoped access accounts and invitations.'}
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-4">

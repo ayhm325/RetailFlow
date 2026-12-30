@@ -17,6 +17,7 @@ export type ParsedRoute =
   | { kind: 'orders'; slug: string }
   | { kind: 'order-detail'; slug: string; orderId: string }
   | { kind: 'merchant'; slug: string; section: string }
+  | { kind: 'company'; merchantAccountId: string; section?: string }
   | { kind: 'platform'; section?: string }
   | { kind: 'platform-confirm-email' }
   | { kind: 'platform-reset-password' }
@@ -38,8 +39,18 @@ export function parseRoute(pathname: string): ParsedRoute {
   if (clean === '/platform/reset-password') return { kind: 'platform-reset-password' };
 
   const segments = clean.split('/').filter(Boolean);
+  if (segments[0] === 'company' && segments[1]) {
+    const merchantAccountId = decodeRouteSegment(segments[1]);
+    if (merchantAccountId === null) return { kind: 'not-found', path: clean };
+    if (segments.length === 2) {
+      return { kind: 'company', merchantAccountId };
+    }
+    if (segments.length === 3 && ['overview', 'stores', 'managers', 'settings'].includes(segments[2])) {
+      return { kind: 'company', merchantAccountId, section: segments[2] };
+    }
+  }
   if (segments[0] === 'platform' && segments.length === 2) {
-    const allowed = new Set(['overview', 'all', 'stores', 'provision', 'audit', 'operations', 'access']);
+    const allowed = new Set(['overview', 'all', 'companies', 'stores', 'provision', 'audit', 'operations', 'access']);
     if (allowed.has(segments[1])) {
       return { kind: 'platform', section: segments[1] === 'overview' ? 'all' : segments[1] };
     }

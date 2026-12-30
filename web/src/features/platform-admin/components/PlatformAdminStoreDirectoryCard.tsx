@@ -1,4 +1,5 @@
-import { Search, Store as StoreIcon } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { Building2, Search, Store as StoreIcon } from 'lucide-react';
 import {
   StoreType,
   type PagedPlatformStoresDto,
@@ -29,6 +30,11 @@ import {
 import { formatDateTime, formatNumber } from '@/lib/format';
 import { useCompactViewport } from '@/lib/use-compact-viewport';
 import { TableScrollContainer } from '@/components/shared/TableScrollContainer';
+import {
+  platformCompaniesApi,
+  type PlatformMerchantAccountDetailDto,
+  type PlatformMerchantAccountSummaryDto,
+} from '../api/platform-companies.api';
 import { getPlatformStoreStatusLabel } from '../view-models/platform-admin.view-model';
 
 interface PlatformAdminStoreDirectoryCardProps {
@@ -71,6 +77,61 @@ export function PlatformAdminStoreDirectoryCard({
   onSelectStore,
 }: PlatformAdminStoreDirectoryCardProps) {
   const isCompactViewport = useCompactViewport();
+  const [companies, setCompanies] = useState<PlatformMerchantAccountSummaryDto[]>([]);
+  const [companyFilter, setCompanyFilter] = useState<string>('all');
+  const [companyDetail, setCompanyDetail] = useState<PlatformMerchantAccountDetailDto | null>(null);
+  const [companyLoading, setCompanyLoading] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    platformCompaniesApi
+      .list()
+      .then(items => {
+        if (active && Array.isArray(items)) setCompanies(items);
+      })
+      .catch(() => {
+        // Keep directory usable if companies endpoint is unavailable in isolated mocks.
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (companyFilter === 'all') {
+      setCompanyDetail(null);
+      return;
+    }
+    let active = true;
+    setCompanyLoading(true);
+    platformCompaniesApi
+      .getById(companyFilter)
+      .then(data => {
+        if (active) setCompanyDetail(data);
+      })
+      .catch(() => {
+        if (active) setCompanyDetail(null);
+      })
+      .finally(() => {
+        if (active) setCompanyLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [companyFilter]);
+
+  const filteredCompanyStores = companyDetail
+    ? companyDetail.stores.filter(s => {
+        const statusNum = typeof s.status === 'number' ? s.status : s.status === 'PendingApproval' ? 1 : s.status === 'Active' ? 2 : s.status === 'Suspended' ? 3 : 4;
+        const typeNum = typeof s.storeType === 'number' ? s.storeType : s.storeType === 'OnlineOnly' ? StoreType.OnlineOnly : StoreType.Physical;
+        if (statusFilter !== 'all' && String(statusNum) !== statusFilter) return false;
+        if (typeFilter !== 'all' && String(typeNum) !== typeFilter) return false;
+        const q = searchTerm.trim().toLowerCase();
+        if (q && !s.name.toLowerCase().includes(q) && !s.slug.toLowerCase().includes(q) && !s.id.toLowerCase().includes(q)) return false;
+        return true;
+      })
+    : [];
+
   return (
     <Card>
       <CardHeader>
@@ -92,7 +153,7 @@ export function PlatformAdminStoreDirectoryCard({
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-4">
-        <div className="rf-admin-filter-bar grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        <div className="rf-admin-filter-bar grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-5">
           <div className="space-y-1">
             <Label htmlFor="storeSearch">{isAr ? 'بحث' : 'Search'}</Label>
             <div className="rf-admin-search">
@@ -105,6 +166,25 @@ export function PlatformAdminStoreDirectoryCard({
               className="border-input bg-card shadow-xs"
             />
             </div>
+          </div>
+          <div className="space-y-1">
+            <Label htmlFor="storeCompanyFilter" className="inline-flex items-center gap-1">
+              <Building2 className="size-3.5 text-primary" aria-hidden="true" />
+              {isAr ? 'الشركة' : 'Company'}
+            </Label>
+            <Select value={companyFilter} onValueChange={setCompanyFilter}>
+              <SelectTrigger id="storeCompanyFilter" className="w-full" aria-label={isAr ? 'تصفية حسب الشركة' : 'Filter by company'}>
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">{isAr ? 'كل الشركات' : 'All Companies'}</SelectItem>
+                {companies.map(c => (
+                  <SelectItem key={c.id} value={c.id}>
+                    {c.name} ({formatNumber(c.storeCount, locale)})
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
           </div>
           <div className="space-y-1">
             <Label htmlFor="storeStatusFilter">{isAr ? 'الحالة' : 'Status'}</Label>
@@ -154,7 +234,88 @@ export function PlatformAdminStoreDirectoryCard({
           </div>
         </div>
 
-        {storesLoading && !storesPage ? (
+        {companyFilter !== 'all' ? (
+          companyLoading ? (
+            <Skeleton className="h-36 w-full" />
+          ) : !companyDetail || filteredCompanyStores.length === 0 ? (
+            <div className="rf-admin-empty text-sm">
+              <span className="rf-admin-empty__icon" aria-hidden="true">
+                <StoreIcon />
+              </span>
+              <p className="font-semibold text-foreground">
+                {isAr ? 'لا توجد متاجر لهذه الشركة' : 'No stores found for this company'}
+              </p>
+              <p className="mt-1 text-xs text-muted-foreground">
+                {isAr
+                  ? 'اختر شركة أخرى أو امسح فلتر الحالة والبحث.'
+                  : 'Select another company or clear status/search filters.'}
+              </p>
+            </div>
+          ) : (
+            <TableScrollContainer>
+              <Table>
+                <TableCaption className="sr-only">
+                  {isAr ? `متاجر شركة ${companyDetail.name}` : `Stores in ${companyDetail.name}`}
+                </TableCaption>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead className="py-2 pe-3">#</TableHead>
+                    <TableHead className="py-2 pe-3">{isAr ? 'المتجر' : 'Store'}</TableHead>
+                    <TableHead className="py-2 pe-3">{isAr ? 'الرابط' : 'Slug'}</TableHead>
+                    <TableHead className="py-2 pe-3">{isAr ? 'النوع' : 'Type'}</TableHead>
+                    <TableHead className="py-2 pe-3">{isAr ? 'الحالة' : 'Status'}</TableHead>
+                    <TableHead className="py-2 pe-3">{isAr ? 'تاريخ الإنشاء' : 'Created'}</TableHead>
+                    <TableHead className="py-2 text-end">{isAr ? 'إجراء' : 'Action'}</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {filteredCompanyStores.map((s, index) => {
+                    const statusNum = typeof s.status === 'number' ? s.status : s.status === 'PendingApproval' ? 1 : s.status === 'Active' ? 2 : s.status === 'Suspended' ? 3 : 4;
+                    const typeNum = typeof s.storeType === 'number' ? s.storeType : s.storeType === 'OnlineOnly' ? StoreType.OnlineOnly : StoreType.Physical;
+                    return (
+                      <TableRow
+                        key={s.id}
+                        data-state={selectedStoreId === s.id ? 'selected' : undefined}
+                        className={selectedStoreId === s.id ? 'bg-primary/5' : undefined}
+                      >
+                        <TableCell className="py-2.5 pe-3 text-xs font-medium text-muted-foreground tabular-nums">
+                          {formatNumber(index + 1, locale)}
+                        </TableCell>
+                        <TableCell className="py-2.5 pe-3 font-medium">{s.name}</TableCell>
+                        <TableCell className="py-2.5 pe-3 text-xs">
+                          <bdi dir="ltr">{s.slug}</bdi>
+                        </TableCell>
+                        <TableCell className="py-2.5 pe-3 text-xs">
+                          {typeNum === StoreType.OnlineOnly
+                            ? isAr ? 'إلكتروني' : 'OnlineOnly'
+                            : isAr ? 'فعلي' : 'Physical'}
+                        </TableCell>
+                        <TableCell className="py-2.5 pe-3">
+                          <Badge variant={statusNum === 2 ? 'success' : statusNum === 4 ? 'destructive' : 'warning'}>
+                            {getPlatformStoreStatusLabel(statusNum, isAr)}
+                          </Badge>
+                        </TableCell>
+                        <TableCell className="py-2.5 pe-3 text-xs tabular-nums">
+                          {formatDateTime(new Date(s.createdAtUtc), locale)}
+                        </TableCell>
+                        <TableCell className="py-2.5 text-end">
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant={selectedStoreId === s.id ? 'default' : 'outline'}
+                            onClick={() => onSelectStore(s.id)}
+                          >
+                            {isAr ? 'إدارة' : 'Manage'}
+                          </Button>
+                        </TableCell>
+                      </TableRow>
+                    );
+                  })}
+                </TableBody>
+              </Table>
+            </TableScrollContainer>
+          )
+        ) : storesLoading && !storesPage ? (
           <Skeleton className="h-36 w-full" />
         ) : !storesPage || storesPage.items.length === 0 ? (
           <div className="rf-admin-empty text-sm">

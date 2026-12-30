@@ -1,9 +1,9 @@
 import { useEffect, useState, type CSSProperties } from 'react';
 import {
+  Building2,
   History,
   LayoutDashboard,
   LogOut,
-  PlusCircle,
   RefreshCw,
   Settings,
   ShieldCheck,
@@ -44,11 +44,11 @@ export function PlatformAdminNavBar({
     icon: typeof LayoutDashboard;
   }> = [
     { id: 'all', label: isAr ? 'نظرة عامة' : 'Overview', href: '/platform', icon: LayoutDashboard },
+    { id: 'companies', label: isAr ? 'الشركات' : 'Companies', href: '/platform/companies', icon: Building2 },
     { id: 'stores', label: isAr ? 'دليل المتاجر' : 'Stores Directory', href: '/platform/stores', icon: StoreIcon },
-    { id: 'provision', label: isAr ? 'متجر جديد' : 'Provision Store', href: '/platform/provision', icon: PlusCircle },
     { id: 'audit', label: isAr ? 'سجل التدقيق' : 'Audit Log', href: '/platform/audit', icon: History },
     { id: 'operations', label: isAr ? 'العمليات' : 'Operations', href: '/platform/operations', icon: Settings },
-    { id: 'access', label: isAr ? 'المشرفون والصلاحيات' : 'Access & Admins', href: '/platform/access', icon: ShieldCheck },
+    { id: 'access', label: isAr ? 'المشرفون' : 'Admins', href: '/platform/access', icon: ShieldCheck },
   ];
 
   const activeNavHref = activeSection === 'all' ? '/platform' : `/platform/${activeSection}`;
