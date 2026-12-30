@@ -145,7 +145,11 @@ public sealed class Stage2WorkPackages05To08Tests
         Assert.False(forbidden.Succeeded);
         Assert.Equal("ForbiddenLegacyCombination", forbidden.ErrorCode);
 
-        // Create Store-scoped (Member, StoreStaff) invite for an existing (Owner, StoreManager).
+        // F01B-09: Designate owner as Founding Owner; StoreStaff invitations are disabled -> migrate non-downgrading test to StoreScoped (Member, StoreManager).
+        var wpAcct = await db.MerchantAccounts.SingleAsync(a => a.Id == accountId);
+        wpAcct.DesignateInitialFoundingOwner(ownerMembership);
+        await db.SaveChangesAsync();
+
         var created = await svc.CreateAsync(
             accountId,
             ownerId,
@@ -154,9 +158,9 @@ public sealed class Stage2WorkPackages05To08Tests
                 MerchantInvitationScope.Store,
                 MerchantAccountMembershipRole.Member,
                 storeId,
-                StoreMembershipRole.StoreStaff),
+                StoreMembershipRole.StoreManager),
             CancellationToken.None);
-        Assert.True(created.Succeeded);
+        Assert.True(created.Succeeded, created.ErrorMessage);
 
         // Accept MUST preserve Owner and StoreManager (non-downgrading).
         var accepted = await svc.AcceptForExistingUserAsync(
@@ -412,7 +416,8 @@ public sealed class Stage2WorkPackages05To08Tests
         var dp = DataProtectionProvider.Create("RetailFlow.Tests");
         var svc = new MerchantAccountInvitationService(db, dp, TimeProvider.System);
 
-        var ownerInvite = await svc.CreateAsync(
+        // F01B-09: Additional Owner invitations are permanently disabled (AdditionalOwnerDisabled).
+        var blockedOwnerInvite = await svc.CreateAsync(
             accountId,
             ownerId,
             new CreateMerchantAccountInvitationRequest(
@@ -420,7 +425,21 @@ public sealed class Stage2WorkPackages05To08Tests
                 MerchantInvitationScope.Account,
                 MerchantAccountMembershipRole.Owner),
             CancellationToken.None);
-        Assert.True(ownerInvite.Succeeded);
+        Assert.False(blockedOwnerInvite.Succeeded);
+        Assert.Equal("AdditionalOwnerDisabled", blockedOwnerInvite.ErrorCode);
+
+        // Migrate email-mismatch and revoke-authority assertions to a valid StoreScoped (Member, StoreManager) invitation.
+        var ownerInvite = await svc.CreateAsync(
+            accountId,
+            ownerId,
+            new CreateMerchantAccountInvitationRequest(
+                "intended@sec.test",
+                MerchantInvitationScope.Store,
+                MerchantAccountMembershipRole.Member,
+                storeId,
+                StoreMembershipRole.StoreManager),
+            CancellationToken.None);
+        Assert.True(ownerInvite.Succeeded, ownerInvite.ErrorMessage);
 
         // Wrong email user MUST NOT be able to accept another user's invitation token.
         var mismatch = await svc.AcceptForExistingUserAsync(ownerInvite.Value!.RawToken, wrongUserId, CancellationToken.None);
@@ -432,10 +451,10 @@ public sealed class Stage2WorkPackages05To08Tests
         Assert.False(outsiderRevoke.Succeeded);
         Assert.Equal("Forbidden", outsiderRevoke.ErrorCode);
 
-        // Admin MUST NOT be able to revoke an Owner-scoped invitation.
+        // Admin MUST NOT be able to revoke a StoreManager invitation.
         var adminRevokeOwner = await svc.RevokeAsync(accountId, ownerInvite.Value.Invitation.Id, adminId, CancellationToken.None);
         Assert.False(adminRevokeOwner.Succeeded);
-        Assert.Equal("Forbidden", adminRevokeOwner.ErrorCode);
+        Assert.Equal(MerchantGovernanceErrors.FoundingOwnerRequired, adminRevokeOwner.ErrorCode);
 
         // Owner CAN revoke.
         var ownerRevoke = await svc.RevokeAsync(accountId, ownerInvite.Value.Invitation.Id, ownerId, CancellationToken.None);

@@ -1200,7 +1200,7 @@ public sealed class SqlSessionTicketStoreIdentityScopeTests : IClassFixture<Cata
     {
         var suffix = Guid.NewGuid().ToString("N")[..10];
         await using var scope = _fixture.CreateAsyncScope();
-        var platform = scope.ServiceProvider.GetRequiredService<IPlatformStoreService>();
+        var platform = await F01bTestActorHelper.CreateAuthenticatedPlatformStoreServiceAsync(scope.ServiceProvider);
         var store = await platform.CreateStoreAsync(
             new CreateStoreCommand($"WP01 Store {suffix}", $"wp01-{suffix}", StoreType.OnlineOnly, "JOD", "Asia/Amman", true, false),
             CancellationToken.None);

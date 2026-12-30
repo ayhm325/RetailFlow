@@ -1667,7 +1667,7 @@ public sealed class PublicStoreCatalogIntegrationTests : IClassFixture<CatalogSq
         try
         {
             await using var scope = _fixture.CreateAsyncScope();
-            var platformService = scope.ServiceProvider.GetRequiredService<IPlatformStoreService>();
+            var platformService = await F01bTestActorHelper.CreateAuthenticatedPlatformStoreServiceAsync(scope.ServiceProvider);
             var catalogService = scope.ServiceProvider.GetRequiredService<IMerchantCatalogService>();
 
             var created = await platformService.CreateStoreAsync(

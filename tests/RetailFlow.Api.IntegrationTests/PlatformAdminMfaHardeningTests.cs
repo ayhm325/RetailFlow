@@ -375,7 +375,7 @@ public sealed class PlatformAdminMfaHardeningTests : IClassFixture<CatalogSqlTes
         PlatformStoreDto store;
         await using (var scope = factory.Services.CreateAsyncScope())
         {
-            var platformService = scope.ServiceProvider.GetRequiredService<IPlatformStoreService>();
+            var platformService = await F01bTestActorHelper.CreateAuthenticatedPlatformStoreServiceAsync(scope.ServiceProvider);
             store = await platformService.CreateStoreAsync(
                 new CreateStoreCommand("Elevation Test Store", storeSlug, StoreType.OnlineOnly, "JOD", "Asia/Amman", true, false),
                 CancellationToken.None);

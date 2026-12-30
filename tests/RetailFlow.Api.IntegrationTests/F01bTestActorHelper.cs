@@ -76,4 +76,21 @@ internal static class F01bTestActorHelper
 
         return adminId;
     }
+
+    public static async Task<RetailFlow.Infrastructure.Stores.PlatformStoreService> CreateAuthenticatedPlatformStoreServiceAsync(
+        IServiceProvider serviceProvider,
+        CancellationToken cancellationToken = default)
+    {
+        var db = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<RetailFlowDbContext>(serviceProvider);
+        var adminId = await EnsureActivePlatformAdminAsync(db, cancellationToken: cancellationToken);
+        var dataProtection = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<Microsoft.AspNetCore.DataProtection.IDataProtectionProvider>(serviceProvider);
+        var auditLog = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<RetailFlow.Application.Stores.IPlatformAuditLogService>(serviceProvider);
+        var timeProvider = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetService<TimeProvider>(serviceProvider) ?? TimeProvider.System;
+        return new RetailFlow.Infrastructure.Stores.PlatformStoreService(
+            db,
+            dataProtection,
+            auditLog,
+            ForPlatformAdmin(adminId),
+            timeProvider);
+    }
 }

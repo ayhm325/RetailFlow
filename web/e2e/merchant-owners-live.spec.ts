@@ -136,7 +136,8 @@ test.describe('Merchant Owners Management — Live Product Host E2E', () => {
     await expect(page.getByTestId(`owner-row-${PEER_EMAIL.toLowerCase()}`)).toBeVisible();
     await expect(page.getByText(/Primary Owner|Secondary Owner/i)).toHaveCount(0);
 
-    // C-02 (UI + real API): real invitation creation with fresh TOTP.
+    // C-02 / C-03 (F01B-09 2026-12-30 Owner Decision): legacy store-level merchant owner invitation
+    // POST and resend endpoints are permanently retired and MUST return 410 Gone with no-store.
     const uniqueInviteEmail = `rf18-live-${Date.now()}@cedar.test`;
     const inviteTotp = await reserveFreshTotpCode();
     const inviteRespPromise = page.waitForResponse(
@@ -147,44 +148,29 @@ test.describe('Merchant Owners Management — Live Product Host E2E', () => {
     await page.locator('form button[type="submit"]').click();
 
     const inviteResp = await inviteRespPromise;
-    expect(inviteResp.status()).toBe(201);
-    const createdInv = (await inviteResp.json()) as { id: string; status: string; expiresAtUtc: string };
-    assertNoSensitiveKeys(createdInv, 'POST owner-invitations');
-    expect(createdInv.status).toBe('Pending');
-    await expect(page.getByText(uniqueInviteEmail)).toBeVisible();
-
-    // C-03 (Real UI button clicks + fresh GET persistence verification): resend and revoke.
-    const invitationRow = page.getByTestId(`invitation-row-${createdInv.id}`);
+    expect(inviteResp.status()).toBe(410);
+    expect(inviteResp.headers()['cache-control'] ?? '').toContain('no-store');
+    const inviteBody = (await inviteResp.text());
+    expect(inviteBody).toContain('LEGACY_MERCHANT_OWNER_INVITATION_DISABLED');
 
     const resendTotp = await reserveFreshTotpCode();
-    const resendRespPromise = page.waitForResponse(
-      r => r.url().endsWith(`/api/stores/${STORE_SLUG}/merchant/owner-invitations/${createdInv.id}/resend`) && r.request().method() === 'POST',
+    const resendResp = await page.request.post(
+      `/api/stores/${STORE_SLUG}/merchant/owner-invitations/00000000-0000-0000-0000-000000000001/resend`,
+      {
+        headers: { 'X-CSRF': '1' },
+        data: { twoFactorCode: resendTotp },
+      },
     );
-    await page.locator('#ownerTotpCode').fill(resendTotp);
-    await invitationRow.getByRole('button', { name: /Resend|إعادة إرسال/ }).click();
+    expect(resendResp.status()).toBe(410);
+    expect(resendResp.headers()['cache-control'] ?? '').toContain('no-store');
+    expect(await resendResp.text()).toContain('LEGACY_MERCHANT_OWNER_INVITATION_DISABLED');
 
-    const resendResp = await resendRespPromise;
-    expect(resendResp.status()).toBe(200);
-    const resentInv = (await resendResp.json()) as { id: string; status: string; expiresAtUtc: string };
-    assertNoSensitiveKeys(resentInv, 'POST resend invitation');
-    expect(new Date(resentInv.expiresAtUtc).getTime()).toBeGreaterThanOrEqual(
-      new Date(createdInv.expiresAtUtc).getTime(),
-    );
-    await expect(page.getByRole('status')).toBeVisible();
-
-    const revokeRespPromise = page.waitForResponse(
-      r => r.url().endsWith(`/api/stores/${STORE_SLUG}/merchant/owner-invitations/${createdInv.id}/revoke`) && r.request().method() === 'POST',
-    );
-    await invitationRow.getByRole('button', { name: /Revoke|إلغاء/ }).click();
-    const revokeResp = await revokeRespPromise;
-    expect(revokeResp.status()).toBe(204);
-
-    // Fresh API read confirms persisted Revoked state (not just optimistic UI).
+    // Fresh API read confirms no legacy invitation was created.
     const freshInvListResp = await page.request.get(`/api/stores/${STORE_SLUG}/merchant/owner-invitations`);
     expect(freshInvListResp.status()).toBe(200);
-    const freshInvList = (await freshInvListResp.json()) as Array<{ id: string; status: string }>;
-    assertNoSensitiveKeys(freshInvList, 'GET owner-invitations after revoke');
-    expect(freshInvList.find(i => i.id === createdInv.id)?.status).toBe('Revoked');
+    const freshInvList = (await freshInvListResp.json()) as Array<{ id: string; email?: string; status: string }>;
+    assertNoSensitiveKeys(freshInvList, 'GET owner-invitations after retired POST');
+    expect(freshInvList.find(i => i.email?.toLowerCase() === uniqueInviteEmail.toLowerCase())).toBeUndefined();
 
     // C-04 (Phase 2.3.2 deactivation separation): merchant-side global user deactivation/reactivation
     // endpoints are intentionally disabled (410 Gone); account-scoped membership revoke/reactivate

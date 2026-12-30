@@ -78,7 +78,7 @@ public sealed class PasswordPolicyHardeningTests : IClassFixture<CatalogSqlTestF
     private async Task<PlatformStoreDto> CreateApprovedStoreAsync(WebApplicationFactory<Program> factory, string slug)
     {
         await using var scope = factory.Services.CreateAsyncScope();
-        var platform = scope.ServiceProvider.GetRequiredService<IPlatformStoreService>();
+        var platform = await F01bTestActorHelper.CreateAuthenticatedPlatformStoreServiceAsync(scope.ServiceProvider);
         var store = await platform.CreateStoreAsync(
             new CreateStoreCommand("PW Policy Store", slug, StoreType.OnlineOnly, "JOD", "Asia/Amman", true, false),
             CancellationToken.None);

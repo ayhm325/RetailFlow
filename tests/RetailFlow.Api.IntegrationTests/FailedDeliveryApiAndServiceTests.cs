@@ -1326,7 +1326,7 @@ public sealed class FailedDeliveryApiAndServiceTests : IClassFixture<CatalogSqlT
 
         await using (var scope = _fixture.CreateAsyncScope())
         {
-            var platform = scope.ServiceProvider.GetRequiredService<IPlatformStoreService>();
+            var platform = await F01bTestActorHelper.CreateAuthenticatedPlatformStoreServiceAsync(scope.ServiceProvider);
             var store = await platform.CreateStoreAsync(
                 new CreateStoreCommand("FD Store", slug, StoreType.Physical, "JOD", "Asia/Amman", true, true, null, "Dock"),
                 CancellationToken.None);
