@@ -38,8 +38,10 @@ public static partial class MerchantEndpoints
         });
 
         // F01B-09 (2026-12-30 Owner Decision): Legacy Merchant Owner invitation creation and resend are retired.
+        // Mapped on rootGroup (inside MerchantPortal auth, outside RequireFoundingOwnerEndpointFilter) so
+        // unauthenticated callers receive 401 and all authenticated merchant roles receive 410 Gone uniformly.
         // GET and /revoke remain available transitionally for cleanup of existing pending legacy rows.
-        mutateGroup.MapPost("/owner-invitations", (HttpContext httpContext) =>
+        rootGroup.MapPost("/owner-invitations", (HttpContext httpContext) =>
         {
             httpContext.Response.Headers.CacheControl = "no-store";
             return TypedResults.Problem(
@@ -52,7 +54,7 @@ public static partial class MerchantEndpoints
                 });
         });
 
-        mutateGroup.MapPost("/owner-invitations/{invitationId:guid}/resend", (HttpContext httpContext) =>
+        rootGroup.MapPost("/owner-invitations/{invitationId:guid}/resend", (HttpContext httpContext) =>
         {
             httpContext.Response.Headers.CacheControl = "no-store";
             return TypedResults.Problem(

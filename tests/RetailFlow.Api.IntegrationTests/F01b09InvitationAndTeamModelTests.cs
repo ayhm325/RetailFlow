@@ -268,15 +268,16 @@ public sealed class F01b09InvitationAndTeamModelTests
             CancellationToken.None);
         Assert.True(invite.Succeeded);
 
-        // IA-05: Active StoreManager CANNOT resend StoreManager invitation (uniform Forbidden per OD-2).
+        // IA-05: Active StoreManager CANNOT resend StoreManager invitation (Forbidden).
         var mgrResend = await svc.ResendAsync(accountId, invite.Value!.Invitation.Id, mgrUserId, CancellationToken.None);
         Assert.False(mgrResend.Succeeded);
         Assert.Equal("Forbidden", mgrResend.ErrorCode);
 
-        // IA-08: Active StoreManager CANNOT revoke StoreManager replacement invitation (uniform Forbidden per OD-2).
+        // IA-08: Active StoreManager CANNOT revoke StoreManager replacement invitation (service returns semantic
+        // FoundingOwnerRequired; HTTP API maps this error to 403 Forbidden).
         var mgrRevoke = await svc.RevokeAsync(accountId, invite.Value.Invitation.Id, mgrUserId, CancellationToken.None);
         Assert.False(mgrRevoke.Succeeded);
-        Assert.Equal("Forbidden", mgrRevoke.ErrorCode);
+        Assert.Equal(MerchantGovernanceErrors.FoundingOwnerRequired, mgrRevoke.ErrorCode);
 
         // IA-05: Founding Owner Resend enqueues a NEW EmailOutboxMessage.
         var outboxBefore = await db.EmailOutboxMessages.CountAsync(o => o.UserId == invite.Value.Invitation.Id);

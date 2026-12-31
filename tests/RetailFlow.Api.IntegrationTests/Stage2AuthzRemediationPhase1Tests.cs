@@ -294,7 +294,7 @@ public sealed class Stage2AuthzRemediationPhase1Tests
         using var staffClient = factory.CreateClient(new WebApplicationFactoryClientOptions { BaseAddress = new Uri("https://localhost"), HandleCookies = true });
         staffClient.DefaultRequestHeaders.Add("X-CSRF", "1");
         staffClient.DefaultRequestHeaders.Add("Origin", "https://localhost");
-        Assert.Equal(HttpStatusCode.OK, (await staffClient.PostAsJsonAsync($"/api/stores/{store1Slug}/auth/login", new LoginCommand("staff@p1http.test", password))).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await staffClient.PostAsJsonAsync($"/api/stores/{store1Slug}/merchant/auth/login", new LoginCommand("staff@p1http.test", password))).StatusCode);
 
         // ARCH-SEC-001: StoreStaff cannot read legacy owner endpoints.
         Assert.Equal(HttpStatusCode.Forbidden, (await staffClient.GetAsync($"/api/stores/{store1Slug}/merchant/owners")).StatusCode);
@@ -303,7 +303,7 @@ public sealed class Stage2AuthzRemediationPhase1Tests
         using var adminClient = factory.CreateClient(new WebApplicationFactoryClientOptions { BaseAddress = new Uri("https://localhost"), HandleCookies = true });
         adminClient.DefaultRequestHeaders.Add("X-CSRF", "1");
         adminClient.DefaultRequestHeaders.Add("Origin", "https://localhost");
-        Assert.Equal(HttpStatusCode.OK, (await adminClient.PostAsJsonAsync($"/api/stores/{store1Slug}/auth/login", new LoginCommand("admin@p1http.test", password))).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await adminClient.PostAsJsonAsync($"/api/stores/{store1Slug}/merchant/auth/login", new LoginCommand("admin@p1http.test", password))).StatusCode);
 
         // ARCH-SEC-001: Admin cannot read legacy owner endpoints.
         Assert.Equal(HttpStatusCode.Forbidden, (await adminClient.GetAsync($"/api/stores/{store1Slug}/merchant/owners")).StatusCode);

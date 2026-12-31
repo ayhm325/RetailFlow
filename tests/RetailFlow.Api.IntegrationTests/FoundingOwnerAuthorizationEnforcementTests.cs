@@ -79,13 +79,18 @@ public sealed class FoundingOwnerAuthorizationEnforcementTests
         return (account.Id, store1.Id, store2.Id);
     }
 
-    private static async Task<Guid> SeedUserAsync(RetailFlowDbContext db, Guid storeId, string email)
+    private static async Task<Guid> SeedUserAsync(
+        RetailFlowDbContext db,
+        Guid storeId,
+        string email,
+        IdentityCategory identityCategory)
     {
         var id = Guid.NewGuid();
         db.Users.Add(new RetailFlowIdentityUser
         {
             Id = id,
             StoreId = storeId,
+            IdentityCategory = identityCategory,
             UserName = id.ToString("N"),
             NormalizedUserName = id.ToString("N").ToUpperInvariant(),
             Email = email,
@@ -133,8 +138,8 @@ public sealed class FoundingOwnerAuthorizationEnforcementTests
         await db.Database.MigrateAsync();
 
         var (accountId, store1Id, _) = await SeedAccountAndTwoStoresAsync(db, "p23-prot");
-        var foUserId = await SeedUserAsync(db, store1Id, "fo@p23prot.test");
-        var addOwnerUserId = await SeedUserAsync(db, store1Id, "add@p23prot.test");
+        var foUserId = await SeedUserAsync(db, store1Id, "fo@p23prot.test", IdentityCategory.StoreManager);
+        var addOwnerUserId = await SeedUserAsync(db, store1Id, "add@p23prot.test", IdentityCategory.StoreManager);
 
         IMerchantMembershipSystemProvisioning prov = new MerchantMembershipService(db, TimeProvider.System);
         var foAm = (await prov.CreateForSystemProvisioningAsync(accountId, foUserId, MerchantAccountMembershipRole.Owner, foUserId, "Seed", CancellationToken.None)).Value!;
@@ -225,11 +230,11 @@ public sealed class FoundingOwnerAuthorizationEnforcementTests
         await db.Database.MigrateAsync();
 
         var (accountId, store1Id, store2Id) = await SeedAccountAndTwoStoresAsync(db, "p23-inv");
-        var foId = await SeedUserAsync(db, store1Id, "fo@p23inv.test");
-        var addOwnerId = await SeedUserAsync(db, store1Id, "add@p23inv.test");
-        var revokedUserId = await SeedUserAsync(db, store1Id, "revoked@p23inv.test");
-        var suspendedUserId = await SeedUserAsync(db, store1Id, "suspended@p23inv.test");
-        var staffCandidateId = await SeedUserAsync(db, store2Id, "staff@p23inv.test");
+        var foId = await SeedUserAsync(db, store1Id, "fo@p23inv.test", IdentityCategory.StoreManager);
+        var addOwnerId = await SeedUserAsync(db, store1Id, "add@p23inv.test", IdentityCategory.StoreManager);
+        var revokedUserId = await SeedUserAsync(db, store1Id, "revoked@p23inv.test", IdentityCategory.StoreStaff);
+        var suspendedUserId = await SeedUserAsync(db, store1Id, "suspended@p23inv.test", IdentityCategory.StoreStaff);
+        var staffCandidateId = await SeedUserAsync(db, store2Id, "staff@p23inv.test", IdentityCategory.StoreStaff);
 
         var foSvc = new MerchantMembershipService(db, TimeProvider.System, TestCurrentActorAccessor.ForUser(foId));
         IMerchantMembershipSystemProvisioning prov = foSvc;
@@ -273,7 +278,7 @@ public sealed class FoundingOwnerAuthorizationEnforcementTests
         var foCrossStore = await invSvc.CreateAsync(
             accountId,
             foId,
-            new CreateMerchantAccountInvitationRequest("staff@p23inv.test", MerchantInvitationScope.Store, MerchantAccountMembershipRole.Member, store2Id, StoreMembershipRole.StoreManager),
+            new CreateMerchantAccountInvitationRequest("new-mgr@p23inv.test", MerchantInvitationScope.Store, MerchantAccountMembershipRole.Member, store2Id, StoreMembershipRole.StoreManager),
             CancellationToken.None);
         Assert.True(foCrossStore.Succeeded, $"Expected Founding Owner cross-store StoreManager invite to succeed: {foCrossStore.ErrorCode}");
 
@@ -396,19 +401,19 @@ public sealed class FoundingOwnerAuthorizationEnforcementTests
         using var foClient = factory.CreateClient(new WebApplicationFactoryClientOptions { BaseAddress = new Uri("https://localhost"), HandleCookies = true });
         foClient.DefaultRequestHeaders.Add("X-CSRF", "1");
         foClient.DefaultRequestHeaders.Add("Origin", "https://localhost");
-        Assert.Equal(HttpStatusCode.OK, (await foClient.PostAsJsonAsync($"/api/stores/{store1Slug}/auth/login", new LoginCommand("fo@p23http.test", Password))).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await foClient.PostAsJsonAsync($"/api/stores/{store1Slug}/merchant/auth/login", new LoginCommand("fo@p23http.test", Password))).StatusCode);
 
         using var addClient = factory.CreateClient(new WebApplicationFactoryClientOptions { BaseAddress = new Uri("https://localhost"), HandleCookies = true });
         addClient.DefaultRequestHeaders.Add("X-CSRF", "1");
         addClient.DefaultRequestHeaders.Add("Origin", "https://localhost");
-        Assert.Equal(HttpStatusCode.OK, (await addClient.PostAsJsonAsync($"/api/stores/{store1Slug}/auth/login", new LoginCommand("add@p23http.test", Password))).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await addClient.PostAsJsonAsync($"/api/stores/{store1Slug}/merchant/auth/login", new LoginCommand("add@p23http.test", Password))).StatusCode);
 
-        // --- Phase A: NULL FoundingOwnerMembershipId fails closed with 409 founding_owner_designation_missing ---
+        // --- Phase A: Retired legacy POST /owner-invitations returns 410 Gone uniformly (Decision 1 Option A) ---
         var nullLegacyInv = await foClient.PostAsJsonAsync(
             $"/api/stores/{store1Slug}/merchant/owner-invitations",
             new { Email = "x@p23http.test", TwoFactorCode = "000000" });
-        Assert.Equal(HttpStatusCode.Conflict, nullLegacyInv.StatusCode);
-        Assert.Equal(MerchantGovernanceErrors.FoundingOwnerDesignationMissing, await ReadProblemCodeAsync(nullLegacyInv));
+        Assert.Equal(HttpStatusCode.Gone, nullLegacyInv.StatusCode);
+        Assert.Equal("LEGACY_MERCHANT_OWNER_INVITATION_DISABLED", await ReadProblemCodeAsync(nullLegacyInv));
 
         var nullA003 = await foClient.PostAsJsonAsync(
             $"/api/merchant-accounts/{accountId}/invitations",
@@ -430,12 +435,12 @@ public sealed class FoundingOwnerAuthorizationEnforcementTests
             await DesignateFoundingOwnerAsync(db, accountId, foAm.Id);
         }
 
-        // Additional Owner blocked on legacy mutating owner routes (403 founding_owner_required).
+        // Retired legacy POST /owner-invitations returns 410 Gone uniformly (Decision 1 Option A).
         var addLegacyInv = await addClient.PostAsJsonAsync(
             $"/api/stores/{store1Slug}/merchant/owner-invitations",
             new { Email = "y@p23http.test", TwoFactorCode = "000000" });
-        Assert.Equal(HttpStatusCode.Forbidden, addLegacyInv.StatusCode);
-        Assert.Equal(MerchantGovernanceErrors.FoundingOwnerRequired, await ReadProblemCodeAsync(addLegacyInv));
+        Assert.Equal(HttpStatusCode.Gone, addLegacyInv.StatusCode);
+        Assert.Equal("LEGACY_MERCHANT_OWNER_INVITATION_DISABLED", await ReadProblemCodeAsync(addLegacyInv));
 
         var addLegacyDeact = await addClient.PostAsJsonAsync(
             $"/api/stores/{store1Slug}/merchant/owners/{foId}/deactivate",
@@ -542,9 +547,9 @@ public sealed class FoundingOwnerAuthorizationEnforcementTests
         await setupDb.Database.MigrateAsync();
 
         var (accountId, store1Id, _) = await SeedAccountAndTwoStoresAsync(setupDb, "p23-conc");
-        var foId = await SeedUserAsync(setupDb, store1Id, "fo@p23conc.test");
-        var addOwnerId = await SeedUserAsync(setupDb, store1Id, "add@p23conc.test");
-        var inviteeId = await SeedUserAsync(setupDb, store1Id, "inv@p23conc.test");
+        var foId = await SeedUserAsync(setupDb, store1Id, "fo@p23conc.test", IdentityCategory.StoreManager);
+        var addOwnerId = await SeedUserAsync(setupDb, store1Id, "add@p23conc.test", IdentityCategory.StoreManager);
+        var inviteeId = await SeedUserAsync(setupDb, store1Id, "inv@p23conc.test", IdentityCategory.StoreManager);
 
         IMerchantMembershipSystemProvisioning prov = new MerchantMembershipService(setupDb, TimeProvider.System);
         var foAm = (await prov.CreateForSystemProvisioningAsync(accountId, foId, MerchantAccountMembershipRole.Owner, foId, "Seed", CancellationToken.None)).Value!;
@@ -566,7 +571,7 @@ public sealed class FoundingOwnerAuthorizationEnforcementTests
         var mgrInvite = await invSvc.CreateAsync(
             accountId,
             foId,
-            new CreateMerchantAccountInvitationRequest("inv@p23conc.test", MerchantInvitationScope.Store, MerchantAccountMembershipRole.Member, store1Id, StoreMembershipRole.StoreManager),
+            new CreateMerchantAccountInvitationRequest("new-inv@p23conc.test", MerchantInvitationScope.Store, MerchantAccountMembershipRole.Member, store1Id, StoreMembershipRole.StoreManager),
             CancellationToken.None);
         Assert.True(mgrInvite.Succeeded, mgrInvite.ErrorMessage);
 
@@ -712,22 +717,20 @@ public sealed class FoundingOwnerAuthorizationEnforcementTests
             multiMemXId = multiXAm.Id;
             multiStoreXId = (await db.StoreMemberships.SingleAsync(sm => sm.StoreId == storeXId && sm.MerchantAccountMembershipId == multiMemXId)).Id;
 
-            // Give multiUserId an active membership + StoreMembership in MerchantAccount Y via system provisioning.
+            // ADR-024 Single-Company Exclusivity: while multiUserId holds an Active membership in Account X,
+            // attempting to add the same user/email to Account Y MUST fail with CrossCompanyIdentityConflict.
             IMerchantMembershipSystemProvisioning acctProv = new MerchantMembershipService(db, TimeProvider.System);
-            IStoreMembershipSystemProvisioning storeProv = new StoreMembershipService(db, TimeProvider.System);
-            var multiYResult = await acctProv.CreateForSystemProvisioningAsync(accountYId, multiUserId, MerchantAccountMembershipRole.Owner, foYDto.UserId, "AddToY", CancellationToken.None);
-            Assert.True(multiYResult.Succeeded, multiYResult.ErrorMessage);
-            multiMemYId = multiYResult.Value!.Id;
-            var multiStoreYResult = await storeProv.AssignForSystemProvisioningAsync(accountYId, storeYId, multiMemYId, StoreMembershipRole.StoreStaff, foYDto.UserId, "AssignY", CancellationToken.None);
-            Assert.True(multiStoreYResult.Succeeded, multiStoreYResult.ErrorMessage);
-            multiStoreYId = multiStoreYResult.Value!.Id;
+            var crossCompanyBlocked = await acctProv.CreateForSystemProvisioningAsync(
+                accountYId, multiUserId, MerchantAccountMembershipRole.Member, foYDto.UserId, "AddToY", CancellationToken.None);
+            Assert.False(crossCompanyBlocked.Succeeded);
+            Assert.Equal("CrossCompanyIdentityConflict", crossCompanyBlocked.ErrorCode);
         }
 
         // 1. Additional Owner cannot invoke merchant-side global deactivation/reactivation (403 Forbidden).
         using var addClient = factory.CreateClient(new WebApplicationFactoryClientOptions { BaseAddress = new Uri("https://localhost"), HandleCookies = true });
         addClient.DefaultRequestHeaders.Add("X-CSRF", "1");
         addClient.DefaultRequestHeaders.Add("Origin", "https://localhost");
-        Assert.Equal(HttpStatusCode.OK, (await addClient.PostAsJsonAsync($"/api/stores/{storeXSlug}/auth/login", new LoginCommand("multi@p232.test", Password))).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await addClient.PostAsJsonAsync($"/api/stores/{storeXSlug}/merchant/auth/login", new LoginCommand("multi@p232.test", Password))).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, (await addClient.PostAsJsonAsync($"/api/stores/{storeXSlug}/merchant/owners/{foXUserId}/deactivate", new { TwoFactorCode = "000000", Reason = "attack" })).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, (await addClient.PostAsJsonAsync($"/api/stores/{storeXSlug}/merchant/owners/{foXUserId}/reactivate", new { TwoFactorCode = "000000", Reason = "attack" })).StatusCode);
 
@@ -735,14 +738,13 @@ public sealed class FoundingOwnerAuthorizationEnforcementTests
         using var foClient = factory.CreateClient(new WebApplicationFactoryClientOptions { BaseAddress = new Uri("https://localhost"), HandleCookies = true });
         foClient.DefaultRequestHeaders.Add("X-CSRF", "1");
         foClient.DefaultRequestHeaders.Add("Origin", "https://localhost");
-        Assert.Equal(HttpStatusCode.OK, (await foClient.PostAsJsonAsync($"/api/stores/{storeXSlug}/auth/login", new LoginCommand("fox@p232.test", Password))).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await foClient.PostAsJsonAsync($"/api/stores/{storeXSlug}/merchant/auth/login", new LoginCommand("fox@p232.test", Password))).StatusCode);
         var foDeactResp = await foClient.PostAsJsonAsync($"/api/stores/{storeXSlug}/merchant/owners/{multiUserId}/deactivate", new { TwoFactorCode = "000000", Reason = "retired" });
         Assert.Equal(HttpStatusCode.Gone, foDeactResp.StatusCode);
         var foReactResp = await foClient.PostAsJsonAsync($"/api/stores/{storeXSlug}/merchant/owners/{multiUserId}/reactivate", new { TwoFactorCode = "000000", Reason = "retired" });
         Assert.Equal(HttpStatusCode.Gone, foReactResp.StatusCode);
 
-        // 3. Account-scoped revocation in Account X preserves global login AND Account Y memberships,
-        //    while cascading StoreMembership in Account X to Revoked.
+        // 3. Account-scoped revocation in Account X preserves global login AND cascades StoreMembership in Account X to Revoked.
         await using (var scope = factory.Services.CreateAsyncScope())
         {
             var db = scope.ServiceProvider.GetRequiredService<RetailFlowDbContext>();
@@ -755,13 +757,9 @@ public sealed class FoundingOwnerAuthorizationEnforcementTests
 
             Assert.Equal(MembershipStatus.Revoked, (await db.MerchantAccountMemberships.AsNoTracking().SingleAsync(m => m.Id == multiMemXId)).Status);
             Assert.Equal(MembershipStatus.Revoked, (await db.StoreMemberships.AsNoTracking().SingleAsync(sm => sm.Id == multiStoreXId)).Status);
-            Assert.Equal(MembershipStatus.Active, (await db.MerchantAccountMemberships.AsNoTracking().SingleAsync(m => m.Id == multiMemYId)).Status);
-            Assert.Equal(MembershipStatus.Active, (await db.StoreMemberships.AsNoTracking().SingleAsync(sm => sm.Id == multiStoreYId)).Status);
 
             // 4. PlatformAdmin global deactivation still protects Founding Owner (FoundingOwnerProtected)
             //    and rotates SecurityStamp + sets IsActive=false for non-Founding Owner.
-            var auth = scope.ServiceProvider.GetRequiredService<IAuthService>();
-            // Authenticated PlatformAdmin scope via AuthService constructor with TestCurrentActorAccessor.
             var paAuth = ActivatorUtilities.CreateInstance<AuthService>(
                 scope.ServiceProvider,
                 TestCurrentActorAccessor.ForPlatformAdmin(platformAdminId));

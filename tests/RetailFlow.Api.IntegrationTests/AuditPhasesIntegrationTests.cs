@@ -54,6 +54,7 @@ public sealed class AuditPhasesIntegrationTests : IClassFixture<CatalogSqlTestFi
             NormalizedEmail = $"LEGACY-{suffix}@EXAMPLE.COM",
             DisplayName = "Legacy User",
             StoreId = store.Id,
+            IdentityCategory = IdentityCategory.Customer,
             PasswordHash = CreateLegacy310kHash("Leg123"),
             SecurityStamp = Guid.NewGuid().ToString("N").ToUpperInvariant(),
             ConcurrencyStamp = Guid.NewGuid().ToString(),
