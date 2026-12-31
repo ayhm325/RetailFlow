@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage;
 
 using RetailFlow.Domain.Identity;
 using RetailFlow.Infrastructure.Identity;
@@ -85,7 +86,55 @@ internal static class TestMembershipSeedHelper
         IStoreMembershipSystemProvisioning storeService = new StoreMembershipService(db, TimeProvider.System);
 
         var ownsTx = db.Database.CurrentTransaction is null;
+        string? targetNormalizedEmail = null;
+        if (ownsTx)
+        {
+            targetNormalizedEmail = await db.Users
+                .AsNoTracking()
+                .Where(u => u.Id == userId)
+                .Select(u => u.NormalizedEmail)
+                .SingleOrDefaultAsync(cancellationToken);
+        }
+
         await using var tx = ownsTx ? await db.Database.BeginTransactionAsync(cancellationToken) : null;
+        var activeTx = tx ?? db.Database.CurrentTransaction!;
+
+        if (ownsTx && !string.IsNullOrWhiteSpace(targetNormalizedEmail))
+        {
+            // Canonical lock order: L0 IdentityEmail (Exclusive) strictly before L2 -> L2b -> L3 -> L4.
+            await AppLockResourceFactory.AcquireAsync(
+                db,
+                activeTx,
+                AppLockResourceFactory.IdentityEmail(targetNormalizedEmail),
+                AppLockMode.Exclusive,
+                cancellationToken);
+
+            var currentNormalizedEmail = await db.Users
+                .AsNoTracking()
+                .Where(u => u.Id == userId)
+                .Select(u => u.NormalizedEmail)
+                .SingleOrDefaultAsync(cancellationToken);
+
+            if (!string.Equals(currentNormalizedEmail, targetNormalizedEmail, StringComparison.Ordinal))
+            {
+                await activeTx.RollbackAsync(CancellationToken.None);
+                throw new InvalidOperationException(
+                    $"Test seeder detected concurrent email change for user '{userId}' while acquiring L0 IdentityEmail lock.");
+            }
+        }
+        else if (!ownsTx && db.Database.IsSqlServer())
+        {
+            var currentEmail = await db.Users
+                .AsNoTracking()
+                .Where(u => u.Id == userId)
+                .Select(u => u.NormalizedEmail)
+                .SingleOrDefaultAsync(cancellationToken);
+            if (!string.IsNullOrWhiteSpace(currentEmail))
+            {
+                // Caller owns the transaction: never acquire L0 here (would violate hierarchy if caller took L1+).
+                TransactionLockCoordinator.EnsureIdentityEmailLocked(activeTx.GetDbTransaction(), currentEmail);
+            }
+        }
 
         if (accountMembership is null)
         {

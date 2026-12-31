@@ -99,7 +99,7 @@ public sealed class CartAndOrderValidationTests : IClassFixture<CatalogSqlTestFi
         var merchantClient = _fixture.CreateHttpsClient();
         merchantClient.DefaultRequestHeaders.Add("X-CSRF", "1");
         using var merchLogin = await merchantClient.PostAsJsonAsync(
-            $"/api/stores/{store.Slug}/auth/login",
+            $"/api/stores/{store.Slug}/merchant/auth/login",
             new LoginCommand(merchantEmail, "MerchPassphrase!1"));
         Assert.Equal(HttpStatusCode.OK, merchLogin.StatusCode);
 

@@ -109,9 +109,9 @@ public sealed class MerchantOrderDetailsAndHistorySqlIntegrationTests : IClassFi
             await TestAuthRegistrationHelper.ConfirmEmailByAddressAsync(factory.Services, storeB.Id, ownerBEmail);
             await TestAuthRegistrationHelper.ConfirmEmailByAddressAsync(factory.Services, storeA.Id, customerEmail);
 
-            Assert.Equal(HttpStatusCode.OK, (await merchantClientA.PostAsJsonAsync($"/api/stores/{storeA.Slug}/auth/login", new LoginCommand(ownerAEmail, password))).StatusCode);
-            Assert.Equal(HttpStatusCode.OK, (await merchantClientA2.PostAsJsonAsync($"/api/stores/{storeA.Slug}/auth/login", new LoginCommand(ownerAEmail, password))).StatusCode);
-            Assert.Equal(HttpStatusCode.OK, (await merchantClientB.PostAsJsonAsync($"/api/stores/{storeB.Slug}/auth/login", new LoginCommand(ownerBEmail, password))).StatusCode);
+            Assert.Equal(HttpStatusCode.OK, (await merchantClientA.PostAsJsonAsync($"/api/stores/{storeA.Slug}/merchant/auth/login", new LoginCommand(ownerAEmail, password))).StatusCode);
+            Assert.Equal(HttpStatusCode.OK, (await merchantClientA2.PostAsJsonAsync($"/api/stores/{storeA.Slug}/merchant/auth/login", new LoginCommand(ownerAEmail, password))).StatusCode);
+            Assert.Equal(HttpStatusCode.OK, (await merchantClientB.PostAsJsonAsync($"/api/stores/{storeB.Slug}/merchant/auth/login", new LoginCommand(ownerBEmail, password))).StatusCode);
             Assert.Equal(HttpStatusCode.OK, (await customerClient.PostAsJsonAsync($"/api/stores/{storeA.Slug}/auth/login", new LoginCommand(customerEmail, password))).StatusCode);
 
             // Seed category, product (25.000 JOD), and delivery zone (4.000 JOD)

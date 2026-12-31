@@ -131,7 +131,7 @@ public sealed class MerchantAuditLoggingTests : IClassFixture<CatalogSqlTestFixt
             merchantClient.DefaultRequestHeaders.Add("X-CSRF", "1");
 
             using var loginResp = await merchantClient.PostAsJsonAsync(
-                $"/api/stores/{store.Slug}/auth/login",
+                $"/api/stores/{store.Slug}/merchant/auth/login",
                 new LoginCommand(merchantEmail, merchantPass));
             Assert.Equal(HttpStatusCode.OK, loginResp.StatusCode);
 

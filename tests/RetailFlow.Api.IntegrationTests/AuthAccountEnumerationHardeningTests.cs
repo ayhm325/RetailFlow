@@ -283,7 +283,7 @@ public sealed class AuthAccountEnumerationHardeningTests : IClassFixture<Catalog
             Assert.Equal(HttpStatusCode.OK, customerOk.StatusCode);
 
             using var merchantClient = CreateClient(factory);
-            using var merchantOk = await merchantClient.PostAsJsonAsync(loginUrl, new LoginCommand(merchantEmail, validPass));
+            using var merchantOk = await merchantClient.PostAsJsonAsync($"/api/stores/{store.Slug}/merchant/auth/login", new LoginCommand(merchantEmail, validPass));
             Assert.Equal(HttpStatusCode.OK, merchantOk.StatusCode);
         }
         finally

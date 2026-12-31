@@ -445,7 +445,7 @@ public sealed class WP04MigrationAndLifecycleTests : IClassFixture<CatalogSqlTes
             }
 
             using (var merchLogin = await merchantClient.PostAsJsonAsync(
-                $"/api/stores/{store.Slug}/auth/login",
+                $"/api/stores/{store.Slug}/merchant/auth/login",
                 new LoginCommand(merchantEmail, "MerchPassphrase!1")))
                 Assert.Equal(HttpStatusCode.OK, merchLogin.StatusCode);
 

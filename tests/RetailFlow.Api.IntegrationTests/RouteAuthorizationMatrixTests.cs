@@ -115,6 +115,7 @@ public sealed class RouteAuthorizationMatrixTests : IClassFixture<CatalogSqlTest
                 {
                     Id = merchUserId,
                     StoreId = storeA.Id,
+                    IdentityCategory = IdentityCategory.StoreManager,
                     UserName = merchUserId.ToString("N"),
                     Email = merchAEmail,
                     DisplayName = "Merchant A",
@@ -200,7 +201,7 @@ public sealed class RouteAuthorizationMatrixTests : IClassFixture<CatalogSqlTest
             using var merchAClient = _fixture.CreateHttpsClient();
             merchAClient.DefaultRequestHeaders.Add("X-CSRF", "1");
             using var merchLogin = await merchAClient.PostAsJsonAsync(
-                $"/api/stores/{storeA.Slug}/auth/login",
+                $"/api/stores/{storeA.Slug}/merchant/auth/login",
                 new LoginCommand(merchAEmail, password));
             Assert.Equal(HttpStatusCode.OK, merchLogin.StatusCode);
 

@@ -40,7 +40,11 @@ public sealed class F01ServiceLayerActorAuthzTests
         return (account.Id, store1.Id, store2.Id);
     }
 
-    private static async Task<Guid> SeedUserAsync(RetailFlowDbContext db, Guid storeId, string email)
+    private static async Task<Guid> SeedUserAsync(
+        RetailFlowDbContext db,
+        Guid storeId,
+        string email,
+        IdentityCategory identityCategory = IdentityCategory.StoreManager)
     {
         var userId = Guid.NewGuid();
         db.Users.Add(new RetailFlowIdentityUser
@@ -52,6 +56,7 @@ public sealed class F01ServiceLayerActorAuthzTests
             NormalizedEmail = email.ToUpperInvariant(),
             DisplayName = email,
             StoreId = storeId,
+            IdentityCategory = identityCategory,
             IsActive = true,
             EmailConfirmed = true,
             CreatedAtUtc = DateTimeOffset.UtcNow
@@ -153,7 +158,7 @@ public sealed class F01ServiceLayerActorAuthzTests
         var (accountId, store1Id, store2Id) = await SeedAccountAsync(db, "f01-sm");
         var foUserId = await SeedUserAsync(db, store1Id, "fo@f01sm.test");
         var mgrUserId = await SeedUserAsync(db, store1Id, "mgr@f01sm.test");
-        var targetUserId = await SeedUserAsync(db, store1Id, "staff@f01sm.test");
+        var targetUserId = await SeedUserAsync(db, store1Id, "staff@f01sm.test", IdentityCategory.StoreStaff);
 
         IMerchantMembershipSystemProvisioning acctProv = new MerchantMembershipService(db, TimeProvider.System);
         IStoreMembershipSystemProvisioning storeProv = new StoreMembershipService(db, TimeProvider.System);
@@ -187,8 +192,13 @@ public sealed class F01ServiceLayerActorAuthzTests
         var assigned = await mgrStoreSvc.AssignAsync(accountId, store1Id, targetAm.Id, StoreMembershipRole.StoreStaff, mgrUserId, "ValidAssign", CancellationToken.None);
         Assert.True(assigned.Succeeded, assigned.ErrorMessage);
 
-        // 5. Founding Owner CAN assign StoreStaff on Store 2 even without StoreManager on Store 2.
-        var foAssigned = await foStoreSvc.AssignAsync(accountId, store2Id, targetAm.Id, StoreMembershipRole.StoreStaff, foUserId, "FoAssign", CancellationToken.None);
+        // 5. Under ADR-024, Store 1's StoreStaff UserId cannot be assigned to Store 2;
+        //    Founding Owner CAN assign a Store 2-scoped StoreStaff identity even without a StoreManager on Store 2.
+        var crossStoreAssign = await foStoreSvc.AssignAsync(accountId, store2Id, targetAm.Id, StoreMembershipRole.StoreStaff, foUserId, "CrossStoreBlocked", CancellationToken.None);
+        Assert.False(crossStoreAssign.Succeeded);
+        var target2UserId = await SeedUserAsync(db, store2Id, "staff2@f01sm.test", IdentityCategory.StoreStaff);
+        var target2Am = (await acctProv.CreateForSystemProvisioningAsync(accountId, target2UserId, MerchantAccountMembershipRole.Member, foUserId, "Seed", CancellationToken.None)).Value!;
+        var foAssigned = await foStoreSvc.AssignAsync(accountId, store2Id, target2Am.Id, StoreMembershipRole.StoreStaff, foUserId, "FoAssign", CancellationToken.None);
         Assert.True(foAssigned.Succeeded, foAssigned.ErrorMessage);
 
         // 6. Anonymous caller fails closed.
@@ -208,7 +218,7 @@ public sealed class F01ServiceLayerActorAuthzTests
         var foUserId = await SeedUserAsync(db, store1Id, "fo@h01.test");
         var mgr1UserId = await SeedUserAsync(db, store1Id, "mgr1@h01.test");
         var mgr2UserId = await SeedUserAsync(db, store1Id, "mgr2@h01.test");
-        var staffUserId = await SeedUserAsync(db, store1Id, "staff@h01.test");
+        var staffUserId = await SeedUserAsync(db, store1Id, "staff@h01.test", IdentityCategory.StoreStaff);
 
         IMerchantMembershipSystemProvisioning acctProv = new MerchantMembershipService(db, TimeProvider.System);
         IStoreMembershipSystemProvisioning storeProv = new StoreMembershipService(db, TimeProvider.System);
@@ -288,7 +298,9 @@ public sealed class F01ServiceLayerActorAuthzTests
             acctProv.CreateForSystemProvisioningWithinLockedTransactionAsync(
                 tx.TransactionId, accountId, userId, MerchantAccountMembershipRole.Owner, null, "NoLocks", CancellationToken.None));
 
-        // Acquire canonical L2 Excl -> L2b Excl -> L4 Excl (strictly no L3 under L4!).
+        // Acquire canonical L0 Excl -> L2 Excl -> L2b Excl -> L4 Excl (strictly no L3 under L4!).
+        var userNormalizedEmail = await db.Users.AsNoTracking().Where(u => u.Id == userId).Select(u => u.NormalizedEmail).SingleAsync();
+        await AppLockResourceFactory.AcquireAsync(db, tx, AppLockResourceFactory.IdentityEmail(userNormalizedEmail!), AppLockMode.Exclusive, CancellationToken.None);
         await AppLockResourceFactory.AcquireAsync(db, tx, AppLockResourceFactory.MerchantAccountOwnerSet(accountId), AppLockMode.Exclusive, CancellationToken.None);
         await AppLockResourceFactory.AcquireAsync(db, tx, AppLockResourceFactory.MerchantAccountUser(accountId, userId), AppLockMode.Exclusive, CancellationToken.None);
         await AppLockResourceFactory.AcquireAsync(db, tx, AppLockResourceFactory.StoreLifecycle(store1Id), AppLockMode.Exclusive, CancellationToken.None);
@@ -317,7 +329,7 @@ public sealed class F01ServiceLayerActorAuthzTests
         var (accountId, store1Id, _) = await SeedAccountAsync(dbSetup, "f01-h03");
         var foUserId = await SeedUserAsync(dbSetup, store1Id, "fo@h03.test");
         var mgrUserId = await SeedUserAsync(dbSetup, store1Id, "mgr@h03.test");
-        var staffUserId = await SeedUserAsync(dbSetup, store1Id, "staff@h03.test");
+        var staffUserId = await SeedUserAsync(dbSetup, store1Id, "staff@h03.test", IdentityCategory.StoreStaff);
 
         IMerchantMembershipSystemProvisioning acctProv = new MerchantMembershipService(dbSetup, TimeProvider.System);
         IStoreMembershipSystemProvisioning storeProv = new StoreMembershipService(dbSetup, TimeProvider.System);

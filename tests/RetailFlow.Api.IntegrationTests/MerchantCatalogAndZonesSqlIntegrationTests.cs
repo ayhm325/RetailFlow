@@ -104,7 +104,7 @@ public sealed class MerchantCatalogAndZonesSqlIntegrationTests : IClassFixture<C
             await TestAuthRegistrationHelper.ConfirmEmailByAddressAsync(factory.Services, storeA.Id, customerEmail);
 
             using (var loginResp = await merchantClient.PostAsJsonAsync(
-                $"/api/stores/{storeA.Slug}/auth/login",
+                $"/api/stores/{storeA.Slug}/merchant/auth/login",
                 new LoginCommand(merchantAEmail, password)))
             {
                 Assert.Equal(HttpStatusCode.OK, loginResp.StatusCode);

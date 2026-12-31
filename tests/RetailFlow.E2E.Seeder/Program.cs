@@ -1,6 +1,7 @@
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
@@ -168,12 +169,15 @@ if (string.IsNullOrWhiteSpace(foundingOwnerPassword))
 }
 
 scopeAccessor.SetCurrent(IdentityLookupScope.ForCompany(storeA.MerchantAccountId));
-var foundingOwnerUser = await EnsureFoundingOwnerUserAsync(
-    userManager,
+var passwordHasher = scope.ServiceProvider.GetRequiredService<IPasswordHasher<RetailFlowIdentityUser>>();
+await EnsureFoundingOwnerAsync(
+    db,
+    passwordHasher,
+    storeA.MerchantAccountId,
     foundingOwnerEmail,
     foundingOwnerPassword,
-    "E2E Founding Owner");
-await EnsureFoundingOwnerMembershipAsync(db, storeA.MerchantAccountId, foundingOwnerUser.Id, now);
+    "E2E Founding Owner",
+    now);
 
 // Optional StoreStaff identity on Store A (ADR-024 / ADR-022: strictly one active StoreManager per store).
 var merchantPeerEmail = Environment.GetEnvironmentVariable("E2E_MERCHANT_PEER_EMAIL")?.Trim();
@@ -351,98 +355,31 @@ static async Task<RetailFlowIdentityUser> EnsureStoreUserAsync(
     return user;
 }
 
-static async Task<RetailFlowIdentityUser> EnsureFoundingOwnerUserAsync(
-    UserManager<RetailFlowIdentityUser> userManager,
+static async Task EnsureFoundingOwnerAsync(
+    RetailFlowDbContext db,
+    IPasswordHasher<RetailFlowIdentityUser> passwordHasher,
+    Guid merchantAccountId,
     string email,
     string password,
-    string displayName)
-{
-    var user = await userManager.FindByEmailAsync(email);
-    if (user is null)
-    {
-        var userId = Guid.NewGuid();
-        user = new RetailFlowIdentityUser
-        {
-            Id = userId,
-            StoreId = null,
-            IdentityCategory = IdentityCategory.FoundingOwner,
-            UserName = userId.ToString("N"),
-            Email = email.Trim(),
-            EmailConfirmed = true,
-            DisplayName = displayName,
-            IsActive = true,
-            CreatedAtUtc = DateTimeOffset.UtcNow,
-            MfaEnrollmentStatus = MfaEnrollmentStatus.NotEnrolled
-        };
-
-        var createResult = await userManager.CreateAsync(user, password);
-        if (!createResult.Succeeded)
-        {
-            throw new InvalidOperationException($"Failed to create FoundingOwner user: {string.Join(", ", createResult.Errors.Select(e => e.Description))}");
-        }
-    }
-    else if (user.StoreId is not null || user.IdentityCategory != IdentityCategory.FoundingOwner)
-    {
-        throw new InvalidOperationException(
-            $"E2E FoundingOwner user '{email}' exists with mismatched scope/category (StoreId={user.StoreId}, Category={user.IdentityCategory}).");
-    }
-
-    if (!await userManager.IsInRoleAsync(user, IdentityRoleNames.MerchantOwner))
-    {
-        var roleResult = await userManager.AddToRoleAsync(user, IdentityRoleNames.MerchantOwner);
-        if (!roleResult.Succeeded)
-        {
-            throw new InvalidOperationException($"Failed to assign MerchantOwner role to FoundingOwner: {string.Join(", ", roleResult.Errors.Select(e => e.Description))}");
-        }
-    }
-
-    return user;
-}
-
-static async Task EnsureFoundingOwnerMembershipAsync(
-    RetailFlowDbContext db,
-    Guid merchantAccountId,
-    Guid userId,
+    string displayName,
     DateTimeOffset nowUtc)
 {
-    var accountMembership = await db.MerchantAccountMemberships
-        .AsNoTracking()
-        .FirstOrDefaultAsync(m => m.MerchantAccountId == merchantAccountId && m.UserId == userId);
+    var trimmedEmail = email.Trim();
+    var normalizedEmail = trimmedEmail.ToUpperInvariant();
 
-    if (accountMembership is not null)
-    {
-        if (accountMembership.Status != MembershipStatus.Active)
-        {
-            throw new InvalidOperationException(
-                $"E2E seeder refused to use non-active FoundingOwner MerchantAccountMembership '{accountMembership.Id}' (Status={accountMembership.Status}).");
-        }
-
-        if (accountMembership.Role != MerchantAccountMembershipRole.Owner)
-        {
-            throw new InvalidOperationException(
-                $"E2E seeder refused to use FoundingOwner MerchantAccountMembership '{accountMembership.Id}' with role '{accountMembership.Role}' (expected Owner).");
-        }
-    }
-
-    var currentFoId = await db.MerchantAccounts
-        .AsNoTracking()
-        .Where(a => a.Id == merchantAccountId)
-        .Select(a => a.FoundingOwnerMembershipId)
-        .SingleAsync();
-
-    if (currentFoId.HasValue)
-    {
-        if (accountMembership is null || currentFoId.Value != accountMembership.Id)
-        {
-            throw new InvalidOperationException(
-                $"E2E seeder refused to overwrite existing FoundingOwnerMembershipId '{currentFoId.Value}' on account '{merchantAccountId}'.");
-        }
-
-        return;
-    }
-
+    // Seed FoundingOwner outside ScopedUserStore.CreateAsync because Company scope intentionally
+    // blocks creating/mutating users who are not yet the designated active FoundingOwner.
     IMerchantMembershipSystemProvisioning accountService = new MerchantMembershipService(db, TimeProvider.System);
     await using var tx = await db.Database.BeginTransactionAsync();
+
+    // Canonical lock order: L0 IdentityEmail (Exclusive) -> L2 -> L2b.
+    await AppLockResourceFactory.AcquireAsync(
+        db,
+        tx,
+        AppLockResourceFactory.IdentityEmail(normalizedEmail),
+        AppLockMode.Exclusive,
+        CancellationToken.None);
+
     await AppLockResourceFactory.AcquireAsync(
         db,
         tx,
@@ -450,11 +387,113 @@ static async Task EnsureFoundingOwnerMembershipAsync(
         AppLockMode.Exclusive,
         CancellationToken.None);
 
+    var user = await db.Users
+        .FirstOrDefaultAsync(u =>
+            u.NormalizedEmail == normalizedEmail &&
+            u.StoreId == null &&
+            u.IdentityCategory == IdentityCategory.FoundingOwner);
+
+    if (user is null)
+    {
+        var anyConflict = await db.Users
+            .AsNoTracking()
+            .FirstOrDefaultAsync(u => u.NormalizedEmail == normalizedEmail && u.IdentityCategory != IdentityCategory.Customer);
+        if (anyConflict is not null)
+        {
+            await tx.RollbackAsync();
+            throw new InvalidOperationException(
+                $"E2E FoundingOwner user '{trimmedEmail}' conflicts with existing identity (Id={anyConflict.Id}, StoreId={anyConflict.StoreId}, Category={anyConflict.IdentityCategory}).");
+        }
+
+        var userId = Guid.NewGuid();
+        user = new RetailFlowIdentityUser
+        {
+            Id = userId,
+            StoreId = null,
+            IdentityCategory = IdentityCategory.FoundingOwner,
+            UserName = userId.ToString("N"),
+            NormalizedUserName = userId.ToString("N").ToUpperInvariant(),
+            Email = trimmedEmail,
+            NormalizedEmail = normalizedEmail,
+            EmailConfirmed = true,
+            DisplayName = displayName,
+            IsActive = true,
+            SecurityStamp = Guid.NewGuid().ToString("N"),
+            ConcurrencyStamp = Guid.NewGuid().ToString(),
+            CreatedAtUtc = nowUtc,
+            MfaEnrollmentStatus = MfaEnrollmentStatus.NotEnrolled
+        };
+        user.PasswordHash = passwordHasher.HashPassword(user, password);
+
+        db.Users.Add(user);
+        await db.SaveChangesAsync();
+    }
+    else if (user.StoreId is not null || user.IdentityCategory != IdentityCategory.FoundingOwner)
+    {
+        await tx.RollbackAsync();
+        throw new InvalidOperationException(
+            $"E2E FoundingOwner user '{trimmedEmail}' exists with mismatched scope/category (StoreId={user.StoreId}, Category={user.IdentityCategory}).");
+    }
+
+    var merchantOwnerRoleId = await db.Roles
+        .AsNoTracking()
+        .Where(r => r.NormalizedName == IdentityRoleNames.MerchantOwner.ToUpperInvariant())
+        .Select(r => r.Id)
+        .SingleAsync();
+
+    var hasRole = await db.UserRoles
+        .AsNoTracking()
+        .AnyAsync(ur => ur.UserId == user.Id && ur.RoleId == merchantOwnerRoleId);
+    if (!hasRole)
+    {
+        db.UserRoles.Add(new IdentityUserRole<Guid>
+        {
+            UserId = user.Id,
+            RoleId = merchantOwnerRoleId
+        });
+        await db.SaveChangesAsync();
+    }
+
+    var accountMembership = await db.MerchantAccountMemberships
+        .AsNoTracking()
+        .FirstOrDefaultAsync(m => m.MerchantAccountId == merchantAccountId && m.UserId == user.Id);
+
+    if (accountMembership is not null)
+    {
+        if (accountMembership.Status != MembershipStatus.Active)
+        {
+            await tx.RollbackAsync();
+            throw new InvalidOperationException(
+                $"E2E seeder refused to use non-active FoundingOwner MerchantAccountMembership '{accountMembership.Id}' (Status={accountMembership.Status}).");
+        }
+
+        if (accountMembership.Role != MerchantAccountMembershipRole.Owner)
+        {
+            await tx.RollbackAsync();
+            throw new InvalidOperationException(
+                $"E2E seeder refused to use FoundingOwner MerchantAccountMembership '{accountMembership.Id}' with role '{accountMembership.Role}' (expected Owner).");
+        }
+    }
+
+    var account = await db.MerchantAccounts.SingleAsync(a => a.Id == merchantAccountId);
+    if (account.FoundingOwnerMembershipId.HasValue)
+    {
+        if (accountMembership is null || account.FoundingOwnerMembershipId.Value != accountMembership.Id)
+        {
+            await tx.RollbackAsync();
+            throw new InvalidOperationException(
+                $"E2E seeder refused to overwrite existing FoundingOwnerMembershipId '{account.FoundingOwnerMembershipId.Value}' on account '{merchantAccountId}'.");
+        }
+
+        await tx.CommitAsync();
+        return;
+    }
+
     if (accountMembership is null)
     {
         var acctResult = await accountService.CreateForSystemProvisioningAsync(
             merchantAccountId,
-            userId,
+            user.Id,
             MerchantAccountMembershipRole.Owner,
             candidateHumanActorUserId: null,
             reason: null,
@@ -469,22 +508,8 @@ static async Task EnsureFoundingOwnerMembershipAsync(
         accountMembership = acctResult.Value!;
     }
 
-    var account = await db.MerchantAccounts.SingleAsync(a => a.Id == merchantAccountId);
-    if (account.FoundingOwnerMembershipId.HasValue)
-    {
-        if (account.FoundingOwnerMembershipId.Value != accountMembership.Id)
-        {
-            await tx.RollbackAsync();
-            throw new InvalidOperationException(
-                $"E2E seeder refused to overwrite existing FoundingOwnerMembershipId '{account.FoundingOwnerMembershipId.Value}' on account '{merchantAccountId}'.");
-        }
-    }
-    else
-    {
-        account.DesignateInitialFoundingOwner(accountMembership);
-        await db.SaveChangesAsync();
-    }
-
+    account.DesignateInitialFoundingOwner(accountMembership);
+    await db.SaveChangesAsync();
     await tx.CommitAsync();
 }
 
@@ -560,10 +585,18 @@ static async Task EnsureStoreMemberMembershipAsync(
         return;
     }
 
+    var targetNormalizedEmail = await db.Users
+        .AsNoTracking()
+        .Where(u => u.Id == userId)
+        .Select(u => u.NormalizedEmail)
+        .SingleOrDefaultAsync();
+
     IMerchantMembershipSystemProvisioning accountService = new MerchantMembershipService(db, TimeProvider.System);
     IStoreMembershipSystemProvisioning storeService = new StoreMembershipService(db, TimeProvider.System);
 
     await using var tx = await db.Database.BeginTransactionAsync();
+    // Canonical lock order: L0 IdentityEmail (Exclusive) -> L2b -> L3 -> L4.
+    await AcquireIdentityEmailLockAsync(db, tx, userId, targetNormalizedEmail);
     if (accountMembership is null)
     {
         var acctResult = await accountService.CreateForSystemProvisioningAsync(
@@ -602,6 +635,37 @@ static async Task EnsureStoreMemberMembershipAsync(
     }
 
     await tx.CommitAsync();
+}
+
+static async Task AcquireIdentityEmailLockAsync(
+    RetailFlowDbContext db,
+    IDbContextTransaction tx,
+    Guid userId,
+    string? expectedNormalizedEmail)
+{
+    if (string.IsNullOrWhiteSpace(expectedNormalizedEmail))
+    {
+        return;
+    }
+
+    await AppLockResourceFactory.AcquireAsync(
+        db,
+        tx,
+        AppLockResourceFactory.IdentityEmail(expectedNormalizedEmail),
+        AppLockMode.Exclusive,
+        CancellationToken.None);
+
+    var currentNormalizedEmail = await db.Users
+        .AsNoTracking()
+        .Where(u => u.Id == userId)
+        .Select(u => u.NormalizedEmail)
+        .SingleOrDefaultAsync();
+
+    if (!string.Equals(currentNormalizedEmail, expectedNormalizedEmail, StringComparison.Ordinal))
+    {
+        throw new InvalidOperationException(
+            $"E2E seeder detected concurrent email change for user '{userId}' while acquiring L0 IdentityEmail lock.");
+    }
 }
 
 static async Task<RetailFlowIdentityUser> EnsurePlatformAdminUserAsync(

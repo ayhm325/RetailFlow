@@ -132,7 +132,7 @@ public sealed class MerchantCatalogConcurrencyTests : IClassFixture<CatalogSqlTe
         var merchantClient = _fixture.CreateHttpsClient();
         merchantClient.DefaultRequestHeaders.Add("X-CSRF", "1");
         using var loginResp = await merchantClient.PostAsJsonAsync(
-            $"/api/stores/{slug}/auth/login",
+            $"/api/stores/{slug}/merchant/auth/login",
             new LoginCommand(merchantEmail, "MerchPassphrase!1"));
         Assert.Equal(HttpStatusCode.OK, loginResp.StatusCode);
 

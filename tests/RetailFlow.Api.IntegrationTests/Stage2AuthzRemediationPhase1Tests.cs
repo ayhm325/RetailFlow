@@ -81,6 +81,7 @@ public sealed class Stage2AuthzRemediationPhase1Tests
         {
             Id = id,
             StoreId = storeId,
+            IdentityCategory = IdentityCategory.StoreManager,
             UserName = id.ToString("N"),
             NormalizedUserName = id.ToString("N").ToUpperInvariant(),
             Email = email,

@@ -143,7 +143,7 @@ public sealed class InventoryAdjustmentTests : IClassFixture<CatalogSqlTestFixtu
         var merchantClient = _fixture.CreateHttpsClient();
         merchantClient.DefaultRequestHeaders.Add("X-CSRF", "1");
         using var merchLogin = await merchantClient.PostAsJsonAsync(
-            $"/api/stores/{store.Slug}/auth/login",
+            $"/api/stores/{store.Slug}/merchant/auth/login",
             new LoginCommand(merchantEmail, "MerchPassphrase!1"));
         Assert.Equal(HttpStatusCode.OK, merchLogin.StatusCode);
 
@@ -414,7 +414,7 @@ public sealed class InventoryAdjustmentTests : IClassFixture<CatalogSqlTestFixtu
             raceClient.DefaultRequestHeaders.Add("Origin", "https://localhost");
 
             using var loginResp = await raceClient.PostAsJsonAsync(
-                $"/api/stores/{slug}/auth/login",
+                $"/api/stores/{slug}/merchant/auth/login",
                 new LoginCommand(merchantEmail, "MerchPassphrase!1"));
             Assert.Equal(HttpStatusCode.OK, loginResp.StatusCode);
 

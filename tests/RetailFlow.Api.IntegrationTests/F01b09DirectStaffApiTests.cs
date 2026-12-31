@@ -169,7 +169,7 @@ public sealed class F01b09DirectStaffApiTests
         }
 
         using var mgrClient = CreateAuthedClient(factory);
-        Assert.Equal(HttpStatusCode.OK, (await mgrClient.PostAsJsonAsync($"/api/stores/{storeASlug}/auth/login", new LoginCommand("mgr@api.test", password))).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await mgrClient.PostAsJsonAsync($"/api/stores/{storeASlug}/merchant/auth/login", new LoginCommand("mgr@api.test", password))).StatusCode);
 
         // 1. ADR-024: Direct StoreStaff addition is retired (410 Gone, Cache-Control: no-store, DIRECT_STORE_STAFF_ADD_DISABLED).
         using var addResp = await mgrClient.PostAsJsonAsync(
@@ -304,7 +304,7 @@ public sealed class F01b09DirectStaffApiTests
         }
 
         using var client = CreateAuthedClient(factory);
-        Assert.Equal(HttpStatusCode.OK, (await client.PostAsJsonAsync($"/api/stores/{storeA1Slug}/auth/login", new LoginCommand("mgr@mam-branch.test", password))).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await client.PostAsJsonAsync($"/api/stores/{storeA1Slug}/merchant/auth/login", new LoginCommand("mgr@mam-branch.test", password))).StatusCode);
 
         // 1. ADR-024: Direct StoreStaff addition is retired (410 Gone, Cache-Control: no-store, DIRECT_STORE_STAFF_ADD_DISABLED).
         using var okResp = await client.PostAsJsonAsync(
@@ -388,7 +388,7 @@ public sealed class F01b09DirectStaffApiTests
         }
 
         using var client = CreateAuthedClient(factory);
-        Assert.Equal(HttpStatusCode.OK, (await client.PostAsJsonAsync($"/api/stores/{storeSlug}/auth/login", new LoginCommand("mgr@lockrace.test", password))).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await client.PostAsJsonAsync($"/api/stores/{storeSlug}/merchant/auth/login", new LoginCommand("mgr@lockrace.test", password))).StatusCode);
 
         var lockResource = AppLockResourceFactory.StoreLifecycle(storeId);
 
@@ -510,7 +510,7 @@ public sealed class F01b09DirectStaffApiTests
 
         // Login while active to obtain a valid session cookie/principal carrying IdentityRole.MerchantOwner.
         using var foClient = CreateAuthedClient(factory);
-        Assert.Equal(HttpStatusCode.OK, (await foClient.PostAsJsonAsync($"/api/stores/{storeSlug}/auth/login", new LoginCommand("fo@disabled.test", password))).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await foClient.PostAsJsonAsync($"/api/stores/{storeSlug}/merchant/auth/login", new LoginCommand("fo@disabled.test", password))).StatusCode);
 
         // Sanity check while active: cache & governance context recognize Founding Owner.
         await using (var activeDb = CreateDbContext(database.TargetConnectionString))

@@ -206,7 +206,7 @@ public sealed class EndToEndCommerceAuthIntegrationTests : IClassFixture<Catalog
             merchantClient.DefaultRequestHeaders.Add("X-CSRF", "1");
 
             using var merchLogin = await merchantClient.PostAsJsonAsync(
-                $"/api/stores/{storeA.Slug}/auth/login",
+                $"/api/stores/{storeA.Slug}/merchant/auth/login",
                 new LoginCommand(merchantEmail, "MerchPassphrase!1"));
             Assert.Equal(HttpStatusCode.OK, merchLogin.StatusCode);
 

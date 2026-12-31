@@ -218,7 +218,7 @@ public sealed class BackendGapCompletionTests : IClassFixture<CatalogSqlTestFixt
         {
             using var client = CreateCookieClient(factory);
             var loginResp = await client.PostAsJsonAsync(
-                $"/api/stores/{store.Slug}/auth/login",
+                $"/api/stores/{store.Slug}/merchant/auth/login",
                 new LoginCommand(ownerEmail, ownerPass));
             Assert.Equal(HttpStatusCode.OK, loginResp.StatusCode);
 

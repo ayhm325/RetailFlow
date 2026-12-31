@@ -116,9 +116,9 @@ public sealed class MerchantNotificationsSqlAndSecurityTests : IClassFixture<Cat
             }
 
             db.Users.AddRange(
-                CreateIdentityUser(owner1Id, storeA.Id, $"n-owner1-{suffix}@example.com"),
-                CreateIdentityUser(owner2Id, storeB.Id, $"n-owner2-{suffix}@example.com"),
-                CreateIdentityUser(customerId, storeA.Id, $"n-cust-{suffix}@example.com"));
+                CreateIdentityUser(owner1Id, storeA.Id, $"n-owner1-{suffix}@example.com", IdentityCategory.StoreManager),
+                CreateIdentityUser(owner2Id, storeB.Id, $"n-owner2-{suffix}@example.com", IdentityCategory.StoreManager),
+                CreateIdentityUser(customerId, storeA.Id, $"n-cust-{suffix}@example.com", IdentityCategory.Customer));
 
             db.UserRoles.AddRange(
                 new IdentityUserRole<Guid> { UserId = owner1Id, RoleId = RetailFlowIdentityRole.MerchantOwnerRoleId },
@@ -307,7 +307,7 @@ public sealed class MerchantNotificationsSqlAndSecurityTests : IClassFixture<Cat
                 }
 
                 seedDb.Users.AddRange(ownerIds.Select((id, index) =>
-                    CreateIdentityUser(id, store.Id, $"batch-owner-{index}-{suffix}@example.com")));
+                    CreateIdentityUser(id, store.Id, $"batch-owner-{index}-{suffix}@example.com", IdentityCategory.StoreManager)));
                 seedDb.UserRoles.AddRange(ownerIds.Select(id => new IdentityUserRole<Guid>
                 {
                     UserId = id,
@@ -436,7 +436,7 @@ public sealed class MerchantNotificationsSqlAndSecurityTests : IClassFixture<Cat
 
             // 2. Customer role -> 403
             using var custClient = CreateHostClient(factory);
-            await SignInAsync(custClient, storeA.Slug, customerEmail, password);
+            await SignInAsync(custClient, storeA.Slug, customerEmail, password, isMerchant: false);
             var custRes = await custClient.GetAsync($"/api/stores/{storeA.Slug}/merchant/notifications");
             Assert.Equal(HttpStatusCode.Forbidden, custRes.StatusCode);
 
@@ -537,7 +537,11 @@ public sealed class MerchantNotificationsSqlAndSecurityTests : IClassFixture<Cat
         }
     }
 
-    private static RetailFlowIdentityUser CreateIdentityUser(Guid id, Guid storeId, string email)
+    private static RetailFlowIdentityUser CreateIdentityUser(
+        Guid id,
+        Guid storeId,
+        string email,
+        IdentityCategory identityCategory)
     {
         return new RetailFlowIdentityUser
         {
@@ -548,6 +552,7 @@ public sealed class MerchantNotificationsSqlAndSecurityTests : IClassFixture<Cat
             NormalizedEmail = email.ToUpperInvariant(),
             DisplayName = "Notification Test User",
             StoreId = storeId,
+            IdentityCategory = identityCategory,
             SecurityStamp = Guid.NewGuid().ToString("N").ToUpperInvariant(),
             ConcurrencyStamp = Guid.NewGuid().ToString(),
             LockoutEnabled = true,
@@ -644,6 +649,9 @@ public sealed class MerchantNotificationsSqlAndSecurityTests : IClassFixture<Cat
             Email = email,
             DisplayName = $"{roleName} User",
             StoreId = storeId,
+            IdentityCategory = roleName == IdentityRoleNames.MerchantOwner
+                ? IdentityCategory.StoreManager
+                : IdentityCategory.Customer,
             IsActive = true,
             EmailConfirmed = true,
             CreatedAtUtc = DateTimeOffset.UtcNow
@@ -659,9 +667,12 @@ public sealed class MerchantNotificationsSqlAndSecurityTests : IClassFixture<Cat
         return (userId, email);
     }
 
-    private static async Task SignInAsync(HttpClient client, string storeSlug, string email, string password)
+    private static async Task SignInAsync(HttpClient client, string storeSlug, string email, string password, bool isMerchant = true)
     {
-        using var loginReq = new HttpRequestMessage(HttpMethod.Post, $"/api/stores/{storeSlug}/auth/login");
+        var route = isMerchant
+            ? $"/api/stores/{storeSlug}/merchant/auth/login"
+            : $"/api/stores/{storeSlug}/auth/login";
+        using var loginReq = new HttpRequestMessage(HttpMethod.Post, route);
         loginReq.Headers.Add("X-CSRF", "1");
         loginReq.Content = JsonContent.Create(new { email, password });
         var loginRes = await client.SendAsync(loginReq);

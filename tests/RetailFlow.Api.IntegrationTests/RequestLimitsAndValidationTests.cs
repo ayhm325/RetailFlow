@@ -225,7 +225,7 @@ public sealed class RequestLimitsAndValidationTests : IClassFixture<CatalogSqlTe
 
             // Merchant reject & cancel > 500 chars -> 400
             using var merchClient = factory.CreateClient(new WebApplicationFactoryClientOptions { BaseAddress = new Uri("https://localhost") });
-            Assert.Equal(HttpStatusCode.OK, (await merchClient.PostAsJsonAsync($"/api/stores/{store.Slug}/auth/login", new LoginCommand(merchantEmail, merchantPass))).StatusCode);
+            Assert.Equal(HttpStatusCode.OK, (await merchClient.PostAsJsonAsync($"/api/stores/{store.Slug}/merchant/auth/login", new LoginCommand(merchantEmail, merchantPass))).StatusCode);
 
             using var merchRejectReq = WithCsrf(HttpMethod.Post, $"/api/stores/{store.Slug}/merchant/orders/{orderId}/reject", new MerchantEndpoints.RejectOrderRequest(over500));
             using var merchRejectResp = await merchClient.SendAsync(merchRejectReq);

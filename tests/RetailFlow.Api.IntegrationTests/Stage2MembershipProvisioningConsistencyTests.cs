@@ -195,6 +195,7 @@ public sealed class Stage2MembershipProvisioningConsistencyTests : IClassFixture
         {
             Id = userId,
             StoreId = storeId,
+            IdentityCategory = IdentityCategory.StoreManager,
             UserName = userId.ToString("N"),
             NormalizedUserName = userId.ToString("N").ToUpperInvariant(),
             Email = "revoked@prov.test",
@@ -246,6 +247,7 @@ public sealed class Stage2MembershipProvisioningConsistencyTests : IClassFixture
             {
                 Id = uid,
                 StoreId = storeId,
+                IdentityCategory = IdentityCategory.StoreManager,
                 UserName = uid.ToString("N"),
                 NormalizedUserName = uid.ToString("N").ToUpperInvariant(),
                 Email = $"{uid:N}@prov.test",

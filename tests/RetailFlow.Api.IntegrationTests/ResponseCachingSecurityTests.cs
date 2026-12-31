@@ -458,7 +458,7 @@ public sealed class ResponseCachingSecurityTests : IClassFixture<CatalogSqlTestF
                 BaseAddress = new Uri("https://localhost")
             });
             using var merchantLogin = await merchantClient.PostAsJsonAsync(
-                $"/api/stores/{store.Slug}/auth/login",
+                $"/api/stores/{store.Slug}/merchant/auth/login",
                 new LoginCommand(merchantEmail, merchantPass));
             Assert.Equal(HttpStatusCode.OK, merchantLogin.StatusCode);
             AssertNoStoreHeader(merchantLogin);

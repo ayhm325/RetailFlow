@@ -124,7 +124,7 @@ public sealed class MerchantCustomersSqlIntegrationTests : IClassFixture<Catalog
             }
 
             using var loginResp = await client.PostAsJsonAsync(
-                $"/api/stores/{storeA.Slug}/auth/login",
+                $"/api/stores/{storeA.Slug}/merchant/auth/login",
                 new LoginCommand(merchantEmail, merchantPass));
             Assert.Equal(HttpStatusCode.OK, loginResp.StatusCode);
 

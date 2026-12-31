@@ -334,6 +334,7 @@ END");
         {
             Id = Guid.NewGuid(),
             StoreId = storeA.Id,
+            IdentityCategory = IdentityCategory.StoreManager,
             UserName = "eo03b-owner",
             Email = "owner@eo03b.test",
             DisplayName = "EO03b Owner",

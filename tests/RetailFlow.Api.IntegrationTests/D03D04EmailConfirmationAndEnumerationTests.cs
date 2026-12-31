@@ -223,7 +223,7 @@ public sealed class D03D04EmailConfirmationAndEnumerationTests : IClassFixture<C
 
             using var client = _fixture.CreateHttpsClient();
             using var blockedLogin = await client.PostAsJsonAsync(
-                $"/api/stores/{store.Slug}/auth/login",
+                $"/api/stores/{store.Slug}/merchant/auth/login",
                 new LoginCommand(email, password));
             Assert.Equal(HttpStatusCode.Unauthorized, blockedLogin.StatusCode);
 
@@ -233,7 +233,7 @@ public sealed class D03D04EmailConfirmationAndEnumerationTests : IClassFixture<C
             Assert.Equal(HttpStatusCode.NoContent, confirmResp.StatusCode);
 
             using var allowedLogin = await client.PostAsJsonAsync(
-                $"/api/stores/{store.Slug}/auth/login",
+                $"/api/stores/{store.Slug}/merchant/auth/login",
                 new LoginCommand(email, password));
             Assert.Equal(HttpStatusCode.OK, allowedLogin.StatusCode);
         }

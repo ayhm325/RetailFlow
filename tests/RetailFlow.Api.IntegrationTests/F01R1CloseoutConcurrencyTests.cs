@@ -74,6 +74,7 @@ public sealed class F01R1CloseoutConcurrencyTests
             NormalizedEmail = email.ToUpperInvariant(),
             DisplayName = email,
             StoreId = storeId,
+            IdentityCategory = IdentityCategory.StoreManager,
             IsActive = true,
             EmailConfirmed = true,
             SecurityStamp = Guid.NewGuid().ToString("N"),

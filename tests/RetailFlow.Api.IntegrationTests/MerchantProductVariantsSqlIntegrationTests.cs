@@ -105,8 +105,8 @@ public sealed class MerchantProductVariantsSqlIntegrationTests : IClassFixture<C
             await TestAuthRegistrationHelper.ConfirmEmailByAddressAsync(factory.Services, storeA.Id, cust1Email);
             await TestAuthRegistrationHelper.ConfirmEmailByAddressAsync(factory.Services, storeA.Id, cust2Email);
 
-            Assert.Equal(HttpStatusCode.OK, (await merchantA.PostAsJsonAsync($"/api/stores/{storeA.Slug}/auth/login", new LoginCommand(ownerAEmail, password))).StatusCode);
-            Assert.Equal(HttpStatusCode.OK, (await merchantB.PostAsJsonAsync($"/api/stores/{storeB.Slug}/auth/login", new LoginCommand(ownerBEmail, password))).StatusCode);
+            Assert.Equal(HttpStatusCode.OK, (await merchantA.PostAsJsonAsync($"/api/stores/{storeA.Slug}/merchant/auth/login", new LoginCommand(ownerAEmail, password))).StatusCode);
+            Assert.Equal(HttpStatusCode.OK, (await merchantB.PostAsJsonAsync($"/api/stores/{storeB.Slug}/merchant/auth/login", new LoginCommand(ownerBEmail, password))).StatusCode);
             Assert.Equal(HttpStatusCode.OK, (await cust1.PostAsJsonAsync($"/api/stores/{storeA.Slug}/auth/login", new LoginCommand(cust1Email, password))).StatusCode);
             Assert.Equal(HttpStatusCode.OK, (await cust2.PostAsJsonAsync($"/api/stores/{storeA.Slug}/auth/login", new LoginCommand(cust2Email, password))).StatusCode);
 
