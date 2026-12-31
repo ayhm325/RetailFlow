@@ -1,11 +1,11 @@
 # ADR-024: Identity Exclusivity and Four-Portal Separation
 
-**Architecture Decision:** `Pending Owner Formal Sign-Off` *(core business invariants confirmed by Owner on `2026-12-30`–`2026-12-31`; see `OD-PORTAL-01`..`05` status table below)*
-**Implementation Status:** `In Progress` *(v4.2 remediation applied locally on top of `dbb99b5`)*
-**Verification Status:** `CI #1416 Failed on dbb99b5 — Remediation & Re-verification In Progress` *(local targeted SQL Server verification pending post-v4.2 run)*
+**Architecture Decision:** `Pending Owner Formal Sign-Off` *(core business invariants confirmed by Owner on `2026-12-30`–`2026-12-31`; merge of PR #164 does **not** approve unresolved decisions — see `OD-PORTAL-01`..`05` status table below)*
+**Implementation Status:** `Merged to main (PR #164)` *(remediation scope delivered on `main` @ `46d4c21`; `CO-04` Company Password Recovery remains deferred)*
+**Verification Status:** `PR #164 head c0791fe: RetailFlow CI #53014548471 completed/success (15/15); Security #53018218878 completed/success` | `main @ 46d4c21: Security #53018394107 completed/success (3/3 runnable, 2 skipped), Push on main #53018393390 completed/success, RetailFlow CI #53018394047 in_progress (Build/Unit/Spike, Frontend Quality Gates & Playwright Shards 1/3..3/3 passed; SQL Shards 1..3 running at check time)`
 **Date:** `2026-12-31`
 **Owner / Approver:** Project Owner
-**Baseline:** `feature/f01b09-invitation-security-remediation` @ `dbb99b5` (`origin/main` @ `fdc7d91`; CI #1416: Build/Unit/Spike/Frontend/Redis/Edge/Backup/Container `Success`, SQL Shard 3 & Playwright Shards 1–3 `Failed` — see §Remediation Status below)
+**Baseline:** `main` @ `46d4c21438a0a517e03aea93649f94714013dc90` *(merge of PR #164 from `feature/f01b09-invitation-security-remediation` @ `c0791fe`)*
 **Related Records:** [ADR-022](./ADR-022-Founding-Owner-and-Merchant-Ownership-Governance.md) (`Accepted`), [ADR-023](./ADR-023-F01-Service-Layer-Actor-Authorization-and-Governance-Boundaries.md) (`OD-1`–`OD-4` Accepted; `OD-5` Pending), [Identity-Exclusivity-and-Portal-Architecture.md](../../06-security/Identity-Exclusivity-and-Portal-Architecture.md)
 
 > **Hard Project Gate:** Model C Stage 3 remains **`PROHIBITED`**. Nothing in this ADR or its implementation authorizes starting Stage 3.
@@ -77,15 +77,14 @@ On `2026-12-30`, the Project Owner confirmed a binding business decision establi
 | `OD-PORTAL-04` | Legacy conflict reconciliation policy | `Resolved (N/A on Dev DB)` | Current dev DB contains only `PlatformAdmin`; read-only reconciliation audit remains required before any production/non-empty DB rollout. |
 | `OD-PORTAL-05` | Identity category SSoT representation | `Accepted / Implemented` | Persisted `AspNetUsers.IdentityCategory` discriminator (`CK_AspNetUsers_IdentityCategory`) + `IdentityExclusivityGuard` + `L0` lock via `TransactionLockCoordinator`. |
 
-## Remediation Status (`dbb99b5` + v4.2 Follow-Up)
+## Remediation Status (Merged in PR #164 — `main` @ `46d4c21`)
 
-- **Implemented:** `L0` `IdentityEmail` lock + `TransactionLockCoordinator` (`L0 -> L1 -> L2 -> L2b -> L3 -> L4 -> L5 -> L6`), `IdentityExclusivityGuard`, `MerchantMembershipService` `L0` enforcement on create/revoke/suspend/reactivate, `PlatformMerchantAccountService` `FoundingOwnerUserId`/`FoundingOwnerEmail` exclusivity, `RevokeStoreInvitationAsync` with mandatory `expectedStoreId`, `SignInStoreUserAsync` fallback removal, `SignInCompanyFoundingOwnerAsync` `FoundingOwnerMembershipId` check, `RetailFlowIdentityScopeMiddleware` `Company` scope resolution, `ScopedUserStore` async `Company` scope + `CreateAsync` block + `ICategoryAwareUserLookup` + `AmbiguousIdentityLookupException` (`409`) + `UpdateAsync` DB-backed email-change guard, `TestIdentityProvisioner` replacing `IAuthService.CreateMerchantOwnerAsync`.
+- **Implemented & Merged (`PR #164`):** `L0` `IdentityEmail` lock + `TransactionLockCoordinator` (`L0 -> L1 -> L2 -> L2b -> L3 -> L4 -> L5 -> L6`), `IdentityExclusivityGuard`, `MerchantMembershipService` `L0` enforcement on create/revoke/suspend/reactivate, `PlatformMerchantAccountService` `FoundingOwnerUserId`/`FoundingOwnerEmail` exclusivity, `RevokeStoreInvitationAsync` with mandatory `expectedStoreId`, `SignInStoreUserAsync` fallback removal, `SignInCompanyFoundingOwnerAsync` `FoundingOwnerMembershipId` check, `RetailFlowIdentityScopeMiddleware` `Company` scope resolution, `ScopedUserStore` async `Company` scope + `CreateAsync` block + `ICategoryAwareUserLookup` + `AmbiguousIdentityLookupException` (`409`) + `UpdateAsync` DB-backed email-change guard, `TestIdentityProvisioner` replacing `IAuthService.CreateMerchantOwnerAsync`, `storeTeamAuthApi` login route alignment, and Playwright fixture alignment (`3bd97aa`, `c0791fe`).
 - **Open / Deferred:**
-  - `Company Password Recovery` lifecycle (separate work package after P1 closure).
-  - SPA alignment for `store-auth.api.ts:44` (`POST /api/stores/{slug}/auth/login` vs `/api/stores/{slug}/merchant/auth/login`) causing Playwright Shards 1–3 `401` in CI #1416.
-  - Platform Admin E2E route readiness timeout investigation (CI #1416 Shard 3).
-  - Independent UI review for `MerchantOwnersSection.tsx` / `owners.ts` removal in `dbb99b5`.
-  - Full CI #1416 re-run and `ADR-023` `OD-5` closure.
+  - `Company Password Recovery` lifecycle (`CO-04` — separate work package after authentication/recovery requirements are locked).
+  - Independent UI review confirmation for `MerchantOwnersSection.tsx` / `owners.ts` removal (deleted in PR #164).
+  - Pending `RetailFlow CI #53018394047` completion on `main` @ `46d4c21` (SQL Integration Shards 1–3 were still running at check time; PR head `c0791fe` passed `15/15` in `#53014548471`).
+  - Owner formal sign-off on `ADR-024` (especially `OD-PORTAL-02`) and `ADR-023` `OD-5`.
 
 ## Decision (Draft — Pending Owner Sign-Off)
 

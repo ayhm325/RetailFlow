@@ -1,25 +1,25 @@
 # خط أساس المستودع
 
-**المرجع الحالي:** قاعدة الفرع `origin/main` @ `0f64eb97e50a725087cb935859f77cd0b995a970` (PR #160 — دمج **Stage 1** `feature/model-c-stage-1-merchant-foundation`)؛ أُنجزت المصالحة إلى فرع **Stage 2** عند دمج `59a0526aa122348df21e39cd3ceae26b59135777`؛ الفرع النشط **Stage 2** (`feature/model-c-stage-2-identity-tenant-isolation` @ `bfb101ab1ddecbdbce1e105cce55bfbe564d1373`: `WP-02-01..09` منفذة ومحققة في **`RetailFlow CI #52486064504`** (`15/15`) و**`Security #52486064546`** (`3/3` runnable؛ `2` PR-only skipped)). **قرار حوكمي جديد (`2026-12-29`):** اعتمد المالك **`ADR-022` (Founding Owner Governance — توثيق فقط دون تفويض تنفيذ)**؛ تبقى `ARCH-SEC-001` مفتوحة و`M0 = HOLD` و`M1 = BLOCKED` و`PRODUCTION_READINESS = BLOCKED` و**Stage 3 ممنوعة**. *(تاريخياً: `main` @ `6272b68d7b321dcda9dbcae4ee2f19371a333293` مع PR #141 وPR #142، و`fix/d4-catalog-defaults-concurrency` @ `3baa7ca76a2ed8d3cf8459f70fc47c09070f3012` بتاريخ `2026-12-27`.)*
+**المرجع الحالي:** `main` @ `46d4c21438a0a517e03aea93649f94714013dc90` (PR #164 — دمج `feature/f01b09-invitation-security-remediation`: `ADR-024` Identity Exclusivity, Four-Portal Separation & Invitation Security Remediation). **حالة CI المرصودة (`2026-12-31`):** على `46d4c21` نجح `RetailFlow Security and Supply Chain #53018394107` (`3/3` runnable، `2` PR-only skipped) و`Push on main #53018393390`، بينما كان `RetailFlow CI #53018394047` بحالة `in_progress` وقت التحقق (`9` وظائف ناجحة بما فيها Build/Unit/Spike وFrontend Quality Gates وPlaywright Shards `1/3..3/3` وRedis/Backup/Container/Edge TLS؛ `SQL Integration Shards 1..3` قيد التشغيل)؛ وعلى رأس PR #164 (`c0791fe`) نجح `RetailFlow CI #53014548471` (`15/15`) و`Security #53018218878` (`completed/success`). **البوابات الحوكمية (دون تغيير):** `Model C Stage 3 = PROHIBITED`، `M0 = HOLD`، `M1 = BLOCKED`، `PRODUCTION_READINESS = BLOCKED`؛ ولا يعني دمج PR #164 اعتماد جميع القرارات المفتوحة في `ADR-024` (خصوصاً `OD-PORTAL-02`) أو `ADR-023` (`OD-5`). *(تاريخياً: PR #160 `0f64eb9` — Stage 1، و`bfb101a` — Stage 2 `WP-02-01..09`، و`6272b68` — PR #141/#142.)*
 
-## الإحصاء الحالي المتحقق (`2026-12-27` — `git ls-files`)
+## الإحصاء الحالي المتحقق (`2026-12-31` — `main` @ `46d4c21`)
 
 | البند | القيمة المتحققة | الملاحظة |
 |---|---|---|
-| إجمالي الملفات المتعقبة (`git ls-files`) | **1453** | شاملاً `doc/` و`src/` و`tests/` و`web/` *(لقطة `2026-12-27` التاريخية؛ كانت `1500` على Stage 1 و`1492` على `54bb5f0`)* |
-| وثائق Markdown تحت `doc/` | **263** *(متحقق على `feature/model-c-stage-2-identity-tenant-isolation` و`9305daa`؛ كانت `262` على `54bb5f0`)* | شاملاً `Engineering-Methodology-v2.1-Delta.md` و`Model-C-Database-Architecture-Design-Draft.md` |
+| إجمالي الملفات المتعقبة (`git ls-files`) | **1587** | شاملاً `doc/` و`src/` و`tests/` و`web/` |
+| وثائق Markdown تحت `doc/` | **271** | `git ls-files "doc/*.md" "doc/**/*.md"` |
 | *دلتا فرع Stage 1 (`feature/model-c-stage-1-merchant-foundation` @ `9305daa` — مدمج ضمن فرع Stage 2 عند `59a0526`)* | **`43` `DbSet<T>` / `50` `ToTable` / `54` EF migrations / `31` `Configurations/*.cs`** | يضيف `MerchantAccounts` و`MerchantAccountConfiguration.cs` و`Stores.MerchantAccountId` و`AK_Stores_MerchantAccountId_Id` و`FK_Stores_MerchantAccounts_MerchantAccountId` والترحيل `20261228123539_AddMerchantAccountsAndStoreOwnership` (ملء 1:1 متميز). تحقق محلي: `118/118` unit و`17/17` LocalDB. تحقق CI على `9305daa`: `RetailFlow CI #52297109349` (`15/15` ناجح) و`Security #52297109414` (`3/3` runnable ناجح؛ `Dependency Review (PR)` و`RetailFlow Security Gate` بحالة `skipped` لحدث push). |
 | *دلتا فرع Stage 2 (`feature/model-c-stage-2-identity-tenant-isolation` — `WP-02-01..09`)* | **`48` `DbSet<T>` / `55` `ToTable` / `55` EF migrations / `36` `Configurations/*.cs`** | يشمل `WP-02-01..04` (`d4cb7e8`) + `WP-02-05..08` + `WP-02-09` (منفذة ومخضعة حالياً للتدقيق الهندسي الشامل بعد دمج المصالحة `59a0526`): `MerchantAccountInvitationService` (H12/H19 + إعادة إبطال الدعوات المعلقة عند فقدان صلاحية المُرسِل + أقفال `L2`/`L2b`/`L3`/`L6`)، سياسة `MerchantPortal`، `StoreOperationAuthHandler` و`MerchantAccountAuthHandler` (memoization)، مسارات `A-001`–`A-008` (`/api/merchant-accounts/{merchantAccountId}` مع `MerchantAccountEndpointMetadata`)، انتقال `/api/stores/{slug}/merchant` إلى `MerchantPortal` وتشديد `M-011..015`/`M-050`/`M-067`/`M-078` إلى `StoreManager`، توافق الكوكيز متعدد المتاجر وإزالة حذف `SessionTickets` الجزئي، وتصفية الإشعارات/التعليق بـ `StoreMemberships` النشطة مع شروط `StoreId` في `MfaChallenges`/`CheckoutRequests`. *(أُعيدت معالجة إخفاقات SQL Integration الـ 8 في CI #1363 على `59a0526` بانتظار تشغيل CI كامل على SHA جديد قبل أي قرار إغلاق.)* |
-| `src/RetailFlow.Domain` (`.cs`) | **35** | بدون `bin/`/`obj/` |
-| `src/RetailFlow.Application` (`.cs`) | **31** | بدون `bin/`/`obj/` |
-| `src/RetailFlow.Infrastructure` (`.cs`) | **233** | بدون `bin/`/`obj/` |
-| `src/RetailFlow.Api` (`.cs`) | **59** | بدون `bin/`/`obj/` |
-| `tests/RetailFlow.Api.IntegrationTests` (`.cs`) | **106** | بدون `bin/`/`obj/` |
-| `web/src/` (جميع الملفات المتعقبة) | **367** | منها **75** ملف اختبار (`*.test.*`) |
-| `web/e2e/` (`.ts`) | **10** | شاملة `merchant-owners.spec.ts` و`merchant-owners-live.spec.ts` |
-| خصائص `DbSet<T>` في `RetailFlowDbContext.cs` | **42** | `40` `public` و`2` `internal` |
-| ملفات إعداد Fluent (`Persistence/Configurations/*.cs`) | **30** | — |
-| فئات ترحيلات EF Core (باستثناء Designer/Snapshot) | **56** *(على قاعدة التطوير المحلية المعاد إنشاؤها `localhost/RetailFlowProduct` بتاريخ `2026-12-29`)* | `create_date: 2026-12-29 15:58:48.917`؛ `56` جدول مستخدم، `10/10` triggers مفعّلة، `has-pending-model-changes` نظيف، بيانات مرجعية فقط (`AspNetRoles=3`, `Currencies=8`)، وصفر صفوف متاجر/تجريبية *(كانت `53` في لقطة `2026-12-27`)* |
+| `src/RetailFlow.Domain` (`.cs`) | **44** | بدون `bin/`/`obj/` |
+| `src/RetailFlow.Application` (`.cs`) | **40** | بدون `bin/`/`obj/` |
+| `src/RetailFlow.Infrastructure` (`.cs`) | **269** | بدون `bin/`/`obj/` |
+| `src/RetailFlow.Api` (`.cs`) | **64** | بدون `bin/`/`obj/` |
+| `tests/RetailFlow.Api.IntegrationTests` (`.cs`) | **132** | بدون `bin/`/`obj/` |
+| `web/src/` (جميع الملفات المتعقبة) | **409** | منها **89** ملف اختبار (`*.test.*`) |
+| `web/e2e/` (`.ts`) | **14** | شاملة `merchant-owners.spec.ts` و`merchant-owners-live.spec.ts` |
+| خصائص `DbSet<T>` في `RetailFlowDbContext.cs` | **48** | `46` `public` و`2` `internal` (`55` `ToTable(` في `ModelSnapshot`) |
+| ملفات إعداد Fluent (`Persistence/Configurations/*.cs`) | **36** | — |
+| فئات ترحيلات EF Core (باستثناء Designer/Snapshot) | **59** | يشمل ترحيلات PR #164 (`AddCompanyProfileAndPortalIsolation`, `UpdateUserEmailIndexForScopedIdentities`, `BackfillUserIdentityCategories`). *(ملاحظة قاعدة التطوير المحلية `localhost/RetailFlowProduct`: أُعيد إنشاؤها نظيفاً بتاريخ `2026-12-29 15:58:48.917` عند الترحيل `56`، `0` صفوف متاجر/تجريبية، بيانات مرجعية فقط `AspNetRoles=3`, `Currencies=8`.)* |
 
 > **ملاحظة تاريخية:** الأقسام أدناه تحت `ce338fb` (`2026-12-22`) محفوظة كمرجع تاريخي (Historical Snapshot) ولم تُعَد كتابة نتائج اختبارات أو CI القديمة. المرجع الحي للأعداد الحالية هو الجدول أعلاه.
 
