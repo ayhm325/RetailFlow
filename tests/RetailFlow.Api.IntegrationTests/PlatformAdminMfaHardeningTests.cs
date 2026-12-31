@@ -101,6 +101,7 @@ public sealed class PlatformAdminMfaHardeningTests : IClassFixture<CatalogSqlTes
             Email = email,
             DisplayName = "Platform Admin Test",
             StoreId = null,
+            IdentityCategory = IdentityCategory.PlatformAdmin,
             IsActive = true,
             EmailConfirmed = true,
             CreatedAtUtc = DateTimeOffset.UtcNow

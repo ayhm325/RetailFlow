@@ -46,6 +46,7 @@ public sealed class PlatformMerchantAccountGovernanceTests
             NormalizedEmail = email.ToUpperInvariant(),
             DisplayName = "Platform Admin",
             StoreId = null,
+            IdentityCategory = IdentityCategory.PlatformAdmin,
             IsActive = true,
             EmailConfirmed = true,
             SecurityStamp = Guid.NewGuid().ToString("N"),
@@ -60,7 +61,11 @@ public sealed class PlatformMerchantAccountGovernanceTests
         return adminId;
     }
 
-    private static async Task<Guid> SeedUserAsync(RetailFlowDbContext db, Guid? storeId, string email)
+    private static async Task<Guid> SeedUserAsync(
+        RetailFlowDbContext db,
+        Guid? storeId,
+        string email,
+        IdentityCategory category)
     {
         var userId = Guid.NewGuid();
         db.Users.Add(new RetailFlowIdentityUser
@@ -72,6 +77,7 @@ public sealed class PlatformMerchantAccountGovernanceTests
             NormalizedEmail = email.ToUpperInvariant(),
             DisplayName = email,
             StoreId = storeId,
+            IdentityCategory = category,
             IsActive = true,
             EmailConfirmed = true,
             SecurityStamp = Guid.NewGuid().ToString("N"),
@@ -100,7 +106,7 @@ public sealed class PlatformMerchantAccountGovernanceTests
         await db.Database.MigrateAsync();
 
         var adminId = await SeedPlatformAdminAsync(db, "admin@pma.test");
-        var foUserId = await SeedUserAsync(db, storeId: null, "fo@pma.test");
+        var foUserId = await SeedUserAsync(db, storeId: null, "fo@pma.test", IdentityCategory.FoundingOwner);
         var audit = new RecordingAuditLogService();
         var svc = CreateService(db, TestCurrentActorAccessor.ForPlatformAdmin(adminId), audit);
         var actor = new PlatformAuditActor(adminId, "admin@pma.test", "corr-1", "127.0.0.1");
@@ -150,9 +156,9 @@ public sealed class PlatformMerchantAccountGovernanceTests
         await db.Database.MigrateAsync();
 
         var adminId = await SeedPlatformAdminAsync(db, "admin@replace.test");
-        var owner1UserId = await SeedUserAsync(db, null, "o1@replace.test");
-        var owner2UserId = await SeedUserAsync(db, null, "o2@replace.test");
-        var memberUserId = await SeedUserAsync(db, null, "mem@replace.test");
+        var owner1UserId = await SeedUserAsync(db, null, "o1@replace.test", IdentityCategory.FoundingOwner);
+        var owner2UserId = await SeedUserAsync(db, null, "o2@replace.test", IdentityCategory.FoundingOwner);
+        var memberUserId = await SeedUserAsync(db, null, "mem@replace.test", IdentityCategory.FoundingOwner);
         var audit = new RecordingAuditLogService();
         var adminActor = new PlatformAuditActor(adminId, "admin@replace.test", "corr-2", "127.0.0.1");
 
@@ -205,8 +211,8 @@ public sealed class PlatformMerchantAccountGovernanceTests
         await db.Database.MigrateAsync();
 
         var adminId = await SeedPlatformAdminAsync(db, "admin@susp.test");
-        var fo1UserId = await SeedUserAsync(db, null, "fo1@susp.test");
-        var fo2UserId = await SeedUserAsync(db, null, "fo2@susp.test");
+        var fo1UserId = await SeedUserAsync(db, null, "fo1@susp.test", IdentityCategory.FoundingOwner);
+        var fo2UserId = await SeedUserAsync(db, null, "fo2@susp.test", IdentityCategory.FoundingOwner);
         var audit = new RecordingAuditLogService();
         var adminActor = new PlatformAuditActor(adminId, "admin@susp.test", "corr-3", "127.0.0.1");
         var svc = CreateService(db, TestCurrentActorAccessor.ForPlatformAdmin(adminId), audit);
@@ -242,7 +248,7 @@ public sealed class PlatformMerchantAccountGovernanceTests
         await db.Database.MigrateAsync();
 
         var adminId = await SeedPlatformAdminAsync(db, "admin@emailfo.test");
-        var existingUserId = await SeedUserAsync(db, null, "existing@emailfo.test");
+        var existingUserId = await SeedUserAsync(db, null, "existing@emailfo.test", IdentityCategory.FoundingOwner);
         var audit = new RecordingAuditLogService();
         var adminActor = new PlatformAuditActor(adminId, "admin@emailfo.test", "corr-4", "127.0.0.1");
         var svc = CreateService(db, TestCurrentActorAccessor.ForPlatformAdmin(adminId), audit);

@@ -20,23 +20,20 @@ function reserveFreshTotpCode(): Promise<string> {
   );
 }
 
-const ALLOWED_OWNER_DTO_KEYS = new Set([
+const ALLOWED_TEAM_MEMBER_DTO_KEYS = new Set([
+  'storeMembershipId',
+  'merchantAccountMembershipId',
   'userId',
   'displayName',
   'email',
   'role',
-  'isActive',
-  'emailConfirmed',
-  'mfaEnrollmentStatus',
+  'status',
   'createdAtUtc',
 ]);
-const ALLOWED_INVITATION_DTO_KEYS = new Set([
+const ALLOWED_TEAM_INVITATION_DTO_KEYS = new Set([
   'id',
-  'storeId',
   'intendedEmail',
-  'role',
   'status',
-  'invitedByUserId',
   'createdAtUtc',
   'expiresAtUtc',
   'acceptedAtUtc',
@@ -66,8 +63,8 @@ function assertNoSensitiveKeys(payload: unknown, contextLabel: string, currentPa
   }
 }
 
-test.describe('Merchant Owners Management — Live Product Host E2E', () => {
-  test('C-01..C-07: real UI invite/resend/revoke/deactivate/reactivate, self-deactivation conflict API check, cross-store isolation, and recursive DTO sanitization', async ({ page }) => {
+test.describe('Store Team Management (StoreManager + StoreStaff) — Live Product Host E2E', () => {
+  test('T-01..T-07: single active StoreManager, StoreStaff invite/revoke flow, retired direct-add (410), staff suspend/reactivate, cross-store isolation, and DTO sanitization', async ({ page }) => {
     test.setTimeout(240_000);
 
     const consoleErrors: string[] = [];
@@ -81,7 +78,7 @@ test.describe('Merchant Owners Management — Live Product Host E2E', () => {
     });
     page.on('pageerror', err => pageErrors.push(err.message));
 
-    // Authenticate through the real Product Host login + MFA verification flow using stable login IDs.
+    // Authenticate as the single active StoreManager through the real Product Host login + MFA flow.
     await page.goto(`/s/${STORE_SLUG}/auth`);
     const loginEmailInput = page.locator('#loginEmail');
     const loginPasswordInput = page.locator('#loginPassword');
@@ -93,7 +90,7 @@ test.describe('Merchant Owners Management — Live Product Host E2E', () => {
     );
     await loginEmailInput.locator('xpath=ancestor::form[1]').locator('button[type="submit"]').click();
     const loginResp = await loginRespPromise;
-    expect(loginResp.ok(), `Seeded merchant login failed with HTTP ${loginResp.status()}`).toBe(true);
+    expect(loginResp.ok(), `Seeded StoreManager login failed with HTTP ${loginResp.status()}`).toBe(true);
 
     const mfaInput = page.locator('#verify-totp-0');
     await expect(mfaInput).toBeVisible({ timeout: 15_000 });
@@ -104,132 +101,119 @@ test.describe('Merchant Owners Management — Live Product Host E2E', () => {
     );
     await mfaInput.locator('xpath=ancestor::form[1]').locator('button[type="submit"]').click();
     const verifyResp = await verifyRespPromise;
-    expect(verifyResp.ok(), `Seeded merchant MFA verification failed with HTTP ${verifyResp.status()}`).toBe(true);
+    expect(verifyResp.ok(), `Seeded StoreManager MFA verification failed with HTTP ${verifyResp.status()}`).toBe(true);
 
-    // C-01 (UI + real API): load /s/{slug}/merchant/owners and verify persisted equal owners (no hierarchy).
-    const ownersListRespPromise = page.waitForResponse(
-      r => r.url().includes(`/api/stores/${STORE_SLUG}/merchant/owners`) && r.request().method() === 'GET',
+    // T-01 (API): verify single active StoreManager + seeded StoreStaff (ADR-024 / ADR-022).
+    const teamResp = await page.request.get(`/api/stores/${STORE_SLUG}/merchant/team`);
+    expect(teamResp.status()).toBe(200);
+    const team = (await teamResp.json()) as {
+      manager: { storeMembershipId: string; userId: string; email: string; role: string; status: string } | null;
+      staff: Array<{ storeMembershipId: string; userId: string; email: string; role: string; status: string }>;
+      canManageStaff: boolean;
+    };
+    assertNoSensitiveKeys(team, 'GET team');
+    expect(team.canManageStaff).toBe(true);
+    expect(team.manager, 'Seeded single active StoreManager must exist').toBeTruthy();
+    assertAllowedDtoKeys(team.manager as unknown as Record<string, unknown>, ALLOWED_TEAM_MEMBER_DTO_KEYS, 'GET team.manager');
+    expect(team.manager!.email.toLowerCase()).toBe(MERCHANT_EMAIL.toLowerCase());
+    expect(team.manager!.role).toBe('StoreManager');
+    expect(team.manager!.status).toBe('Active');
+
+    team.staff.forEach((s, i) =>
+      assertAllowedDtoKeys(s as unknown as Record<string, unknown>, ALLOWED_TEAM_MEMBER_DTO_KEYS, `GET team.staff[${i}]`),
     );
-    const invListRespPromise = page.waitForResponse(
-      r => r.url().includes(`/api/stores/${STORE_SLUG}/merchant/owner-invitations`) && r.request().method() === 'GET',
+    const seededStaff = team.staff.find(s => s.email.toLowerCase() === PEER_EMAIL.toLowerCase());
+    expect(seededStaff, 'Seeded StoreStaff peer fixture must exist (not a second StoreManager)').toBeTruthy();
+    expect(seededStaff!.role).toBe('StoreStaff');
+    expect(seededStaff!.status).toBe('Active');
+
+    // T-02 (ADR-024): Direct StoreStaff add endpoint is permanently retired (410 Gone).
+    const directAddResp = await page.request.post(`/api/stores/${STORE_SLUG}/merchant/team/staff`, {
+      headers: { 'X-CSRF': '1' },
+      data: { email: `direct-blocked-${Date.now()}@cedar.test` },
+    });
+    expect(directAddResp.status()).toBe(410);
+    expect(directAddResp.headers()['cache-control'] ?? '').toContain('no-store');
+    expect(await directAddResp.text()).toContain('DIRECT_STORE_STAFF_ADD_DISABLED');
+
+    // T-03 (ADR-024): StoreManager invites a new StoreStaff member via invitation workflow, then revokes it.
+    const uniqueInviteEmail = `e2e-staff-invite-${Date.now()}@cedar.test`;
+    const createInvResp = await page.request.post(`/api/stores/${STORE_SLUG}/merchant/team/invitations`, {
+      headers: { 'X-CSRF': '1' },
+      data: { email: uniqueInviteEmail },
+    });
+    expect(createInvResp.status()).toBe(201);
+    const createdInv = (await createInvResp.json()) as { id: string; intendedEmail: string; status: string };
+    assertNoSensitiveKeys(createdInv, 'POST team/invitations');
+    expect(createdInv.intendedEmail.toLowerCase()).toBe(uniqueInviteEmail.toLowerCase());
+    expect(createdInv.status).toBe('Pending');
+
+    const invListResp = await page.request.get(`/api/stores/${STORE_SLUG}/merchant/team/invitations`);
+    expect(invListResp.status()).toBe(200);
+    const invList = (await invListResp.json()) as Array<Record<string, unknown>>;
+    assertNoSensitiveKeys(invList, 'GET team/invitations');
+    invList.forEach((inv, i) => assertAllowedDtoKeys(inv, ALLOWED_TEAM_INVITATION_DTO_KEYS, `GET team/invitations[${i}]`));
+    expect(invList.some(i => String(i.id) === createdInv.id)).toBe(true);
+
+    const revokeResp = await page.request.post(
+      `/api/stores/${STORE_SLUG}/merchant/team/invitations/${createdInv.id}/revoke`,
+      { headers: { 'X-CSRF': '1' } },
     );
+    expect(revokeResp.status()).toBe(204);
 
-    await page.goto(`/s/${STORE_SLUG}/merchant/owners`);
-    const ownersResp = await ownersListRespPromise;
-    const invResp = await invListRespPromise;
-    expect(ownersResp.status()).toBe(200);
-    expect(invResp.status()).toBe(200);
-
-    const owners = (await ownersResp.json()) as Array<{ userId: string; email: string; isActive: boolean }>;
-    const initialInvitations = (await invResp.json()) as Array<Record<string, unknown>>;
-    assertNoSensitiveKeys(owners, 'GET owners');
-    assertNoSensitiveKeys(initialInvitations, 'GET owner-invitations');
-    owners.forEach((o, i) => assertAllowedDtoKeys(o as unknown as Record<string, unknown>, ALLOWED_OWNER_DTO_KEYS, `GET owners[${i}]`));
-    initialInvitations.forEach((inv, i) => assertAllowedDtoKeys(inv, ALLOWED_INVITATION_DTO_KEYS, `GET owner-invitations[${i}]`));
-
-    const currentOwner = owners.find(o => o.email.toLowerCase() === MERCHANT_EMAIL.toLowerCase());
-    const peerOwner = owners.find(o => o.email.toLowerCase() === PEER_EMAIL.toLowerCase());
-    expect(currentOwner, 'Seeded primary test merchant owner must exist').toBeTruthy();
-    expect(peerOwner, 'Seeded peer test merchant owner must exist').toBeTruthy();
-
-    await expect(page.getByTestId(`owner-row-${MERCHANT_EMAIL.toLowerCase()}`)).toBeVisible();
-    await expect(page.getByTestId(`owner-row-${PEER_EMAIL.toLowerCase()}`)).toBeVisible();
-    await expect(page.getByText(/Primary Owner|Secondary Owner/i)).toHaveCount(0);
-
-    // C-02 / C-03 (F01B-09 2026-12-30 Owner Decision): legacy store-level merchant owner invitation
-    // POST and resend endpoints are permanently retired and MUST return 410 Gone with no-store.
-    const uniqueInviteEmail = `rf18-live-${Date.now()}@cedar.test`;
-    const inviteTotp = await reserveFreshTotpCode();
-    const inviteRespPromise = page.waitForResponse(
-      r => r.url().endsWith(`/api/stores/${STORE_SLUG}/merchant/owner-invitations`) && r.request().method() === 'POST',
+    // T-04: StoreManager cannot suspend their own StoreManager membership from the staff endpoints.
+    const suspendManagerResp = await page.request.post(
+      `/api/stores/${STORE_SLUG}/merchant/team/staff/${team.manager!.storeMembershipId}/suspend`,
+      { headers: { 'X-CSRF': '1' }, data: { reason: 'E2E self-suspend guard check' } },
     );
-    await page.locator('#ownerInviteEmail').fill(uniqueInviteEmail);
-    await page.locator('#ownerTotpCode').fill(inviteTotp);
-    await page.locator('form button[type="submit"]').click();
+    expect(suspendManagerResp.status()).toBe(403);
+    expect(await suspendManagerResp.text()).toContain('cannot_suspend_store_manager');
 
-    const inviteResp = await inviteRespPromise;
-    expect(inviteResp.status()).toBe(410);
-    expect(inviteResp.headers()['cache-control'] ?? '').toContain('no-store');
-    const inviteBody = (await inviteResp.text());
-    expect(inviteBody).toContain('LEGACY_MERCHANT_OWNER_INVITATION_DISABLED');
-
-    const resendTotp = await reserveFreshTotpCode();
-    const resendResp = await page.request.post(
-      `/api/stores/${STORE_SLUG}/merchant/owner-invitations/00000000-0000-0000-0000-000000000001/resend`,
-      {
-        headers: { 'X-CSRF': '1' },
-        data: { twoFactorCode: resendTotp },
-      },
+    // T-05: Suspend and reactivate seeded StoreStaff membership.
+    const suspendStaffResp = await page.request.post(
+      `/api/stores/${STORE_SLUG}/merchant/team/staff/${seededStaff!.storeMembershipId}/suspend`,
+      { headers: { 'X-CSRF': '1' }, data: { reason: 'E2E suspend check' } },
     );
-    expect(resendResp.status()).toBe(410);
-    expect(resendResp.headers()['cache-control'] ?? '').toContain('no-store');
-    expect(await resendResp.text()).toContain('LEGACY_MERCHANT_OWNER_INVITATION_DISABLED');
+    expect(suspendStaffResp.status()).toBe(204);
 
-    // Fresh API read confirms no legacy invitation was created.
-    const freshInvListResp = await page.request.get(`/api/stores/${STORE_SLUG}/merchant/owner-invitations`);
-    expect(freshInvListResp.status()).toBe(200);
-    const freshInvList = (await freshInvListResp.json()) as Array<{ id: string; email?: string; status: string }>;
-    assertNoSensitiveKeys(freshInvList, 'GET owner-invitations after retired POST');
-    expect(freshInvList.find(i => i.email?.toLowerCase() === uniqueInviteEmail.toLowerCase())).toBeUndefined();
+    const teamAfterSuspend = (await (await page.request.get(`/api/stores/${STORE_SLUG}/merchant/team`)).json()) as typeof team;
+    expect(
+      teamAfterSuspend.staff.find(s => s.storeMembershipId === seededStaff!.storeMembershipId)?.status,
+    ).toBe('Suspended');
 
-    // C-04 (Phase 2.3.2 deactivation separation): merchant-side global user deactivation/reactivation
-    // endpoints are intentionally disabled (410 Gone); account-scoped membership revoke/reactivate
-    // is the canonical path under /api/merchant-accounts/{merchantAccountId}/memberships/{membershipId}/*.
-    const peerRow = page.getByTestId(`owner-row-${PEER_EMAIL.toLowerCase()}`);
-
-    const deactivateTotp = await reserveFreshTotpCode();
-    const deactivateRespPromise = page.waitForResponse(
-      r => r.url().endsWith(`/api/stores/${STORE_SLUG}/merchant/owners/${peerOwner!.userId}/deactivate`) && r.request().method() === 'POST',
+    const reactivateStaffResp = await page.request.post(
+      `/api/stores/${STORE_SLUG}/merchant/team/staff/${seededStaff!.storeMembershipId}/reactivate`,
+      { headers: { 'X-CSRF': '1' }, data: { reason: 'E2E reactivate check' } },
     );
-    await page.locator('#ownerTotpCode').fill(deactivateTotp);
-    await peerRow.getByRole('button', { name: /Deactivate|تعطيل/ }).click();
-    const deactivateResp = await deactivateRespPromise;
-    expect(deactivateResp.status()).toBe(410);
-    const deactivateProblem = (await deactivateResp.json()) as { code?: string };
-    expect(deactivateProblem.code).toBe('global_user_deactivation_disabled_for_merchant');
+    expect(reactivateStaffResp.status()).toBe(204);
 
-    // Fresh API read confirms peer owner remains active (fail-closed).
-    const afterDeactivate = (await (await page.request.get(`/api/stores/${STORE_SLUG}/merchant/owners`)).json()) as Array<{ userId: string; isActive: boolean }>;
-    expect(afterDeactivate.find(o => o.userId === peerOwner!.userId)?.isActive).toBe(true);
+    const teamAfterReactivate = (await (await page.request.get(`/api/stores/${STORE_SLUG}/merchant/team`)).json()) as typeof team;
+    expect(
+      teamAfterReactivate.staff.find(s => s.storeMembershipId === seededStaff!.storeMembershipId)?.status,
+    ).toBe('Active');
 
-    const reactivateTotp = await reserveFreshTotpCode();
-    const reactivateResp = await page.request.post(
-      `/api/stores/${STORE_SLUG}/merchant/owners/${peerOwner!.userId}/reactivate`,
-      {
-        headers: { 'X-CSRF': '1' },
-        data: { twoFactorCode: reactivateTotp, reason: 'Phase 2.3.2 disabled endpoint check' },
-      },
-    );
-    expect(reactivateResp.status()).toBe(410);
-    const reactivateProblem = (await reactivateResp.json()) as { code?: string };
-    expect(reactivateProblem.code).toBe('global_user_reactivation_disabled_for_merchant');
+    // T-06: Legacy store-level owner invitation POST remains permanently retired (410 Gone).
+    const legacyInviteTotp = await reserveFreshTotpCode();
+    const legacyInviteResp = await page.request.post(`/api/stores/${STORE_SLUG}/merchant/owner-invitations`, {
+      headers: { 'X-CSRF': '1' },
+      data: { email: `legacy-blocked-${Date.now()}@cedar.test`, twoFactorCode: legacyInviteTotp },
+    });
+    expect(legacyInviteResp.status()).toBe(410);
+    expect(legacyInviteResp.headers()['cache-control'] ?? '').toContain('no-store');
+    expect(await legacyInviteResp.text()).toContain('LEGACY_MERCHANT_OWNER_INVITATION_DISABLED');
 
-    // C-05 (Authenticated API check): legacy self-deactivation endpoint is also 410 Gone.
-    const selfTotp = await reserveFreshTotpCode();
-    const selfDeactivateResp = await page.request.post(
-      `/api/stores/${STORE_SLUG}/merchant/owners/${currentOwner!.userId}/deactivate`,
-      {
-        headers: { 'X-CSRF': '1' },
-        data: { twoFactorCode: selfTotp, reason: 'Phase 2.3.2 disabled endpoint check' },
-      },
-    );
-    expect(selfDeactivateResp.status()).toBe(410);
-    const selfProblem = (await selfDeactivateResp.json()) as { code?: string };
-    expect(selfProblem.code).toBe('global_user_deactivation_disabled_for_merchant');
+    // T-07: Cross-store tenant isolation (Store A StoreManager -> Store B team/invitations).
+    const crossTeamResp = await page.request.get(`/api/stores/${STORE_B_SLUG}/merchant/team`);
+    expect([403, 404]).toContain(crossTeamResp.status());
+    const crossTeamBody = await crossTeamResp.text();
+    expect(crossTeamBody).not.toContain(MERCHANT_EMAIL);
+    expect(crossTeamBody).not.toContain(PEER_EMAIL);
 
-    // C-06 (Authenticated API check): real cross-store tenant isolation (Store A session -> Store B resources).
-    const crossOwnersResp = await page.request.get(`/api/stores/${STORE_B_SLUG}/merchant/owners`);
-    expect([403, 404]).toContain(crossOwnersResp.status());
-    const crossOwnersBody = await crossOwnersResp.text();
-    expect(crossOwnersBody).not.toContain(MERCHANT_EMAIL);
-    expect(crossOwnersBody).not.toContain(PEER_EMAIL);
-
-    const crossInvResp = await page.request.get(`/api/stores/${STORE_B_SLUG}/merchant/owner-invitations`);
+    const crossInvResp = await page.request.get(`/api/stores/${STORE_B_SLUG}/merchant/team/invitations`);
     expect([403, 404]).toContain(crossInvResp.status());
     const crossInvBody = await crossInvResp.text();
     expect(crossInvBody).not.toContain(uniqueInviteEmail);
 
-    // C-07: Zero page errors or unexpected console errors.
     expect(pageErrors, `Page errors: ${pageErrors.join('; ')}`).toEqual([]);
     expect(consoleErrors, `Console errors: ${consoleErrors.join('; ')}`).toEqual([]);
   });

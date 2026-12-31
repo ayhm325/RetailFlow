@@ -156,6 +156,12 @@ public sealed class AuthAccountEnumerationHardeningTests : IClassFixture<Catalog
             Email = email,
             DisplayName = $"{roleName} User",
             StoreId = storeId,
+            IdentityCategory = roleName switch
+            {
+                IdentityRoleNames.PlatformAdmin => IdentityCategory.PlatformAdmin,
+                IdentityRoleNames.MerchantOwner => IdentityCategory.StoreManager,
+                _ => IdentityCategory.Customer
+            },
             IsActive = isActive,
             EmailConfirmed = true,
             CreatedAtUtc = DateTimeOffset.UtcNow

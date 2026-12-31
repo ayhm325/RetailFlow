@@ -41,7 +41,11 @@ public sealed class FoundingOwnerGovernanceDatabaseTests
         }
     }
 
-    private static async Task<Guid> SeedUserSqlAsync(SqlConnection conn, string email, DateTimeOffset t0)
+    private static async Task<Guid> SeedUserSqlAsync(
+        SqlConnection conn,
+        string email,
+        DateTimeOffset t0,
+        IdentityCategory category = IdentityCategory.FoundingOwner)
     {
         var userId = Guid.NewGuid();
         var normalized = email.ToUpperInvariant();
@@ -49,17 +53,18 @@ public sealed class FoundingOwnerGovernanceDatabaseTests
         await using var cmd = conn.CreateCommand();
         cmd.CommandText = """
             INSERT INTO dbo.AspNetUsers (
-                Id, StoreId, DisplayName, IsActive, CreatedAtUtc,
+                Id, StoreId, IdentityCategory, DisplayName, IsActive, CreatedAtUtc,
                 MfaEnrollmentStatus, MfaFailedAttempts,
                 UserName, NormalizedUserName, Email, NormalizedEmail,
                 EmailConfirmed, PhoneNumberConfirmed, TwoFactorEnabled, LockoutEnabled, AccessFailedCount)
             VALUES (
-                @Id, NULL, @Email, 1, @T0,
+                @Id, NULL, @IdentityCategory, @Email, 1, @T0,
                 0, 0,
                 @Email, @Norm, @Email, @Norm,
                 1, 0, 0, 0, 0);
             """;
         cmd.Parameters.AddWithValue("@Id", userId);
+        cmd.Parameters.AddWithValue("@IdentityCategory", (short)category);
         cmd.Parameters.AddWithValue("@Email", email);
         cmd.Parameters.AddWithValue("@Norm", normalized);
         cmd.Parameters.AddWithValue("@T0", t0);
@@ -76,11 +81,12 @@ public sealed class FoundingOwnerGovernanceDatabaseTests
         var accountId = Guid.NewGuid();
         await using var cmd = conn.CreateCommand();
         cmd.CommandText = """
-            INSERT INTO dbo.MerchantAccounts (Id, Name, Status, FoundingOwnerMembershipId, CreatedAtUtc)
-            VALUES (@Id, @Name, 1, @FoundingOwnerMembershipId, @T0);
+            INSERT INTO dbo.MerchantAccounts (Id, Name, Slug, Status, FoundingOwnerMembershipId, CreatedAtUtc)
+            VALUES (@Id, @Name, @Slug, 1, @FoundingOwnerMembershipId, @T0);
             """;
         cmd.Parameters.AddWithValue("@Id", accountId);
         cmd.Parameters.AddWithValue("@Name", name);
+        cmd.Parameters.AddWithValue("@Slug", $"acct-{accountId:N}");
         cmd.Parameters.AddWithValue("@FoundingOwnerMembershipId", (object?)foundingOwnerMembershipId ?? DBNull.Value);
         cmd.Parameters.AddWithValue("@T0", t0);
         await cmd.ExecuteNonQueryAsync();

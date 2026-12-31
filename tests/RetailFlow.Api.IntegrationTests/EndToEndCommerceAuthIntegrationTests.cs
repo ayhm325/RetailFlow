@@ -145,6 +145,7 @@ public sealed class EndToEndCommerceAuthIntegrationTests : IClassFixture<Catalog
                 Email = adminEmail,
                 DisplayName = "Platform Admin",
                 StoreId = null,
+                IdentityCategory = IdentityCategory.PlatformAdmin,
                 IsActive = true,
                 EmailConfirmed = true,
                 CreatedAtUtc = DateTimeOffset.UtcNow

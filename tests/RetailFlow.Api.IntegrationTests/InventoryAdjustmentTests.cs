@@ -105,6 +105,7 @@ public sealed class InventoryAdjustmentTests : IClassFixture<CatalogSqlTestFixtu
                 Email = adminEmail,
                 DisplayName = "Platform Admin",
                 StoreId = null,
+                IdentityCategory = IdentityCategory.PlatformAdmin,
                 IsActive = true,
                 EmailConfirmed = true,
                 CreatedAtUtc = DateTimeOffset.UtcNow

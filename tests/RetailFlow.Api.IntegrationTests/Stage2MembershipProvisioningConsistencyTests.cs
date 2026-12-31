@@ -121,6 +121,7 @@ public sealed class Stage2MembershipProvisioningConsistencyTests : IClassFixture
             {
                 Id = realActorId,
                 StoreId = null,
+                IdentityCategory = IdentityCategory.PlatformAdmin,
                 UserName = realActorId.ToString("N"),
                 NormalizedUserName = realActorId.ToString("N").ToUpperInvariant(),
                 Email = $"actor-{Guid.NewGuid():N}@prov.test",

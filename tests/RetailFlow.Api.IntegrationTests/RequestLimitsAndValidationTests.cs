@@ -164,6 +164,7 @@ public sealed class RequestLimitsAndValidationTests : IClassFixture<CatalogSqlTe
                     Email = adminEmail,
                     DisplayName = "Len Admin",
                     StoreId = null,
+                    IdentityCategory = IdentityCategory.PlatformAdmin,
                     IsActive = true,
                     EmailConfirmed = true,
                     CreatedAtUtc = DateTimeOffset.UtcNow

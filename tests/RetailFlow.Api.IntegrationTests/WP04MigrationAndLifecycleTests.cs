@@ -398,6 +398,7 @@ public sealed class WP04MigrationAndLifecycleTests : IClassFixture<CatalogSqlTes
                 Email = adminEmail,
                 DisplayName = "Platform Admin",
                 StoreId = null,
+                IdentityCategory = IdentityCategory.PlatformAdmin,
                 IsActive = true,
                 CreatedAtUtc = DateTimeOffset.UtcNow
             };

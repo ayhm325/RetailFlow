@@ -155,6 +155,7 @@ public sealed class SessionLifetimeHardeningTests : IClassFixture<CatalogSqlTest
                     Email = email,
                     DisplayName = "Abs Admin",
                     StoreId = null,
+                    IdentityCategory = IdentityCategory.PlatformAdmin,
                     IsActive = true,
                     EmailConfirmed = true,
                     CreatedAtUtc = clock.GetUtcNow()

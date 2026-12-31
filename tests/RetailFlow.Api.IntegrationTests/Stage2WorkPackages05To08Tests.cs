@@ -67,7 +67,8 @@ public sealed class Stage2WorkPackages05To08Tests
     private static async Task<Guid> SeedUserAsync(
         RetailFlowDbContext db,
         Guid? storeId,
-        string email)
+        string email,
+        IdentityCategory category)
     {
         var userId = Guid.NewGuid();
         var normalized = email.ToUpperInvariant();
@@ -77,18 +78,19 @@ public sealed class Stage2WorkPackages05To08Tests
         await using var cmd = conn.CreateCommand();
         cmd.CommandText = """
             INSERT INTO dbo.AspNetUsers (
-                Id, StoreId, DisplayName, IsActive, CreatedAtUtc,
+                Id, StoreId, IdentityCategory, DisplayName, IsActive, CreatedAtUtc,
                 MfaEnrollmentStatus, MfaFailedAttempts,
                 UserName, NormalizedUserName, Email, NormalizedEmail,
                 EmailConfirmed, PhoneNumberConfirmed, TwoFactorEnabled, LockoutEnabled, AccessFailedCount)
             VALUES (
-                @Id, @StoreId, @Email, 1, @Now,
+                @Id, @StoreId, @IdentityCategory, @Email, 1, @Now,
                 0, 0,
                 @UserName, @NormalizedUserName, @Email, @NormalizedEmail,
                 1, 0, 1, 0, 0);
             """;
         cmd.Parameters.AddWithValue("@Id", userId);
         cmd.Parameters.AddWithValue("@StoreId", (object?)storeId ?? DBNull.Value);
+        cmd.Parameters.AddWithValue("@IdentityCategory", (short)category);
         cmd.Parameters.AddWithValue("@Email", email);
         cmd.Parameters.AddWithValue("@NormalizedEmail", normalized);
         cmd.Parameters.AddWithValue("@UserName", userName);
@@ -116,8 +118,8 @@ public sealed class Stage2WorkPackages05To08Tests
         await db.Database.MigrateAsync();
 
         var (accountId, storeId) = await SeedAccountAndStoreAsync(db, "wp0205-store");
-        var ownerId = await SeedUserAsync(db, storeId, "owner@wp0205.test");
-        var existingOwnerId = await SeedUserAsync(db, storeId, "existing@wp0205.test");
+        var ownerId = await SeedUserAsync(db, storeId, "owner@wp0205.test", IdentityCategory.StoreManager);
+        var existingOwnerId = await SeedUserAsync(db, storeId, "existing@wp0205.test", IdentityCategory.StoreManager);
         var now = DateTimeOffset.UtcNow;
 
         var ownerMembership = MerchantAccountMembership.Create(Guid.NewGuid(), accountId, ownerId, MerchantAccountMembershipRole.Owner, now);
@@ -188,9 +190,9 @@ public sealed class Stage2WorkPackages05To08Tests
         await db.Database.MigrateAsync();
 
         var (accountId, storeId) = await SeedAccountAndStoreAsync(db, "wp0205-revoke");
-        var ownerId = await SeedUserAsync(db, storeId, "owner@revoke.test");
-        var adminId = await SeedUserAsync(db, storeId, "admin@revoke.test");
-        var inviteeId = await SeedUserAsync(db, storeId, "invitee@revoke.test");
+        var ownerId = await SeedUserAsync(db, storeId, "owner@revoke.test", IdentityCategory.StoreManager);
+        var adminId = await SeedUserAsync(db, storeId, "admin@revoke.test", IdentityCategory.StoreManager);
+        var inviteeId = await SeedUserAsync(db, storeId, "invitee@revoke.test", IdentityCategory.StoreStaff);
         var now = DateTimeOffset.UtcNow;
 
         var ownerMem = MerchantAccountMembership.Create(Guid.NewGuid(), accountId, ownerId, MerchantAccountMembershipRole.Owner, now);
@@ -240,10 +242,10 @@ public sealed class Stage2WorkPackages05To08Tests
 
         var (accountId, storeId) = await SeedAccountAndStoreAsync(db, "wp0206-active");
         var (suspendedAccountId, suspendedStoreId) = await SeedAccountAndStoreAsync(db, "wp0206-suspended", StoreStatus.Active, MerchantAccountStatus.Suspended);
-        var managerId = await SeedUserAsync(db, storeId, "mgr@wp0206.test");
-        var staffId = await SeedUserAsync(db, storeId, "staff@wp0206.test");
-        var customerId = await SeedUserAsync(db, storeId, "cust@wp0206.test");
-        var adminId = await SeedUserAsync(db, null, "platform@wp0206.test");
+        var managerId = await SeedUserAsync(db, storeId, "mgr@wp0206.test", IdentityCategory.StoreManager);
+        var staffId = await SeedUserAsync(db, storeId, "staff@wp0206.test", IdentityCategory.StoreStaff);
+        var customerId = await SeedUserAsync(db, storeId, "cust@wp0206.test", IdentityCategory.Customer);
+        var adminId = await SeedUserAsync(db, null, "platform@wp0206.test", IdentityCategory.PlatformAdmin);
         var now = DateTimeOffset.UtcNow;
 
         var mgrMem = MerchantAccountMembership.Create(Guid.NewGuid(), accountId, managerId, MerchantAccountMembershipRole.Member, now);
@@ -343,8 +345,8 @@ public sealed class Stage2WorkPackages05To08Tests
         await db.Database.MigrateAsync();
 
         var (accountId, storeId) = await SeedAccountAndStoreAsync(db, "wp0208-outbox");
-        var activeUserId = await SeedUserAsync(db, storeId, "active@wp0208.test");
-        var revokedUserId = await SeedUserAsync(db, storeId, "revoked@wp0208.test");
+        var activeUserId = await SeedUserAsync(db, storeId, "active@wp0208.test", IdentityCategory.StoreManager);
+        var revokedUserId = await SeedUserAsync(db, storeId, "revoked@wp0208.test", IdentityCategory.StoreManager);
         var now = DateTimeOffset.UtcNow;
 
         var activeParent = MerchantAccountMembership.Create(Guid.NewGuid(), accountId, activeUserId, MerchantAccountMembershipRole.Owner, now);
@@ -397,10 +399,10 @@ public sealed class Stage2WorkPackages05To08Tests
         await db.Database.MigrateAsync();
 
         var (accountId, storeId) = await SeedAccountAndStoreAsync(db, "wp0205-sec");
-        var ownerId = await SeedUserAsync(db, storeId, "owner@sec.test");
-        var adminId = await SeedUserAsync(db, storeId, "admin@sec.test");
-        var wrongUserId = await SeedUserAsync(db, storeId, "wrong@sec.test");
-        var outsiderId = await SeedUserAsync(db, storeId, "outsider@sec.test");
+        var ownerId = await SeedUserAsync(db, storeId, "owner@sec.test", IdentityCategory.StoreManager);
+        var adminId = await SeedUserAsync(db, storeId, "admin@sec.test", IdentityCategory.StoreManager);
+        var wrongUserId = await SeedUserAsync(db, storeId, "wrong@sec.test", IdentityCategory.Customer);
+        var outsiderId = await SeedUserAsync(db, storeId, "outsider@sec.test", IdentityCategory.Customer);
         var now = DateTimeOffset.UtcNow;
 
         var ownerMem = MerchantAccountMembership.Create(Guid.NewGuid(), accountId, ownerId, MerchantAccountMembershipRole.Owner, now);

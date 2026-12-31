@@ -52,7 +52,8 @@ public sealed class F01b09InvitationAndTeamModelTests
             Email = foEmail,
             NormalizedEmail = foEmail.ToUpperInvariant(),
             DisplayName = "Founding Owner",
-            StoreId = store.Id,
+            StoreId = null,
+            IdentityCategory = IdentityCategory.FoundingOwner,
             IsActive = true,
             EmailConfirmed = true,
             CreatedAtUtc = now,
@@ -83,6 +84,7 @@ public sealed class F01b09InvitationAndTeamModelTests
         RetailFlowDbContext db,
         Guid storeId,
         string email,
+        IdentityCategory category,
         bool emailConfirmed = true,
         bool isActive = true)
     {
@@ -96,6 +98,7 @@ public sealed class F01b09InvitationAndTeamModelTests
             NormalizedEmail = email.ToUpperInvariant(),
             DisplayName = email.Split('@')[0],
             StoreId = storeId,
+            IdentityCategory = category,
             IsActive = isActive,
             EmailConfirmed = emailConfirmed,
             CreatedAtUtc = DateTimeOffset.UtcNow,
@@ -117,7 +120,7 @@ public sealed class F01b09InvitationAndTeamModelTests
         var now = DateTimeOffset.UtcNow;
 
         // Seed existing active StoreManager
-        var oldMgrUserId = await SeedVerifiedUserAsync(db, storeId, "old-mgr@retailflow.test");
+        var oldMgrUserId = await SeedVerifiedUserAsync(db, storeId, "old-mgr@retailflow.test", IdentityCategory.StoreManager);
         var oldMgrMam = MerchantAccountMembership.Create(Guid.NewGuid(), accountId, oldMgrUserId, MerchantAccountMembershipRole.Member, now);
         db.MerchantAccountMemberships.Add(oldMgrMam);
         await db.SaveChangesAsync();
@@ -127,7 +130,7 @@ public sealed class F01b09InvitationAndTeamModelTests
 
         // Seed new candidate verified user
         var newMgrEmail = "new-mgr@retailflow.test";
-        var newMgrUserId = await SeedVerifiedUserAsync(db, storeId, newMgrEmail);
+        var newMgrUserId = await SeedVerifiedUserAsync(db, storeId, newMgrEmail, IdentityCategory.StoreManager);
 
         var dp = DataProtectionProvider.Create("RetailFlow.F01b09Tests");
         var svc = new MerchantAccountInvitationService(db, dp, TimeProvider.System);
@@ -230,15 +233,15 @@ public sealed class F01b09InvitationAndTeamModelTests
         var (accountId, storeId, foUserId, _) = await SeedCompanyWithFoundingOwnerAsync(db, "iaguards");
         var now = DateTimeOffset.UtcNow;
 
-        var mgrUserId = await SeedVerifiedUserAsync(db, storeId, "cur-mgr@retailflow.test");
+        var mgrUserId = await SeedVerifiedUserAsync(db, storeId, "cur-mgr@retailflow.test", IdentityCategory.StoreManager);
         var mgrMam = MerchantAccountMembership.Create(Guid.NewGuid(), accountId, mgrUserId, MerchantAccountMembershipRole.Member, now);
         db.MerchantAccountMemberships.Add(mgrMam);
         await db.SaveChangesAsync();
         db.StoreMemberships.Add(StoreMembership.Create(Guid.NewGuid(), accountId, storeId, mgrMam.Id, StoreMembershipRole.StoreManager, now));
         await db.SaveChangesAsync();
 
-        var unverifiedUserId = await SeedVerifiedUserAsync(db, storeId, "unverified@retailflow.test", emailConfirmed: false);
-        var verifiedInviteeId = await SeedVerifiedUserAsync(db, storeId, "verified-new@retailflow.test", emailConfirmed: true);
+        var unverifiedUserId = await SeedVerifiedUserAsync(db, storeId, "unverified@retailflow.test", IdentityCategory.StoreManager, emailConfirmed: false);
+        var verifiedInviteeId = await SeedVerifiedUserAsync(db, storeId, "verified-new@retailflow.test", IdentityCategory.StoreManager, emailConfirmed: true);
 
         var dp = DataProtectionProvider.Create("RetailFlow.F01b09Tests");
         var svc = new MerchantAccountInvitationService(db, dp, TimeProvider.System);
@@ -528,6 +531,7 @@ public sealed class F01b09InvitationAndTeamModelTests
             NormalizedEmail = foEmail.ToUpperInvariant(),
             DisplayName = "Initial Founding Owner",
             StoreId = null,
+            IdentityCategory = IdentityCategory.FoundingOwner,
             IsActive = true,
             EmailConfirmed = true,
             CreatedAtUtc = now,
@@ -566,14 +570,14 @@ public sealed class F01b09InvitationAndTeamModelTests
         var (accountId, storeId, foUserId, _) = await SeedCompanyWithFoundingOwnerAsync(db, "policy");
         var now = DateTimeOffset.UtcNow;
 
-        var mgrUserId = await SeedVerifiedUserAsync(db, storeId, "sm-issuer@retailflow.test");
+        var mgrUserId = await SeedVerifiedUserAsync(db, storeId, "sm-issuer@retailflow.test", IdentityCategory.StoreManager);
         var mgrMam = MerchantAccountMembership.Create(Guid.NewGuid(), accountId, mgrUserId, MerchantAccountMembershipRole.Member, now);
         db.MerchantAccountMemberships.Add(mgrMam);
         await db.SaveChangesAsync();
         db.StoreMemberships.Add(StoreMembership.Create(Guid.NewGuid(), accountId, storeId, mgrMam.Id, StoreMembershipRole.StoreManager, now));
         await db.SaveChangesAsync();
 
-        var inviteeId = await SeedVerifiedUserAsync(db, storeId, "target-policy@retailflow.test");
+        var inviteeId = await SeedVerifiedUserAsync(db, storeId, "target-policy@retailflow.test", IdentityCategory.StoreStaff);
         var dp = DataProtectionProvider.Create("RetailFlow.F01b09Policy");
         var invSvc = new MerchantAccountInvitationService(db, dp, TimeProvider.System);
 
@@ -590,7 +594,7 @@ public sealed class F01b09InvitationAndTeamModelTests
         Assert.False(staffAccept.Succeeded);
 
         // 2. StoreScoped (Member, StoreManager) issued by a StoreManager (NOT Founding Owner) is rejected & auto-revoked.
-        var smInviteeId = await SeedVerifiedUserAsync(db, storeId, "sm-issued-target@retailflow.test");
+        var smInviteeId = await SeedVerifiedUserAsync(db, storeId, "sm-issued-target@retailflow.test", IdentityCategory.StoreManager);
         const string smIssuedTok = "sm-issued-manager-tok-0002";
         var smIssuedHash = SHA256.HashData(Encoding.UTF8.GetBytes(smIssuedTok));
         var smIssuedInv = MerchantInvitation.CreateStoreScoped(
@@ -624,7 +628,7 @@ public sealed class F01b09InvitationAndTeamModelTests
         await db.Database.MigrateAsync();
 
         var (accountId, storeId, foUserId, _) = await SeedCompanyWithFoundingOwnerAsync(db, "ia12");
-        var inviteeId = await SeedVerifiedUserAsync(db, storeId, "ia12-invitee@retailflow.test");
+        var inviteeId = await SeedVerifiedUserAsync(db, storeId, "ia12-invitee@retailflow.test", IdentityCategory.StoreManager);
         var dp = DataProtectionProvider.Create("RetailFlow.F01b09Ia12");
         var svc = new MerchantAccountInvitationService(db, dp, TimeProvider.System);
 
@@ -694,9 +698,9 @@ public sealed class F01b09InvitationAndTeamModelTests
         var normalized = dupEmail.ToUpperInvariant();
 
         // 1 user in Store A + 2 unrelated users with the exact same email in Stores B & C.
-        var userInStoreA = await SeedVerifiedUserAsync(db, storeA, dupEmail);
-        _ = await SeedVerifiedUserAsync(db, storeB, dupEmail);
-        _ = await SeedVerifiedUserAsync(db, storeC, dupEmail);
+        var userInStoreA = await SeedVerifiedUserAsync(db, storeA, dupEmail, IdentityCategory.Customer);
+        _ = await SeedVerifiedUserAsync(db, storeB, dupEmail, IdentityCategory.Customer);
+        _ = await SeedVerifiedUserAsync(db, storeC, dupEmail, IdentityCategory.Customer);
 
         // Scope-first query for Store A MUST unambiguously resolve userInStoreA (never tripped by B & C!).
         var storeAMatches = await db.Users

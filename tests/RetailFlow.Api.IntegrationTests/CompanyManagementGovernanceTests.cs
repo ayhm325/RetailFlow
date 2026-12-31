@@ -23,7 +23,11 @@ public sealed class CompanyManagementGovernanceTests
             .UseSqlServer(connectionString)
             .Options);
 
-    private static async Task<Guid> SeedUserAsync(RetailFlowDbContext db, string email)
+    private static async Task<Guid> SeedUserAsync(
+        RetailFlowDbContext db,
+        string email,
+        IdentityCategory category,
+        Guid? storeId)
     {
         var userId = Guid.NewGuid();
         db.Users.Add(new RetailFlowIdentityUser
@@ -34,7 +38,8 @@ public sealed class CompanyManagementGovernanceTests
             Email = email,
             NormalizedEmail = email.ToUpperInvariant(),
             DisplayName = email,
-            StoreId = null,
+            StoreId = storeId,
+            IdentityCategory = category,
             IsActive = true,
             EmailConfirmed = true,
             SecurityStamp = Guid.NewGuid().ToString("N"),
@@ -51,9 +56,7 @@ public sealed class CompanyManagementGovernanceTests
         await using var db = CreateDbContext(database.TargetConnectionString);
         await db.Database.MigrateAsync();
 
-        var foUserId = await SeedUserAsync(db, "fo@company.test");
-        var mgr1UserId = await SeedUserAsync(db, "mgr1@company.test");
-        var mgr2UserId = await SeedUserAsync(db, "mgr2@company.test");
+        var foUserId = await SeedUserAsync(db, "fo@company.test", IdentityCategory.FoundingOwner, storeId: null);
 
         var account = MerchantAccount.Create(Guid.NewGuid(), "Company-DEFAULT", DateTimeOffset.UtcNow);
         db.MerchantAccounts.Add(account);
@@ -61,25 +64,18 @@ public sealed class CompanyManagementGovernanceTests
 
         IMerchantMembershipSystemProvisioning prov = new MerchantMembershipService(db, TimeProvider.System);
         var foAm = (await prov.CreateForSystemProvisioningAsync(account.Id, foUserId, MerchantAccountMembershipRole.Owner, foUserId, "Seed", CancellationToken.None)).Value!;
-        var mgr1Am = (await prov.CreateForSystemProvisioningAsync(account.Id, mgr1UserId, MerchantAccountMembershipRole.Member, foUserId, "Seed", CancellationToken.None)).Value!;
-        var mgr2Am = (await prov.CreateForSystemProvisioningAsync(account.Id, mgr2UserId, MerchantAccountMembershipRole.Member, foUserId, "Seed", CancellationToken.None)).Value!;
 
         account.DesignateInitialFoundingOwner(foAm);
         await db.SaveChangesAsync();
 
         var foSvc = new CompanyManagementService(db, TimeProvider.System, TestCurrentActorAccessor.ForUser(foUserId));
-        var nonFoSvc = new CompanyManagementService(db, TimeProvider.System, TestCurrentActorAccessor.ForUser(mgr1UserId));
 
-        // 1. Non-FO cannot rename or create store.
-        Assert.Equal("Forbidden", (await nonFoSvc.RenameAccountAsync(account.Id, "Hacked", CancellationToken.None)).ErrorCode);
-        Assert.Equal("Forbidden", (await nonFoSvc.CreatePendingStoreAsync(account.Id, new CreateCompanyStoreCommand("Bad", "bad-slug", StoreType.OnlineOnly), CancellationToken.None)).ErrorCode);
-
-        // 2. FO renames company from default name.
+        // 1. FO renames company from default name.
         var renamed = await foSvc.RenameAccountAsync(account.Id, "ABC Trading Co.", CancellationToken.None);
         Assert.True(renamed.Succeeded, renamed.ErrorMessage);
         Assert.Equal("ABC Trading Co.", renamed.Value!.Name);
 
-        // 3. FO creates new Store -> starts in PendingApproval.
+        // 2. FO creates new Store -> starts in PendingApproval.
         var storeResult = await foSvc.CreatePendingStoreAsync(
             account.Id,
             new CreateCompanyStoreCommand("ABC Electronics", "abc-elec", StoreType.OnlineOnly, "JOD", "Asia/Amman"),
@@ -88,7 +84,18 @@ public sealed class CompanyManagementGovernanceTests
         Assert.Equal(StoreStatus.PendingApproval, storeResult.Value!.Status);
         var storeId = storeResult.Value.Id;
 
-        // 4. FO appoints first active StoreManager.
+        // 3. Create StoreManager identities scoped to the newly created Store (ADR-024).
+        var mgr1UserId = await SeedUserAsync(db, "mgr1@company.test", IdentityCategory.StoreManager, storeId);
+        var mgr2UserId = await SeedUserAsync(db, "mgr2@company.test", IdentityCategory.StoreManager, storeId);
+        var mgr1Am = (await prov.CreateForSystemProvisioningAsync(account.Id, mgr1UserId, MerchantAccountMembershipRole.Member, foUserId, "Seed", CancellationToken.None)).Value!;
+        var mgr2Am = (await prov.CreateForSystemProvisioningAsync(account.Id, mgr2UserId, MerchantAccountMembershipRole.Member, foUserId, "Seed", CancellationToken.None)).Value!;
+        var nonFoSvc = new CompanyManagementService(db, TimeProvider.System, TestCurrentActorAccessor.ForUser(mgr1UserId));
+
+        // 4. Non-FO cannot rename or create store.
+        Assert.Equal("Forbidden", (await nonFoSvc.RenameAccountAsync(account.Id, "Hacked", CancellationToken.None)).ErrorCode);
+        Assert.Equal("Forbidden", (await nonFoSvc.CreatePendingStoreAsync(account.Id, new CreateCompanyStoreCommand("Bad", "bad-slug", StoreType.OnlineOnly), CancellationToken.None)).ErrorCode);
+
+        // 5. FO appoints first active StoreManager.
         var firstMgr = await foSvc.AppointOrReplaceStoreManagerAsync(
             account.Id, storeId, mgr1Am.Id, expectedPreviousStoreMembershipId: null, "Initial manager", CancellationToken.None);
         Assert.True(firstMgr.Succeeded, firstMgr.ErrorMessage);

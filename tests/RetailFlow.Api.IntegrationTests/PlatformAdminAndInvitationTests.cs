@@ -127,6 +127,7 @@ public sealed class PlatformAdminAndInvitationTests : IClassFixture<CatalogSqlTe
                 Email = email,
                 DisplayName = "Platform Admin",
                 StoreId = null,
+                IdentityCategory = IdentityCategory.PlatformAdmin,
                 IsActive = true,
                 CreatedAtUtc = DateTimeOffset.UtcNow
             };

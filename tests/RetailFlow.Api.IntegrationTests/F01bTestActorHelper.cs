@@ -52,6 +52,7 @@ internal static class F01bTestActorHelper
                 NormalizedEmail = adminEmail.ToUpperInvariant(),
                 DisplayName = "Test Platform Admin",
                 StoreId = null,
+                IdentityCategory = IdentityCategory.PlatformAdmin,
                 IsActive = true,
                 EmailConfirmed = true,
                 CreatedAtUtc = DateTimeOffset.UtcNow,

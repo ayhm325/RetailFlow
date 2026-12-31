@@ -174,6 +174,7 @@ public sealed class ResponseCachingSecurityTests : IClassFixture<CatalogSqlTestF
             Email = email,
             DisplayName = "Cache Test Admin",
             StoreId = null,
+            IdentityCategory = IdentityCategory.PlatformAdmin,
             IsActive = true,
             EmailConfirmed = true,
             CreatedAtUtc = DateTimeOffset.UtcNow

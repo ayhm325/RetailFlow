@@ -155,6 +155,7 @@ public sealed class RouteAuthorizationMatrixTests : IClassFixture<CatalogSqlTest
                 {
                     Id = adminUserId,
                     StoreId = null,
+                    IdentityCategory = IdentityCategory.PlatformAdmin,
                     UserName = adminUserId.ToString("N"),
                     Email = adminEmail,
                     DisplayName = "Platform Admin",

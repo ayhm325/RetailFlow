@@ -588,6 +588,7 @@ public sealed class PlatformGovernanceIntegrityTests : IClassFixture<CatalogSqlT
                 Email = $"rfpm02-pa1-{Guid.NewGuid():N}@test.local",
                 DisplayName = "RFPM02 PA1",
                 StoreId = null,
+                IdentityCategory = IdentityCategory.PlatformAdmin,
                 IsActive = true,
                 EmailConfirmed = true,
                 CreatedAtUtc = DateTimeOffset.UtcNow
@@ -603,6 +604,7 @@ public sealed class PlatformGovernanceIntegrityTests : IClassFixture<CatalogSqlT
                 Email = $"rfpm02-pa2-{Guid.NewGuid():N}@test.local",
                 DisplayName = "RFPM02 PA2",
                 StoreId = null,
+                IdentityCategory = IdentityCategory.PlatformAdmin,
                 IsActive = true,
                 EmailConfirmed = true,
                 CreatedAtUtc = DateTimeOffset.UtcNow
