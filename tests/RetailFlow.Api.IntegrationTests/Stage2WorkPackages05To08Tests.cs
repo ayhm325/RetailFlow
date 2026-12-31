@@ -525,6 +525,7 @@ public sealed class Stage2MerchantAccountHttpTests : IClassFixture<CatalogSqlTes
             {
                 Id = Guid.NewGuid(),
                 StoreId = storeA.Id,
+                IdentityCategory = IdentityCategory.StoreManager,
                 UserName = Guid.NewGuid().ToString("N"),
                 Email = ownerAEmail,
                 DisplayName = "Owner A",
@@ -539,6 +540,7 @@ public sealed class Stage2MerchantAccountHttpTests : IClassFixture<CatalogSqlTes
             {
                 Id = Guid.NewGuid(),
                 StoreId = storeA.Id,
+                IdentityCategory = IdentityCategory.StoreStaff,
                 UserName = Guid.NewGuid().ToString("N"),
                 Email = staffAEmail,
                 DisplayName = "Staff A",
@@ -554,6 +556,7 @@ public sealed class Stage2MerchantAccountHttpTests : IClassFixture<CatalogSqlTes
             {
                 Id = Guid.NewGuid(),
                 StoreId = storeB.Id,
+                IdentityCategory = IdentityCategory.StoreManager,
                 UserName = Guid.NewGuid().ToString("N"),
                 Email = ownerBEmail,
                 DisplayName = "Owner B",
@@ -580,7 +583,7 @@ public sealed class Stage2MerchantAccountHttpTests : IClassFixture<CatalogSqlTes
         using var ownerAClient = _fixture.CreateHttpsClient();
         ownerAClient.DefaultRequestHeaders.Add("X-CSRF", "1");
         using var ownerALogin = await ownerAClient.PostAsJsonAsync(
-            $"/api/stores/{storeA.Slug}/auth/login",
+            $"/api/stores/{storeA.Slug}/merchant/auth/login",
             new LoginCommand(ownerAEmail, password));
         Assert.Equal(System.Net.HttpStatusCode.OK, ownerALogin.StatusCode);
 
@@ -606,7 +609,7 @@ public sealed class Stage2MerchantAccountHttpTests : IClassFixture<CatalogSqlTes
         using var staffAClient = _fixture.CreateHttpsClient();
         staffAClient.DefaultRequestHeaders.Add("X-CSRF", "1");
         using var staffALogin = await staffAClient.PostAsJsonAsync(
-            $"/api/stores/{storeA.Slug}/auth/login",
+            $"/api/stores/{storeA.Slug}/merchant/auth/login",
             new LoginCommand(staffAEmail, password));
         Assert.Equal(System.Net.HttpStatusCode.OK, staffALogin.StatusCode);
 

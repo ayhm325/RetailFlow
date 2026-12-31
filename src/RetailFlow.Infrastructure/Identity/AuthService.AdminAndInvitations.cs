@@ -1049,6 +1049,15 @@ public sealed partial class AuthService
                     $"Failed to provision StoreMembership ({storeMembershipResult.ErrorCode}): {storeMembershipResult.ErrorMessage}");
             }
 
+            await _dbContext.Entry(invitation).ReloadAsync(cancellationToken);
+            if (invitation.Status != MerchantInvitationStatus.Pending)
+            {
+                await tx.RollbackAsync(CancellationToken.None);
+                throw new IdentityOperationException(
+                    "This invitation has already been accepted or modified concurrently.",
+                    isConflict: true);
+            }
+
             invitation.Accept(user.Id, nowUtc);
             try
             {
