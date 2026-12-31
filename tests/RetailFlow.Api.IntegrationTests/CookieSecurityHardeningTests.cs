@@ -173,6 +173,7 @@ public sealed class CookieSecurityHardeningTests : IClassFixture<CatalogSqlTestF
                     Email = adminEmail,
                     DisplayName = "Cookie Platform Admin",
                     StoreId = null,
+                    IdentityCategory = IdentityCategory.PlatformAdmin,
                     IsActive = true,
                     EmailConfirmed = true,
                     CreatedAtUtc = DateTimeOffset.UtcNow

@@ -44,6 +44,14 @@ public sealed partial class AuthService
             await using var tx = await _dbContext.Database.BeginTransactionAsync(IsolationLevel.ReadCommitted, cancellationToken);
             try
             {
+                // Canonical lock order: L0 IdentityEmail (Exclusive) -> PlatformBootstrap.
+                await AppLockResourceFactory.AcquireAsync(
+                    _dbContext,
+                    tx,
+                    AppLockResourceFactory.IdentityEmail(email),
+                    AppLockMode.Exclusive,
+                    cancellationToken);
+
                 await PlatformAppLockHelper.AcquireTransactionLockAsync(
                     _dbContext,
                     tx,
@@ -65,6 +73,18 @@ public sealed partial class AuthService
                     return null;
                 }
 
+                // ADR-024 Two-way PlatformAdmin exclusivity (Direction 2: existing user -> PlatformAdmin).
+                var exclusivity = await IdentityExclusivityGuard.EnsureEmailAvailableForPlatformAdminAsync(
+                    _dbContext,
+                    email,
+                    excludingUserId: null,
+                    cancellationToken);
+                if (!exclusivity.Succeeded)
+                {
+                    await tx.RollbackAsync(CancellationToken.None);
+                    throw new InvalidOperationException(exclusivity.ErrorMessage ?? "PlatformAdmin email is not globally exclusive.");
+                }
+
                 var adminId = Guid.NewGuid();
                 var admin = new RetailFlowIdentityUser
                 {
@@ -73,6 +93,7 @@ public sealed partial class AuthService
                     Email = email.Trim(),
                     DisplayName = displayName.Trim(),
                     StoreId = null,
+                    IdentityCategory = IdentityCategory.PlatformAdmin,
                     IsActive = true,
                     EmailConfirmed = false,
                     CreatedAtUtc = _timeProvider.GetUtcNow(),
@@ -120,7 +141,9 @@ public sealed partial class AuthService
         }
     }
 
-    public async Task<bool> DeactivateUserAsync(Guid userId, CancellationToken cancellationToken)
+    // F01B-02: Removed from public IAuthService contract; retained internally for low-level session-revocation tests only.
+    // Production callers must use DeactivateMerchantOwnerAsync or DeactivatePlatformAdminAsync.
+    internal async Task<bool> DeactivateUserAsync(Guid userId, CancellationToken cancellationToken)
     {
         await using var tx = await _dbContext.Database.BeginTransactionAsync(IsolationLevel.ReadCommitted, cancellationToken);
         await UserSessionLockHelper.AcquireTransactionLockAsync(_dbContext, tx, userId, cancellationToken);
@@ -128,6 +151,7 @@ public sealed partial class AuthService
         var user = await _userManager.FindByIdAsync(userId.ToString());
         if (user is null)
         {
+            await tx.RollbackAsync(CancellationToken.None);
             return false;
         }
 
@@ -135,12 +159,14 @@ public sealed partial class AuthService
         var updateResult = await _userManager.UpdateAsync(user);
         if (!updateResult.Succeeded)
         {
+            await tx.RollbackAsync(CancellationToken.None);
             return false;
         }
 
         var stampResult = await _userManager.UpdateSecurityStampAsync(user);
         if (!stampResult.Succeeded)
         {
+            await tx.RollbackAsync(CancellationToken.None);
             return false;
         }
 
@@ -671,14 +697,29 @@ public sealed partial class AuthService
                 isConflict: true);
         }
 
-        var nowUtc = _timeProvider.GetUtcNow();
-        if (invitation.ExpiresAtUtc <= nowUtc)
+        // ADR-024 (2026-12-30/31 Owner Decision): Single authoritative contract check.
+        // Store-scoped auth/accept-invitation permits:
+        // 1. StoreScoped (Member, StoreManager) — issued by active Founding Owner.
+        // 2. StoreScoped (Member, StoreStaff)   — issued by active StoreManager of that exact StoreId.
+        var isStoreManagerInvite = MerchantInvitationPolicy.IsStoreManagerAppointmentContract(
+            invitation.InvitationScope,
+            invitation.MerchantAccountRole,
+            invitation.StoreMembershipRole);
+        var isStoreStaffInvite = MerchantInvitationPolicy.IsStoreStaffInvitationContract(
+            invitation.InvitationScope,
+            invitation.MerchantAccountRole,
+            invitation.StoreMembershipRole);
+
+        if (!isStoreManagerInvite && !isStoreStaffInvite)
         {
-            invitation.MarkExpired();
-            await _dbContext.SaveChangesAsync(cancellationToken);
-            throw new IdentityOperationException("This invitation has expired.");
+            throw new IdentityOperationException(
+                "This invitation scope or role combination is disabled and cannot be accepted here.",
+                isConflict: true);
         }
 
+        var nowUtc = _timeProvider.GetUtcNow();
+        // F01B-07: Do NOT persist MarkExpired() before acquiring L2 -> L2b -> L4 locks;
+        // expiration is re-read and persisted strictly inside the locked transaction.
         var previousScope = _scopeAccessor.Current;
         _scopeAccessor.SetCurrent(IdentityLookupScope.ForStore(storeId));
 
@@ -686,19 +727,13 @@ public sealed partial class AuthService
         {
             await EnsureSystemRolesSeededAsync();
 
-            var existingInStore = await _dbContext.Users
+            var storeAccountId = await _dbContext.Stores
                 .AsNoTracking()
-                .AnyAsync(
-                    u => u.StoreId == storeId && u.NormalizedEmail == invitation.NormalizedEmail,
-                    cancellationToken);
+                .Where(s => s.Id == storeId)
+                .Select(s => (Guid?)s.MerchantAccountId)
+                .SingleOrDefaultAsync(cancellationToken);
 
-            if (existingInStore)
-            {
-                throw new IdentityOperationException(
-                    "An account with this email already exists in this store.",
-                    isConflict: true);
-            }
-
+            var preReadNormalizedEmail = invitation.NormalizedEmail;
             var userId = Guid.NewGuid();
             var user = new RetailFlowIdentityUser
             {
@@ -707,37 +742,53 @@ public sealed partial class AuthService
                 Email = invitation.IntendedEmail,
                 DisplayName = displayName,
                 StoreId = storeId,
+                IdentityCategory = isStoreStaffInvite
+                    ? IdentityCategory.StoreStaff
+                    : IdentityCategory.StoreManager,
                 IsActive = true,
                 EmailConfirmed = true,
                 CreatedAtUtc = nowUtc,
                 MfaEnrollmentStatus = MfaEnrollmentStatus.NotEnrolled
             };
 
-            var storeAccountId = await _dbContext.Stores
-                .AsNoTracking()
-                .Where(s => s.Id == storeId)
-                .Select(s => (Guid?)s.MerchantAccountId)
-                .SingleOrDefaultAsync(cancellationToken);
-
             await using var tx = await _dbContext.Database.BeginTransactionAsync(IsolationLevel.ReadCommitted, cancellationToken);
-            // Canonical lock order: L2 MerchantAccountOwnerSet -> L2b MerchantAccountUser -> L4 StoreLifecycle.
-            if (storeAccountId.HasValue)
+            try
             {
+                // Canonical lock order: L0 IdentityEmail (Exclusive) -> L2 -> L2b -> L4.
                 await AppLockResourceFactory.AcquireAsync(
                     _dbContext,
                     tx,
-                    AppLockResourceFactory.MerchantAccountOwnerSet(storeAccountId.Value),
+                    AppLockResourceFactory.IdentityEmail(preReadNormalizedEmail),
                     AppLockMode.Exclusive,
                     cancellationToken);
-                await AppLockResourceFactory.AcquireAsync(
-                    _dbContext,
-                    tx,
-                    AppLockResourceFactory.MerchantAccountUser(storeAccountId.Value, userId),
-                    AppLockMode.Exclusive,
-                    cancellationToken);
-            }
 
-            await StoreLifecycleLockHelper.AcquireTransactionLockAsync(_dbContext, tx, storeId, cancellationToken);
+                if (storeAccountId.HasValue)
+                {
+                    await AppLockResourceFactory.AcquireAsync(
+                        _dbContext,
+                        tx,
+                        AppLockResourceFactory.MerchantAccountOwnerSet(storeAccountId.Value),
+                        AppLockMode.Exclusive,
+                        cancellationToken);
+                    await AppLockResourceFactory.AcquireAsync(
+                        _dbContext,
+                        tx,
+                        AppLockResourceFactory.MerchantAccountUser(storeAccountId.Value, userId),
+                        AppLockMode.Exclusive,
+                        cancellationToken);
+                }
+
+                await StoreLifecycleLockHelper.AcquireTransactionLockAsync(_dbContext, tx, storeId, cancellationToken);
+            }
+            catch (AppLockAcquisitionException ex)
+            {
+                await tx.RollbackAsync(CancellationToken.None);
+                throw new IdentityOperationException(
+                    ex.IsTimeout
+                        ? "Could not acquire identity lock in time. Please retry."
+                        : "Concurrent identity update detected. Please retry.",
+                    isConflict: true);
+            }
 
             var lockedStore = await _dbContext.Stores
                 .AsNoTracking()
@@ -760,6 +811,12 @@ public sealed partial class AuthService
                 throw new IdentityOperationException("Invalid or expired invitation token.");
             }
 
+            if (!string.Equals(invitation.NormalizedEmail, preReadNormalizedEmail, StringComparison.Ordinal))
+            {
+                await tx.RollbackAsync(CancellationToken.None);
+                throw new IdentityOperationException("Invitation email changed concurrently. Please retry.", isConflict: true);
+            }
+
             if (invitation.Status != MerchantInvitationStatus.Pending)
             {
                 await tx.RollbackAsync(CancellationToken.None);
@@ -768,40 +825,92 @@ public sealed partial class AuthService
                     isConflict: true);
             }
 
-            // Phase 2.3: For merchant-issued Owner invitations, revalidate that the issuer is the active
-            // designated Founding Owner. PlatformAdmin-issued invitations remain governed separately.
-            var isPlatformAdminInviter = await (
-                from ur in _dbContext.UserRoles.AsNoTracking()
-                join r in _dbContext.Roles.AsNoTracking() on ur.RoleId equals r.Id
-                where ur.UserId == invitation.InvitedByUserId
-                      && r.NormalizedName == IdentityRoleNames.PlatformAdmin.ToUpperInvariant()
-                select ur.UserId)
-                .AnyAsync(cancellationToken);
+            var lockedIsManager = MerchantInvitationPolicy.IsStoreManagerAppointmentContract(
+                invitation.InvitationScope,
+                invitation.MerchantAccountRole,
+                invitation.StoreMembershipRole);
+            var lockedIsStaff = MerchantInvitationPolicy.IsStoreStaffInvitationContract(
+                invitation.InvitationScope,
+                invitation.MerchantAccountRole,
+                invitation.StoreMembershipRole);
 
-            if (!isPlatformAdminInviter)
+            if (!lockedIsManager && !lockedIsStaff)
             {
-                var inviterIsFoundingOwner = await (
+                await tx.RollbackAsync(CancellationToken.None);
+                throw new IdentityOperationException(
+                    "This invitation scope or role combination is disabled and cannot be accepted here.",
+                    isConflict: true);
+            }
+
+            // ADR-024 Single-Company Exclusivity re-check STRICTLY INSIDE transaction AFTER L0 lock.
+            var lockedTargetCategory = lockedIsStaff
+                ? IdentityCategory.StoreStaff
+                : IdentityCategory.StoreManager;
+            var exclusivity = await IdentityExclusivityGuard.EnsureEmailAvailableForMerchantRoleAsync(
+                _dbContext,
+                invitation.NormalizedEmail,
+                lockedStore.MerchantAccountId,
+                storeId,
+                lockedTargetCategory,
+                excludingUserId: null,
+                cancellationToken);
+            if (!exclusivity.Succeeded)
+            {
+                await tx.RollbackAsync(CancellationToken.None);
+                throw new IdentityOperationException(
+                    exclusivity.ErrorMessage ?? "This email cannot accept an invitation for this store.",
+                    isConflict: true);
+            }
+
+            // Revalidate issuer authority under lock (IA-12 / SS-02):
+            // - StoreManager invite: active designated Founding Owner (u.IsActive).
+            // - StoreStaff invite:   active StoreManager of that exact StoreId (u.IsActive).
+            bool inviterAuthorized;
+            if (lockedIsManager)
+            {
+                inviterAuthorized = await (
                     from ma in _dbContext.MerchantAccounts.AsNoTracking()
                     join mam in _dbContext.MerchantAccountMemberships.AsNoTracking()
                         on ma.FoundingOwnerMembershipId equals (Guid?)mam.Id
+                    join u in _dbContext.Users.AsNoTracking() on mam.UserId equals u.Id
                     where ma.Id == lockedStore.MerchantAccountId
                           && ma.FoundingOwnerMembershipId != null
                           && mam.MerchantAccountId == lockedStore.MerchantAccountId
                           && mam.UserId == invitation.InvitedByUserId
                           && mam.Role == MerchantAccountMembershipRole.Owner
                           && mam.Status == MembershipStatus.Active
+                          && u.IsActive
                     select mam.Id)
                     .AnyAsync(cancellationToken);
+            }
+            else
+            {
+                inviterAuthorized = await (
+                    from sm in _dbContext.StoreMemberships.AsNoTracking()
+                    join mam in _dbContext.MerchantAccountMemberships.AsNoTracking()
+                        on sm.MerchantAccountMembershipId equals mam.Id
+                    join u in _dbContext.Users.AsNoTracking() on mam.UserId equals u.Id
+                    where sm.StoreId == storeId
+                          && sm.MerchantAccountId == lockedStore.MerchantAccountId
+                          && sm.Role == StoreMembershipRole.StoreManager
+                          && sm.Status == MembershipStatus.Active
+                          && mam.Status == MembershipStatus.Active
+                          && mam.UserId == invitation.InvitedByUserId
+                          && u.IsActive
+                    select sm.Id)
+                    .AnyAsync(cancellationToken);
+            }
 
-                if (!inviterIsFoundingOwner)
-                {
-                    invitation.Revoke(_timeProvider.GetUtcNow());
-                    await _dbContext.SaveChangesAsync(cancellationToken);
-                    await tx.CommitAsync(cancellationToken);
-                    throw new IdentityOperationException(
-                        "This invitation was revoked because the issuer does not have Founding Owner authority.",
-                        isConflict: true);
-                }
+            if (!inviterAuthorized)
+            {
+                invitation.Revoke(_timeProvider.GetUtcNow());
+                await _dbContext.SaveChangesAsync(cancellationToken);
+                await tx.CommitAsync(cancellationToken);
+                throw new IdentityOperationException(
+                    lockedIsManager
+                        ? "This invitation was revoked because the issuer does not have active Founding Owner authority."
+                        : "This invitation was revoked because the issuer does not have active StoreManager authority.",
+                    isConflict: true);
             }
 
             nowUtc = _timeProvider.GetUtcNow();
@@ -845,16 +954,70 @@ public sealed partial class AuthService
                 throw new InvalidOperationException($"Store '{invitedStoreId}' was not found.");
             }
 
-            // H-02: Provision within the already-locked transaction (L2 Excl -> L2b Excl -> L4 Excl)
-            // without reacquiring lower-level locks or acquiring L3 under L4.
+            // SS-02: Only StoreManager appointment invitations atomically replace previous active StoreManagers.
+            // StoreStaff invitations MUST NEVER revoke an existing StoreManager or sibling StoreStaff membership.
+            if (lockedIsManager)
+            {
+                // Lock all active StoreManager memberships to be atomically replaced (ascending GUID order, L5 Exclusive).
+                var previousManagers = await _dbContext.StoreMemberships
+                    .Where(sm =>
+                        sm.StoreId == invitedStoreId &&
+                        sm.MerchantAccountId == merchantAccountId.Value &&
+                        sm.Role == StoreMembershipRole.StoreManager &&
+                        sm.Status == MembershipStatus.Active)
+                    .OrderBy(sm => sm.Id)
+                    .ToListAsync(cancellationToken);
+
+                foreach (var previousManager in previousManagers)
+                {
+                    await AppLockResourceFactory.AcquireAsync(
+                        _dbContext,
+                        tx,
+                        AppLockResourceFactory.StoreMembership(previousManager.Id),
+                        AppLockMode.Exclusive,
+                        cancellationToken);
+                }
+
+                foreach (var previousManager in previousManagers)
+                {
+                    await _dbContext.Entry(previousManager).ReloadAsync(cancellationToken);
+                    if (previousManager.Status == MembershipStatus.Active &&
+                        previousManager.Role == StoreMembershipRole.StoreManager)
+                    {
+                        previousManager.Revoke("ReplacedByAcceptedStoreManagerInvitation", nowUtc);
+                        _dbContext.MembershipAuditLogs.Add(MembershipAuditLog.Create(
+                            id: Guid.NewGuid(),
+                            merchantAccountId: merchantAccountId.Value,
+                            storeId: invitedStoreId,
+                            merchantAccountMembershipId: previousManager.MerchantAccountMembershipId,
+                            storeMembershipId: previousManager.Id,
+                            actorUserId: invitation.InvitedByUserId,
+                            action: "StoreManagerReplacedByInvitation",
+                            previousRole: (short)StoreMembershipRole.StoreManager,
+                            newRole: null,
+                            previousStatus: MembershipStatus.Active,
+                            newStatus: MembershipStatus.Revoked,
+                            reason: "ReplacedByAcceptedStoreManagerInvitation",
+                            createdAtUtc: nowUtc));
+                    }
+                }
+
+                if (previousManagers.Count > 0)
+                {
+                    await _dbContext.SaveChangesAsync(cancellationToken);
+                }
+            }
+
+            // H-02 / F01B-09: Provision MerchantAccountMembership using the invitation's validated role
+            // (Member for StoreManager appointment — NEVER Owner!).
             var accountMembershipResult = await _merchantMembershipProvisioning
                 .CreateForSystemProvisioningWithinLockedTransactionAsync(
                     tx.TransactionId,
                     merchantAccountId.Value,
                     user.Id,
-                    MerchantAccountMembershipRole.Owner,
+                    invitation.MerchantAccountRole!.Value,
                     invitation.InvitedByUserId,
-                    reason: null,
+                    reason: "InvitationAccepted",
                     cancellationToken);
             if (!accountMembershipResult.Succeeded)
             {
@@ -875,15 +1038,24 @@ public sealed partial class AuthService
                     merchantAccountId.Value,
                     invitedStoreId,
                     accountMembershipResult.Value!.Id,
-                    StoreMembershipRole.StoreManager,
+                    invitation.StoreMembershipRole!.Value,
                     invitation.InvitedByUserId,
-                    reason: null,
+                    reason: "InvitationAccepted",
                     cancellationToken);
             if (!storeMembershipResult.Succeeded)
             {
                 await tx.RollbackAsync(CancellationToken.None);
                 throw new InvalidOperationException(
                     $"Failed to provision StoreMembership ({storeMembershipResult.ErrorCode}): {storeMembershipResult.ErrorMessage}");
+            }
+
+            await _dbContext.Entry(invitation).ReloadAsync(cancellationToken);
+            if (invitation.Status != MerchantInvitationStatus.Pending)
+            {
+                await tx.RollbackAsync(CancellationToken.None);
+                throw new IdentityOperationException(
+                    "This invitation has already been accepted or modified concurrently.",
+                    isConflict: true);
             }
 
             invitation.Accept(user.Id, nowUtc);

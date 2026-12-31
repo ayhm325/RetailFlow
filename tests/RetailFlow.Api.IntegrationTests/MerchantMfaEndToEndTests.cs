@@ -115,6 +115,7 @@ public sealed class MerchantMfaEndToEndTests : IClassFixture<CatalogSqlTestFixtu
         {
             Id = merchantId,
             StoreId = storeId,
+            IdentityCategory = IdentityCategory.StoreManager,
             UserName = $"{storeId:N}:{merchantEmail}",
             Email = merchantEmail,
             EmailConfirmed = true,
@@ -167,7 +168,7 @@ public sealed class MerchantMfaEndToEndTests : IClassFixture<CatalogSqlTestFixtu
             client.DefaultRequestHeaders.Add("Origin", "https://retail.example.com");
 
             // 1. Login without MFA -> receives mfaChallengeType=enrollment, NO SessionTicket created, /me and /merchant/* return 401
-            using var loginResp = await client.PostAsJsonAsync($"/api/stores/{slug}/auth/login", new LoginCommand(merchantEmail, password));
+            using var loginResp = await client.PostAsJsonAsync($"/api/stores/{slug}/merchant/auth/login", new LoginCommand(merchantEmail, password));
             Assert.Equal(HttpStatusCode.OK, loginResp.StatusCode);
             var loginJson = await loginResp.Content.ReadFromJsonAsync<JsonElement>();
             Assert.True(loginJson.GetProperty("mfaChallengeRequired").GetBoolean());
@@ -240,7 +241,7 @@ public sealed class MerchantMfaEndToEndTests : IClassFixture<CatalogSqlTestFixtu
             }
 
             // 6. Login again with enrolled MFA -> verification challenge (no session until verified)
-            using var login2 = await client.PostAsJsonAsync($"/api/stores/{slug}/auth/login", new LoginCommand(merchantEmail, password));
+            using var login2 = await client.PostAsJsonAsync($"/api/stores/{slug}/merchant/auth/login", new LoginCommand(merchantEmail, password));
             Assert.Equal(HttpStatusCode.OK, login2.StatusCode);
             var login2Json = await login2.Content.ReadFromJsonAsync<JsonElement>();
             Assert.Equal("verification", login2Json.GetProperty("mfaChallengeType").GetString());
@@ -255,7 +256,7 @@ public sealed class MerchantMfaEndToEndTests : IClassFixture<CatalogSqlTestFixtu
 
             // Logout and verify reusing the same recovery code fails
             await client.PostAsync($"/api/stores/{slug}/auth/logout", null);
-            await client.PostAsJsonAsync($"/api/stores/{slug}/auth/login", new LoginCommand(merchantEmail, password));
+            await client.PostAsJsonAsync($"/api/stores/{slug}/merchant/auth/login", new LoginCommand(merchantEmail, password));
             using var reuseRc = await client.PostAsJsonAsync($"/api/stores/{slug}/auth/mfa/verify", new VerifyMfaChallengeCommand(RecoveryCode: rc));
             Assert.Equal(HttpStatusCode.BadRequest, reuseRc.StatusCode);
 
@@ -271,7 +272,7 @@ public sealed class MerchantMfaEndToEndTests : IClassFixture<CatalogSqlTestFixtu
             await client.PostAsync($"/api/stores/{slug}/auth/logout", null);
 
             // Expired challenge is rejected
-            await client.PostAsJsonAsync($"/api/stores/{slug}/auth/login", new LoginCommand(merchantEmail, password));
+            await client.PostAsJsonAsync($"/api/stores/{slug}/merchant/auth/login", new LoginCommand(merchantEmail, password));
             await using (var scope = factory.Services.CreateAsyncScope())
             {
                 var db = scope.ServiceProvider.GetRequiredService<RetailFlowDbContext>();
@@ -319,7 +320,7 @@ public sealed class MerchantMfaEndToEndTests : IClassFixture<CatalogSqlTestFixtu
             });
 
             // Establish an enrollment challenge and seed an initial pending authenticator key.
-            using var loginReq = new HttpRequestMessage(HttpMethod.Post, $"/api/stores/{slug}/auth/login")
+            using var loginReq = new HttpRequestMessage(HttpMethod.Post, $"/api/stores/{slug}/merchant/auth/login")
             {
                 Content = JsonContent.Create(new LoginCommand(merchantEmail, password))
             };
@@ -467,7 +468,7 @@ public sealed class MerchantMfaEndToEndTests : IClassFixture<CatalogSqlTestFixtu
             Assert.Equal("MFA_CHALLENGE_INVALID", noCookieJson.GetProperty("code").GetString());
 
             // Legitimate verification challenge + cancel with valid CSRF headers succeeds (204) and consumes challenge.
-            using var login2Req = new HttpRequestMessage(HttpMethod.Post, $"/api/stores/{slug}/auth/login")
+            using var login2Req = new HttpRequestMessage(HttpMethod.Post, $"/api/stores/{slug}/merchant/auth/login")
             {
                 Content = JsonContent.Create(new LoginCommand(merchantEmail, password))
             };
@@ -479,7 +480,7 @@ public sealed class MerchantMfaEndToEndTests : IClassFixture<CatalogSqlTestFixtu
 
             // Unrelated unauthenticated unsafe endpoint (/auth/login) without Origin/Sec-Fetch-Site/X-CSRF
             // must NOT be blocked with 403 CSRF solely because __Host-RetailFlow.MfaChallenge is in the cookie jar.
-            using var reloginWithoutOriginReq = new HttpRequestMessage(HttpMethod.Post, $"/api/stores/{slug}/auth/login")
+            using var reloginWithoutOriginReq = new HttpRequestMessage(HttpMethod.Post, $"/api/stores/{slug}/merchant/auth/login")
             {
                 Content = JsonContent.Create(new LoginCommand(merchantEmail, password))
             };

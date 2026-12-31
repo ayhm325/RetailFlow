@@ -108,7 +108,6 @@ export function AppHeader({
           </a>
           <div className="flex items-center gap-2">
             <LanguageToggle id="btnLang" isAr={isAr} onToggle={toggleLang} className="rf-language-toggle--dark" />
-            <a href="/platform" onClick={event => followLocalLink(event, '/platform', onNavigate, closeFloatingUi)} aria-current={isPlatformConsole ? 'page' : undefined} className="rounded-lg px-3 py-2 text-sm font-semibold hover:bg-white/10">{isAr ? 'بوابة المنصة' : 'Platform portal'}</a>
           </div>
         </div>
       </header>

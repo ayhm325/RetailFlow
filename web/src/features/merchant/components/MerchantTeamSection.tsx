@@ -1,6 +1,11 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
-import { PauseCircle, PlayCircle, RefreshCw, ShieldCheck, Trash2, UserCog, UserPlus, Users } from 'lucide-react';
-import { merchantApi, type StoreTeamDto, type StoreTeamMemberDto } from '@/api/endpoints/merchant.api';
+import { Mail, PauseCircle, PlayCircle, RefreshCw, ShieldCheck, Trash2, UserCog, UserPlus, Users, XCircle } from 'lucide-react';
+import {
+  merchantApi,
+  type StoreStaffInvitationDto,
+  type StoreTeamDto,
+  type StoreTeamMemberDto,
+} from '@/api/endpoints/merchant.api';
 import { getUserFacingErrorMessage } from '@/api/error-messages';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
@@ -39,6 +44,7 @@ export function MerchantTeamSection({ slug }: MerchantTeamSectionProps) {
   const isAr = locale.startsWith('ar');
 
   const [team, setTeam] = useState<StoreTeamDto | null>(null);
+  const [invitations, setInvitations] = useState<StoreStaffInvitationDto[]>([]);
   const [reloadTick, setReloadTick] = useState(0);
   const requestKey = `${slug}:${reloadTick}`;
   const [settledKey, setSettledKey] = useState('');
@@ -46,9 +52,7 @@ export function MerchantTeamSection({ slug }: MerchantTeamSectionProps) {
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
-  const [selectedMembershipId, setSelectedMembershipId] = useState('');
   const [manualEmail, setManualEmail] = useState('');
-  const [addReason, setAddReason] = useState('');
 
   const [pendingRemove, setPendingRemove] = useState<StoreTeamMemberDto | null>(null);
   const [removeReason, setRemoveReason] = useState('');
@@ -67,9 +71,27 @@ export function MerchantTeamSection({ slug }: MerchantTeamSectionProps) {
 
     merchantApi
       .getTeam(slug, controller.signal)
-      .then(data => {
+      .then(async data => {
         if (cancelled || controller.signal.aborted) return;
         setTeam(data);
+        if (data.canManageStaff) {
+          try {
+            const list = await merchantApi.getInvitations(slug, controller.signal);
+            if (!cancelled && !controller.signal.aborted) {
+              setInvitations(Array.isArray(list) ? list : []);
+            }
+          } catch (invErr) {
+            if (
+              !cancelled &&
+              !controller.signal.aborted &&
+              (invErr as { name?: string })?.name !== 'AbortError'
+            ) {
+              setInvitations([]);
+            }
+          }
+        } else {
+          setInvitations([]);
+        }
         setError(null);
         setSettledKey(currentKey);
       })
@@ -93,13 +115,12 @@ export function MerchantTeamSection({ slug }: MerchantTeamSectionProps) {
 
   const handleAddStaff = async (e: FormEvent) => {
     e.preventDefault();
-    const membershipId = selectedMembershipId.trim();
     const email = manualEmail.trim();
-    if (!membershipId && !email) {
+    if (!email) {
       setError(
         isAr
-          ? 'اختر عضواً من الشركة أو أدخل البريد الإلكتروني للموظف.'
-          : 'Select an existing company member or enter an email address.',
+          ? 'أدخل البريد الإلكتروني للموظف لإرسال دعوة.'
+          : 'Enter an email address to send a StoreStaff invitation.',
       );
       return;
     }
@@ -108,16 +129,13 @@ export function MerchantTeamSection({ slug }: MerchantTeamSectionProps) {
     setError(null);
     setStatusMsg(null);
     try {
-      await merchantApi.addStaff(slug, {
-        ...(membershipId ? { merchantAccountMembershipId: membershipId } : { email }),
-        reason: addReason.trim() || undefined,
-      });
+      await merchantApi.inviteStaff(slug, email);
       setStatusMsg(
-        isAr ? 'تمت إضافة الموظف الإداري بنجاح.' : 'Administrative staff member added.',
+        isAr
+          ? 'تم إرسال دعوة موظف الإدارة بنجاح.'
+          : 'StoreStaff invitation sent successfully.',
       );
-      setSelectedMembershipId('');
       setManualEmail('');
-      setAddReason('');
       refreshData();
     } catch (err) {
       setError(getUserFacingErrorMessage(err, isAr));
@@ -170,7 +188,25 @@ export function MerchantTeamSection({ slug }: MerchantTeamSectionProps) {
     }
   };
 
+  const handleRevokeInvitation = async (inv: StoreStaffInvitationDto) => {
+    setBusy(true);
+    setError(null);
+    setStatusMsg(null);
+    try {
+      await merchantApi.revokeInvitation(slug, inv.id);
+      setStatusMsg(
+        isAr ? 'تم إلغاء دعوة الموظف الإداري.' : 'StoreStaff invitation revoked.',
+      );
+      refreshData();
+    } catch (err) {
+      setError(getUserFacingErrorMessage(err, isAr));
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const canManageStaff = Boolean(team?.canManageStaff);
+  const pendingInvitations = invitations.filter(inv => inv.status === 'Pending');
   const statusLabel = (status: string) => {
     if (status === 'Active') return isAr ? 'نشط' : 'Active';
     if (status === 'Suspended') return isAr ? 'معلّق' : 'Suspended';
@@ -277,46 +313,18 @@ export function MerchantTeamSection({ slug }: MerchantTeamSectionProps) {
               <CardHeader>
                 <CardTitle className="flex items-center gap-2 text-base">
                   <UserPlus className="size-4 text-primary" aria-hidden="true" />
-                  {isAr ? 'إضافة موظف إداري' : 'Add Administrative Staff'}
+                  {isAr ? 'دعوة موظف إداري' : 'Invite Administrative Staff'}
                 </CardTitle>
                 <CardDescription>
                   {isAr
-                    ? 'اختر عضواً نشطاً من الشركة أو أدخل بريده الإلكتروني لمنحه صلاحية موظف إداري في هذا المتجر.'
-                    : 'Select an active company member or enter their email to grant StoreStaff access to this store.'}
+                    ? 'أدخل بريداً إلكترونياً جديداً لإرسال دعوة موظف إدارة (ينشئ حساباً مستقلاً ولا يحوّل حساب عميل).'
+                    : 'Enter a new email address to send a StoreStaff invitation (creates a dedicated staff account without converting customer accounts).'}
                 </CardDescription>
               </CardHeader>
               <CardContent>
-                <form onSubmit={handleAddStaff} className="grid gap-4 md:grid-cols-3">
+                <form onSubmit={handleAddStaff} className="grid gap-4 md:grid-cols-2">
                   <FormField
-                    label={isAr ? 'عضو متاح من الشركة' : 'Available company member'}
-                    id="team-member-select"
-                  >
-                    <select
-                      id="team-member-select"
-                      value={selectedMembershipId}
-                      onChange={e => {
-                        setSelectedMembershipId(e.target.value);
-                        if (e.target.value) setManualEmail('');
-                      }}
-                      disabled={busy}
-                      className="flex h-10 w-full rounded-[var(--radius-control)] border border-input bg-background px-3 py-2 text-sm text-foreground ring-offset-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                    >
-                      <option value="">
-                        {isAr ? '— اختر عضواً أو استخدم البريد —' : '— Select member or use email —'}
-                      </option>
-                      {team?.availableAccountMembers.map(member => (
-                        <option
-                          key={member.merchantAccountMembershipId}
-                          value={member.merchantAccountMembershipId}
-                        >
-                          {member.displayName || member.email} ({member.email})
-                        </option>
-                      ))}
-                    </select>
-                  </FormField>
-
-                  <FormField
-                    label={isAr ? 'أو البريد الإلكتروني' : 'Or email address'}
+                    label={isAr ? 'البريد الإلكتروني للموظف' : 'Staff email address'}
                     id="team-staff-email"
                   >
                     <Input
@@ -325,34 +333,86 @@ export function MerchantTeamSection({ slug }: MerchantTeamSectionProps) {
                       dir="ltr"
                       placeholder="staff@company.com"
                       value={manualEmail}
-                      onChange={e => {
-                        setManualEmail(e.target.value);
-                        if (e.target.value) setSelectedMembershipId('');
-                      }}
-                      disabled={busy || Boolean(selectedMembershipId)}
-                    />
-                  </FormField>
-
-                  <FormField
-                    label={isAr ? 'ملاحظة (اختياري)' : 'Reason (optional)'}
-                    id="team-staff-reason"
-                  >
-                    <Input
-                      id="team-staff-reason"
-                      placeholder={isAr ? 'تعيين موظف إداري' : 'Administrative staff assignment'}
-                      value={addReason}
-                      onChange={e => setAddReason(e.target.value)}
+                      onChange={e => setManualEmail(e.target.value)}
                       disabled={busy}
+                      required
                     />
                   </FormField>
 
-                  <div className="md:col-span-3">
+                  <div className="flex items-end">
                     <Button type="submit" disabled={busy}>
                       <UserPlus className="size-4" />
-                      {isAr ? 'إضافة موظف' : 'Add Staff'}
+                      {isAr ? 'إرسال دعوة موظف' : 'Send Staff Invitation'}
                     </Button>
                   </div>
                 </form>
+              </CardContent>
+            </Card>
+          )}
+
+          {/* Pending StoreStaff Invitations — Strictly visible to StoreManager only */}
+          {canManageStaff && pendingInvitations.length > 0 && (
+            <Card className="rounded-[var(--radius-card)]">
+              <CardHeader>
+                <CardTitle className="flex items-center gap-2 text-base">
+                  <Mail className="size-4 text-primary" aria-hidden="true" />
+                  {isAr ? 'الدعوات المعلّقة' : 'Pending Invitations'}
+                  <Badge variant="outline" className="ms-1 tabular-nums">
+                    {pendingInvitations.length}
+                  </Badge>
+                </CardTitle>
+                <CardDescription>
+                  {isAr
+                    ? 'دعوات الموظفين الإداريين التي لم تُقبل بعد. يمكنك إلغاء أي دعوة معلّقة.'
+                    : 'Administrative staff invitations awaiting acceptance. You can revoke any pending invitation.'}
+                </CardDescription>
+              </CardHeader>
+              <CardContent>
+                <div className="overflow-x-auto">
+                  <Table>
+                    <TableHeader>
+                      <TableRow>
+                        <TableHead>{isAr ? 'البريد الإلكتروني' : 'Email'}</TableHead>
+                        <TableHead>{isAr ? 'الحالة' : 'Status'}</TableHead>
+                        <TableHead>{isAr ? 'تاريخ الإرسال' : 'Sent'}</TableHead>
+                        <TableHead>{isAr ? 'تنتهي في' : 'Expires'}</TableHead>
+                        <TableHead className="text-end">{isAr ? 'إجراء' : 'Action'}</TableHead>
+                      </TableRow>
+                    </TableHeader>
+                    <TableBody>
+                      {pendingInvitations.map(inv => (
+                        <TableRow key={inv.id}>
+                          <TableCell dir="ltr" className="font-medium">
+                            {inv.intendedEmail}
+                          </TableCell>
+                          <TableCell>
+                            <Badge variant="secondary">
+                              {isAr ? 'معلّقة' : 'Pending'}
+                            </Badge>
+                          </TableCell>
+                          <TableCell className="text-xs text-muted-foreground">
+                            {formatDateTime(new Date(inv.createdAtUtc), locale)}
+                          </TableCell>
+                          <TableCell className="text-xs text-muted-foreground">
+                            {formatDateTime(new Date(inv.expiresAtUtc), locale)}
+                          </TableCell>
+                          <TableCell className="text-end">
+                            <Button
+                              type="button"
+                              variant="outline"
+                              size="sm"
+                              disabled={busy}
+                              onClick={() => handleRevokeInvitation(inv)}
+                            >
+                              <XCircle className="size-3.5" />
+                              {isAr ? 'إلغاء الدعوة' : 'Revoke'}
+                            </Button>
+                          </TableCell>
+                        </TableRow>
+                      ))}
+                    </TableBody>
+                  </Table>
+                </div>
               </CardContent>
             </Card>
           )}

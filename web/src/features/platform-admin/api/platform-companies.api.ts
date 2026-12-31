@@ -21,6 +21,8 @@ export interface PlatformMerchantAccountStoreDto {
 export interface PlatformMerchantAccountSummaryDto {
   id: string;
   name: string;
+  slug?: string;
+  logoUrl?: string | null;
   status: number | string;
   foundingOwnerMembershipId: string | null;
   foundingOwner: PlatformFoundingOwnerSummaryDto | null;
@@ -34,6 +36,8 @@ export interface PlatformMerchantAccountSummaryDto {
 export interface PlatformMerchantAccountDetailDto {
   id: string;
   name: string;
+  slug?: string;
+  logoUrl?: string | null;
   status: number | string;
   foundingOwnerMembershipId: string | null;
   foundingOwner: PlatformFoundingOwnerSummaryDto | null;
@@ -44,6 +48,8 @@ export interface PlatformMerchantAccountDetailDto {
 
 export interface CreatePlatformCompanyPayload {
   name?: string | null;
+  slug?: string | null;
+  logoUrl?: string | null;
   foundingOwnerEmail?: string | null;
   reason?: string | null;
 }

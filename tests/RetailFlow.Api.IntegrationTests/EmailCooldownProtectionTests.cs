@@ -543,6 +543,7 @@ public sealed class EmailCooldownProtectionTests : IClassFixture<CatalogSqlTestF
             Email = email.Trim(),
             DisplayName = "Cooldown PlatformAdmin",
             StoreId = null,
+            IdentityCategory = IdentityCategory.PlatformAdmin,
             IsActive = true,
             EmailConfirmed = true,
             CreatedAtUtc = DateTimeOffset.UtcNow,

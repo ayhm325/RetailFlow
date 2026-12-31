@@ -47,6 +47,20 @@ public sealed class PlatformMerchantAccountService : IPlatformMerchantAccountSer
     public async Task<IReadOnlyList<PlatformMerchantAccountSummaryDto>> ListAsync(
         CancellationToken cancellationToken)
     {
+        // F05: Enforce trusted PlatformAdmin actor at service layer when an actor accessor is wired.
+        if (_currentActorAccessor is not null)
+        {
+            var (actorId, actorError) = MerchantGovernanceAuthorization.ResolvePlatformAdminActor(
+                _currentActorAccessor,
+                claimedActorUserId: null);
+            if (actorError.HasValue || !actorId.HasValue ||
+                !await MerchantGovernanceAuthorization.IsActivePlatformAdminAsync(_dbContext, actorId.Value, cancellationToken))
+            {
+                throw new UnauthorizedAccessException(
+                    actorError?.ErrorMessage ?? "An active PlatformAdmin actor is required.");
+            }
+        }
+
         var accounts = await _dbContext.MerchantAccounts
             .AsNoTracking()
             .OrderByDescending(a => a.CreatedAtUtc)
@@ -55,6 +69,8 @@ public sealed class PlatformMerchantAccountService : IPlatformMerchantAccountSer
             {
                 a.Id,
                 a.Name,
+                a.Slug,
+                a.LogoUrl,
                 a.Status,
                 a.FoundingOwnerMembershipId,
                 a.CreatedAtUtc,
@@ -84,7 +100,9 @@ public sealed class PlatformMerchantAccountService : IPlatformMerchantAccountSer
                 a.ActiveStoreCount,
                 a.PendingStoreCount,
                 a.SuspendedStoreCount,
-                a.CreatedAtUtc))
+                a.CreatedAtUtc,
+                a.Slug,
+                a.LogoUrl))
             .ToList();
     }
 
@@ -92,6 +110,20 @@ public sealed class PlatformMerchantAccountService : IPlatformMerchantAccountSer
         Guid merchantAccountId,
         CancellationToken cancellationToken)
     {
+        // F05: Enforce trusted PlatformAdmin actor at service layer when an actor accessor is wired.
+        if (_currentActorAccessor is not null)
+        {
+            var (actorId, actorError) = MerchantGovernanceAuthorization.ResolvePlatformAdminActor(
+                _currentActorAccessor,
+                claimedActorUserId: null);
+            if (actorError.HasValue || !actorId.HasValue ||
+                !await MerchantGovernanceAuthorization.IsActivePlatformAdminAsync(_dbContext, actorId.Value, cancellationToken))
+            {
+                throw new UnauthorizedAccessException(
+                    actorError?.ErrorMessage ?? "An active PlatformAdmin actor is required.");
+            }
+        }
+
         if (merchantAccountId == Guid.Empty)
         {
             return null;
@@ -104,6 +136,8 @@ public sealed class PlatformMerchantAccountService : IPlatformMerchantAccountSer
             {
                 a.Id,
                 a.Name,
+                a.Slug,
+                a.LogoUrl,
                 a.Status,
                 a.FoundingOwnerMembershipId,
                 a.CreatedAtUtc
@@ -155,7 +189,9 @@ public sealed class PlatformMerchantAccountService : IPlatformMerchantAccountSer
             fo,
             stores,
             account.CreatedAtUtc,
-            pendingInvitationId);
+            pendingInvitationId,
+            account.Slug,
+            account.LogoUrl);
     }
 
     public async Task<PlatformMerchantAccountOperationResult<PlatformMerchantAccountDetailDto>> CreateAsync(
@@ -184,28 +220,16 @@ public sealed class PlatformMerchantAccountService : IPlatformMerchantAccountSer
         MerchantAccount account;
         try
         {
-            account = MerchantAccount.Create(accountId, resolvedName, nowUtc);
+            account = MerchantAccount.Create(
+                accountId,
+                resolvedName,
+                nowUtc,
+                slug: command.Slug,
+                logoUrl: command.LogoUrl);
         }
         catch (ArgumentException ex)
         {
             return PlatformMerchantAccountOperationResult<PlatformMerchantAccountDetailDto>.Failure("InvalidArgument", ex.Message);
-        }
-
-        await using var tx = await _dbContext.Database.BeginTransactionAsync(IsolationLevel.ReadCommitted, cancellationToken);
-        // Canonical lock order: L2 Exclusive -> L2b Exclusive (when designating initial Founding Owner user).
-        await AppLockResourceFactory.AcquireAsync(
-            _dbContext,
-            tx,
-            AppLockResourceFactory.MerchantAccountOwnerSet(accountId),
-            AppLockMode.Exclusive,
-            cancellationToken);
-
-        if (!await MerchantGovernanceAuthorization.IsActivePlatformAdminAsync(_dbContext, resolvedActorId.Value, cancellationToken))
-        {
-            await tx.RollbackAsync(CancellationToken.None);
-            return PlatformMerchantAccountOperationResult<PlatformMerchantAccountDetailDto>.Failure(
-                "Forbidden",
-                "Actor must be an active PlatformAdmin.");
         }
 
         Guid? targetFoundingOwnerUserId = command.FoundingOwnerUserId.HasValue && command.FoundingOwnerUserId.Value != Guid.Empty
@@ -215,27 +239,129 @@ public sealed class PlatformMerchantAccountService : IPlatformMerchantAccountSer
             ? null
             : command.FoundingOwnerEmail.Trim().ToUpperInvariant();
 
+        // Pre-read email ONLY to determine L0 lock resource key before beginning the transaction.
+        // All identity checks and values are re-read inside the transaction AFTER acquiring L0.
+        string? preReadLockEmail = normalizedEmail;
+        if (targetFoundingOwnerUserId.HasValue && preReadLockEmail is null)
+        {
+            preReadLockEmail = await _dbContext.Users
+                .AsNoTracking()
+                .Where(u => u.Id == targetFoundingOwnerUserId.Value)
+                .Select(u => u.NormalizedEmail)
+                .SingleOrDefaultAsync(cancellationToken);
+        }
+
+        await using var tx = await _dbContext.Database.BeginTransactionAsync(IsolationLevel.ReadCommitted, cancellationToken);
+        try
+        {
+            // Canonical lock order: L0 IdentityEmail (Exclusive) -> L2 Exclusive -> L2b Exclusive.
+            if (!string.IsNullOrWhiteSpace(preReadLockEmail))
+            {
+                await AppLockResourceFactory.AcquireAsync(
+                    _dbContext,
+                    tx,
+                    AppLockResourceFactory.IdentityEmail(preReadLockEmail),
+                    AppLockMode.Exclusive,
+                    cancellationToken);
+            }
+
+            await AppLockResourceFactory.AcquireAsync(
+                _dbContext,
+                tx,
+                AppLockResourceFactory.MerchantAccountOwnerSet(accountId),
+                AppLockMode.Exclusive,
+                cancellationToken);
+        }
+        catch (AppLockAcquisitionException ex)
+        {
+            await tx.RollbackAsync(CancellationToken.None);
+            return PlatformMerchantAccountOperationResult<PlatformMerchantAccountDetailDto>.Failure(
+                ex.IsTimeout ? "IdentityLockTimeout" : "ConcurrencyConflict",
+                "Could not acquire identity lock for company creation. Please retry.");
+        }
+
+        if (!await MerchantGovernanceAuthorization.IsActivePlatformAdminAsync(_dbContext, resolvedActorId.Value, cancellationToken))
+        {
+            await tx.RollbackAsync(CancellationToken.None);
+            return PlatformMerchantAccountOperationResult<PlatformMerchantAccountDetailDto>.Failure(
+                "Forbidden",
+                "Actor must be an active PlatformAdmin.");
+        }
+
         if (targetFoundingOwnerUserId.HasValue)
         {
-            var foUserExists = await _dbContext.Users
-                .AsNoTracking()
-                .AnyAsync(u => u.Id == targetFoundingOwnerUserId.Value && u.IsActive, cancellationToken);
+            var userCheck = await IdentityExclusivityGuard.EnsureExistingUserMatchesMerchantMembershipAsync(
+                _dbContext,
+                targetFoundingOwnerUserId.Value,
+                accountId,
+                lockedNormalizedEmail: preReadLockEmail,
+                expectedCategory: IdentityCategory.FoundingOwner,
+                requireNullStoreId: true,
+                requireEmailConfirmed: true,
+                cancellationToken);
 
-            if (!foUserExists)
+            if (!userCheck.Succeeded)
             {
                 await tx.RollbackAsync(CancellationToken.None);
                 return PlatformMerchantAccountOperationResult<PlatformMerchantAccountDetailDto>.Failure(
-                    "FoundingOwnerUserNotFound",
-                    "The specified Founding Owner user was not found or is inactive.");
+                    userCheck.ErrorCode ?? "InvalidFoundingOwner",
+                    userCheck.ErrorMessage ?? "The specified Founding Owner user is not eligible.");
+            }
+
+            if (normalizedEmail is not null &&
+                !string.Equals(preReadLockEmail, normalizedEmail, StringComparison.Ordinal))
+            {
+                await tx.RollbackAsync(CancellationToken.None);
+                return PlatformMerchantAccountOperationResult<PlatformMerchantAccountDetailDto>.Failure(
+                    "EmailMismatch",
+                    "Provided FoundingOwnerEmail does not match the specified FoundingOwnerUserId.");
             }
         }
         else if (normalizedEmail is not null)
         {
-            targetFoundingOwnerUserId = await _dbContext.Users
+            // ADR-024 (v3 Contract):
+            // - PlatformAdmin email -> reject.
+            // - Any email with non-Revoked MerchantAccountMembership in another company -> reject.
+            // - Existing FoundingOwner (StoreId == null): if active & confirmed -> direct assign; otherwise reject.
+            // - Customer-only or brand-new email -> issue AccountScoped invitation to create a separate FoundingOwner identity.
+            var exclusivity = await IdentityExclusivityGuard.EnsureEmailAvailableForMerchantRoleAsync(
+                _dbContext,
+                normalizedEmail,
+                accountId,
+                targetStoreId: null,
+                IdentityCategory.FoundingOwner,
+                excludingUserId: null,
+                cancellationToken);
+
+            if (!exclusivity.Succeeded)
+            {
+                await tx.RollbackAsync(CancellationToken.None);
+                return PlatformMerchantAccountOperationResult<PlatformMerchantAccountDetailDto>.Failure(
+                    exclusivity.ErrorCode ?? "FoundingOwnerCategoryConflict",
+                    exclusivity.ErrorMessage ?? "This email cannot be used as Founding Owner.");
+            }
+
+            var existingFounder = await _dbContext.Users
                 .AsNoTracking()
-                .Where(u => u.NormalizedEmail == normalizedEmail && u.IsActive)
-                .Select(u => (Guid?)u.Id)
-                .FirstOrDefaultAsync(cancellationToken);
+                .Where(u =>
+                    u.NormalizedEmail == normalizedEmail &&
+                    u.StoreId == null &&
+                    u.IdentityCategory == IdentityCategory.FoundingOwner)
+                .Select(u => new { u.Id, u.IsActive, u.EmailConfirmed })
+                .SingleOrDefaultAsync(cancellationToken);
+
+            if (existingFounder is not null)
+            {
+                if (!existingFounder.IsActive || !existingFounder.EmailConfirmed)
+                {
+                    await tx.RollbackAsync(CancellationToken.None);
+                    return PlatformMerchantAccountOperationResult<PlatformMerchantAccountDetailDto>.Failure(
+                        "FoundingOwnerNotEligible",
+                        "An existing FoundingOwner account with this email is inactive or unconfirmed and cannot be assigned directly.");
+                }
+
+                targetFoundingOwnerUserId = existingFounder.Id;
+            }
         }
 
         if (targetFoundingOwnerUserId.HasValue)

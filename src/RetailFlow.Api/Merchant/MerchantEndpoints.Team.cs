@@ -101,6 +101,7 @@ public static partial class MerchantEndpoints
                     where mam.MerchantAccountId == store.MerchantAccountId
                           && mam.Status == MembershipStatus.Active
                           && u.IsActive
+                          && u.EmailConfirmed
                           && u.Id != actorId
                           && !assignedAccountMembershipIds.Contains(mam.Id)
                     orderby u.DisplayName, u.Email
@@ -120,16 +121,49 @@ public static partial class MerchantEndpoints
                 availableAccountMembers));
         });
 
-        var manageGroup = rootGroup.MapGroup("/team/staff")
+        var invitationsGroup = rootGroup.MapGroup("/team/invitations")
             .AddEndpointFilter<RequireStoreManagerEndpointFilter>();
 
-        manageGroup.MapPost("", async Task<IResult> (
+        invitationsGroup.MapGet("", async Task<IResult> (
+            IStoreRequestContextAccessor accessor,
+            RetailFlowDbContext db,
+            CancellationToken ct) =>
+        {
+            var store = accessor.Current;
+            if (store is null)
+            {
+                return TypedResults.Forbid();
+            }
+
+            var items = await db.MerchantInvitations
+                .AsNoTracking()
+                .Where(i =>
+                    i.StoreId == store.StoreId &&
+                    i.TargetMerchantAccountId == store.MerchantAccountId &&
+                    i.InvitationScope == MerchantInvitationScope.Store &&
+                    i.StoreMembershipRole == StoreMembershipRole.StoreStaff)
+                .OrderByDescending(i => i.CreatedAtUtc)
+                .Select(i => new
+                {
+                    i.Id,
+                    i.IntendedEmail,
+                    Status = i.Status.ToString(),
+                    i.CreatedAtUtc,
+                    i.ExpiresAtUtc,
+                    i.AcceptedAtUtc,
+                    i.RevokedAtUtc
+                })
+                .ToListAsync(ct);
+
+            return TypedResults.Ok(items);
+        });
+
+        invitationsGroup.MapPost("", async Task<IResult> (
             AddStoreStaffRequest request,
             HttpContext httpContext,
             ClaimsPrincipal user,
             IStoreRequestContextAccessor accessor,
-            RetailFlowDbContext db,
-            IStoreMembershipService storeMembershipService,
+            IMerchantAccountInvitationService invitationService,
             CancellationToken ct) =>
         {
             var store = accessor.Current;
@@ -138,66 +172,78 @@ public static partial class MerchantEndpoints
                 return TypedResults.Forbid();
             }
 
-            Guid? targetMembershipId = request.MerchantAccountMembershipId.HasValue &&
-                                       request.MerchantAccountMembershipId.Value != Guid.Empty
-                ? request.MerchantAccountMembershipId.Value
-                : null;
-
-            if (!targetMembershipId.HasValue)
+            if (string.IsNullOrWhiteSpace(request.Email))
             {
-                var normalizedEmail = request.Email?.Trim().ToUpperInvariant();
-                if (string.IsNullOrWhiteSpace(normalizedEmail))
-                {
-                    return ValidationError(httpContext, "email", "Provide an active account member or email address.");
-                }
-
-                targetMembershipId = await (
-                    from mam in db.MerchantAccountMemberships.AsNoTracking()
-                    join u in db.Users.AsNoTracking() on mam.UserId equals u.Id
-                    where mam.MerchantAccountId == store.MerchantAccountId
-                          && mam.Status == MembershipStatus.Active
-                          && u.IsActive
-                          && u.NormalizedEmail == normalizedEmail
-                    select (Guid?)mam.Id)
-                    .FirstOrDefaultAsync(ct);
-
-                if (!targetMembershipId.HasValue)
-                {
-                    return TypedResults.Problem(
-                        statusCode: StatusCodes.Status404NotFound,
-                        title: "Account member not found",
-                        detail: "No active merchant account membership was found for this email in the company.",
-                        instance: httpContext.Request.Path,
-                        extensions: new Dictionary<string, object?> { ["code"] = "account_member_not_found" });
-                }
+                return ValidationError(httpContext, "email", "Provide a valid email address.");
             }
 
-            var reason = string.IsNullOrWhiteSpace(request.Reason)
-                ? "AddedByStoreManager"
-                : request.Reason.Trim();
-
-            var result = await storeMembershipService.AssignAsync(
+            var result = await invitationService.CreateAsync(
                 store.MerchantAccountId,
-                store.StoreId,
-                targetMembershipId.Value,
-                StoreMembershipRole.StoreStaff,
                 actorId,
-                reason,
+                new CreateMerchantAccountInvitationRequest(
+                    Email: request.Email.Trim(),
+                    Scope: MerchantInvitationScope.Store,
+                    MerchantAccountRole: MerchantAccountMembershipRole.Member,
+                    StoreId: store.StoreId,
+                    StoreMembershipRole: StoreMembershipRole.StoreStaff),
                 ct);
 
             return result.Succeeded
-                ? TypedResults.Ok(new
-                {
-                    result.Value!.Id,
-                    result.Value.MerchantAccountId,
-                    result.Value.StoreId,
-                    result.Value.MerchantAccountMembershipId,
-                    Role = result.Value.Role.ToString(),
-                    Status = result.Value.Status.ToString(),
-                    result.Value.CreatedAtUtc
-                })
+                ? TypedResults.Created(
+                    $"/api/stores/{store.StoreSlug}/merchant/team/invitations/{result.Value!.Invitation.Id}",
+                    new
+                    {
+                        result.Value.Invitation.Id,
+                        result.Value.Invitation.IntendedEmail,
+                        Status = result.Value.Invitation.Status.ToString(),
+                        result.Value.Invitation.CreatedAtUtc,
+                        result.Value.Invitation.ExpiresAtUtc
+                    })
                 : MapTeamMembershipError(result.ErrorCode, result.ErrorMessage);
         });
+
+        invitationsGroup.MapPost("/{invitationId:guid}/revoke", async Task<IResult> (
+            Guid invitationId,
+            ClaimsPrincipal user,
+            IStoreRequestContextAccessor accessor,
+            IMerchantAccountInvitationService invitationService,
+            CancellationToken ct) =>
+        {
+            var store = accessor.Current;
+            if (store is null || !Guid.TryParse(user.FindFirstValue(ClaimTypes.NameIdentifier), out var actorId) || actorId == Guid.Empty)
+            {
+                return TypedResults.Forbid();
+            }
+
+            var result = await invitationService.RevokeStoreInvitationAsync(
+                store.MerchantAccountId,
+                store.StoreId,
+                invitationId,
+                actorId,
+                ct);
+
+            return result.Succeeded
+                ? TypedResults.NoContent()
+                : MapTeamMembershipError(result.ErrorCode, result.ErrorMessage);
+        });
+
+        var manageGroup = rootGroup.MapGroup("/team/staff")
+            .AddEndpointFilter<RequireStoreManagerEndpointFilter>();
+
+        // ADR-024 (2026-12-30/31 Owner Decision): Direct StoreStaff add is retired in favor of StoreManager invitations.
+        manageGroup.MapPost("", (HttpContext httpContext) =>
+        {
+            httpContext.Response.Headers.CacheControl = "no-store";
+            return TypedResults.Problem(
+                statusCode: StatusCodes.Status410Gone,
+                title: "Direct StoreStaff addition disabled",
+                detail: "Direct StoreStaff addition is retired. Use POST /api/stores/{slug}/merchant/team/invitations instead.",
+                extensions: new Dictionary<string, object?>
+                {
+                    ["code"] = "DIRECT_STORE_STAFF_ADD_DISABLED"
+                });
+        });
+
 
         manageGroup.MapPost("/{storeMembershipId:guid}/remove", async Task<IResult> (
             Guid storeMembershipId,

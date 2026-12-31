@@ -469,7 +469,7 @@ public sealed class WP02IdentityClaimsAndRoleStoreTests : IClassFixture<CatalogS
             // Create store + dual-role user (Customer + MerchantOwner)
             await using (var seedScope = factory.Services.CreateAsyncScope())
             {
-                var platform = seedScope.ServiceProvider.GetRequiredService<IPlatformStoreService>();
+                var platform = await F01bTestActorHelper.CreateAuthenticatedPlatformStoreServiceAsync(seedScope.ServiceProvider);
                 var store = await platform.CreateStoreAsync(
                     new CreateStoreCommand($"WP02 Refresh {suffix}", slug, StoreType.OnlineOnly, "JOD", "Asia/Amman", true, false),
                     CancellationToken.None);
@@ -500,11 +500,17 @@ public sealed class WP02IdentityClaimsAndRoleStoreTests : IClassFixture<CatalogS
                     });
                 }
 
-                var um = seedScope.ServiceProvider.GetRequiredService<UserManager<RetailFlowIdentityUser>>();
-                var user = await um.FindByIdAsync(userId.ToString());
-                Assert.True((await um.AddToRoleAsync(user!, nameof(AppRole.MerchantOwner))).Succeeded);
-
                 var seedDb = seedScope.ServiceProvider.GetRequiredService<RetailFlow.Infrastructure.Persistence.RetailFlowDbContext>();
+                var merchantRoleId = await seedDb.Roles
+                    .AsNoTracking()
+                    .Where(r => r.NormalizedName == nameof(AppRole.MerchantOwner).ToUpperInvariant())
+                    .Select(r => r.Id)
+                    .SingleAsync();
+                // Seed legacy dual-role DB row directly to avoid weakening ScopedUserStore.EnsureRoleAllowedInScope.
+                seedDb.UserRoles.Add(new IdentityUserRole<Guid> { UserId = userId, RoleId = merchantRoleId });
+                await seedDb.Users.Where(u => u.Id == userId)
+                    .ExecuteUpdateAsync(s => s.SetProperty(u => u.IdentityCategory, IdentityCategory.StoreManager));
+                await seedDb.SaveChangesAsync();
                 await TestMembershipSeedHelper.EnsureOwnerMembershipAsync(seedDb, storeId, userId);
             }
 
@@ -513,7 +519,7 @@ public sealed class WP02IdentityClaimsAndRoleStoreTests : IClassFixture<CatalogS
             Assert.Equal(HttpStatusCode.NoContent, logoutResp.StatusCode);
 
             var loginResp = await client.PostAsJsonAsync(
-                $"/api/stores/{slug}/auth/login",
+                $"/api/stores/{slug}/merchant/auth/login",
                 new LoginCommand(email, "Str0ngPassphrase!2026"));
             Assert.Equal(HttpStatusCode.OK, loginResp.StatusCode);
 
@@ -586,7 +592,7 @@ public sealed class WP02IdentityClaimsAndRoleStoreTests : IClassFixture<CatalogS
 
             await using (var seedScope = factory.Services.CreateAsyncScope())
             {
-                var platform = seedScope.ServiceProvider.GetRequiredService<IPlatformStoreService>();
+                var platform = await F01bTestActorHelper.CreateAuthenticatedPlatformStoreServiceAsync(seedScope.ServiceProvider);
                 var store = await platform.CreateStoreAsync(
                     new CreateStoreCommand(originalStoreName, slug, StoreType.OnlineOnly, "JOD", "Asia/Amman", true, false),
                     CancellationToken.None);
@@ -662,7 +668,7 @@ public sealed class WP02IdentityClaimsAndRoleStoreTests : IClassFixture<CatalogS
 
             await using (var seedScope = factory.Services.CreateAsyncScope())
             {
-                var platform = seedScope.ServiceProvider.GetRequiredService<IPlatformStoreService>();
+                var platform = await F01bTestActorHelper.CreateAuthenticatedPlatformStoreServiceAsync(seedScope.ServiceProvider);
                 var store = await platform.CreateStoreAsync(
                     new CreateStoreCommand(originalStoreName, slug, StoreType.OnlineOnly, "JOD", "Asia/Amman", true, false),
                     CancellationToken.None);
@@ -749,7 +755,7 @@ public sealed class WP02IdentityClaimsAndRoleStoreTests : IClassFixture<CatalogS
 
             await using (var seedScope = factory.Services.CreateAsyncScope())
             {
-                var platform = seedScope.ServiceProvider.GetRequiredService<IPlatformStoreService>();
+                var platform = await F01bTestActorHelper.CreateAuthenticatedPlatformStoreServiceAsync(seedScope.ServiceProvider);
                 var store = await platform.CreateStoreAsync(
                     new CreateStoreCommand($"WP02 Dual {suffix}", slug, StoreType.OnlineOnly, "JOD", "Asia/Amman", true, false),
                     CancellationToken.None);
@@ -768,11 +774,17 @@ public sealed class WP02IdentityClaimsAndRoleStoreTests : IClassFixture<CatalogS
                     "Dual Role",
                     "Str0ngPassphrase!2026")).UserId;
 
-                var um = seedScope.ServiceProvider.GetRequiredService<UserManager<RetailFlowIdentityUser>>();
-                var user = await um.FindByIdAsync(userId.ToString());
-                Assert.True((await um.AddToRoleAsync(user!, nameof(AppRole.MerchantOwner))).Succeeded);
-
                 var seedDb = seedScope.ServiceProvider.GetRequiredService<RetailFlow.Infrastructure.Persistence.RetailFlowDbContext>();
+                var merchantRoleId = await seedDb.Roles
+                    .AsNoTracking()
+                    .Where(r => r.NormalizedName == nameof(AppRole.MerchantOwner).ToUpperInvariant())
+                    .Select(r => r.Id)
+                    .SingleAsync();
+                // Seed legacy dual-role DB row directly to avoid weakening ScopedUserStore.EnsureRoleAllowedInScope.
+                seedDb.UserRoles.Add(new IdentityUserRole<Guid> { UserId = userId, RoleId = merchantRoleId });
+                await seedDb.Users.Where(u => u.Id == userId)
+                    .ExecuteUpdateAsync(s => s.SetProperty(u => u.IdentityCategory, IdentityCategory.StoreManager));
+                await seedDb.SaveChangesAsync();
                 await TestMembershipSeedHelper.EnsureOwnerMembershipAsync(seedDb, storeId, userId);
             }
 
@@ -780,7 +792,7 @@ public sealed class WP02IdentityClaimsAndRoleStoreTests : IClassFixture<CatalogS
             Assert.Equal(HttpStatusCode.NoContent, logoutResp.StatusCode);
 
             var loginResp = await client.PostAsJsonAsync(
-                $"/api/stores/{slug}/auth/login",
+                $"/api/stores/{slug}/merchant/auth/login",
                 new LoginCommand(email, "Str0ngPassphrase!2026"));
             Assert.Equal(HttpStatusCode.OK, loginResp.StatusCode);
 
@@ -918,7 +930,7 @@ public sealed class WP02IdentityClaimsAndRoleStoreTests : IClassFixture<CatalogS
 
             await using (var seedScope = factory.Services.CreateAsyncScope())
             {
-                var platform = seedScope.ServiceProvider.GetRequiredService<IPlatformStoreService>();
+                var platform = await F01bTestActorHelper.CreateAuthenticatedPlatformStoreServiceAsync(seedScope.ServiceProvider);
                 var store = await platform.CreateStoreAsync(
                     new CreateStoreCommand($"WP02 Pub {suffix}", slug, StoreType.OnlineOnly, "JOD", "Asia/Amman", true, false),
                     CancellationToken.None);
@@ -1048,7 +1060,7 @@ public sealed class WP02IdentityClaimsAndRoleStoreTests : IClassFixture<CatalogS
     {
         var suffix = Guid.NewGuid().ToString("N")[..10];
         await using var scope = _fixture.CreateAsyncScope();
-        var platform = scope.ServiceProvider.GetRequiredService<IPlatformStoreService>();
+        var platform = await F01bTestActorHelper.CreateAuthenticatedPlatformStoreServiceAsync(scope.ServiceProvider);
         var store = await platform.CreateStoreAsync(
             new CreateStoreCommand($"WP02 Store {suffix}", $"wp02-{suffix}", StoreType.OnlineOnly, "JOD", "Asia/Amman", true, false),
             CancellationToken.None);

@@ -7,6 +7,19 @@ public enum AppRole
     PlatformAdmin = 3
 }
 
+/// <summary>
+/// Five mutually exclusive identity categories (ADR-024):
+/// each authenticated user belongs to exactly one category and one designated portal.
+/// </summary>
+public enum IdentityCategory : short
+{
+    Customer = 1,
+    FoundingOwner = 2,
+    StoreManager = 3,
+    StoreStaff = 4,
+    PlatformAdmin = 5
+}
+
 public static class IdentityRoleNames
 {
     public const string Customer = nameof(AppRole.Customer);
@@ -51,6 +64,7 @@ public sealed class SessionTicket
     public string Key { get; private set; }
     public Guid UserId { get; private set; }
     public Guid? StoreId { get; private set; }
+    public Guid? MerchantAccountId { get; private set; }
     public byte[] Value { get; private set; }
     public DateTimeOffset ExpiresAtUtc { get; private set; }
     public DateTimeOffset LastSeenAtUtc { get; private set; }
@@ -65,13 +79,15 @@ public sealed class SessionTicket
         DateTimeOffset expiresAtUtc,
         DateTimeOffset lastSeenAtUtc,
         DateTimeOffset? createdAtUtc = null,
-        DateTimeOffset? absoluteExpiresAtUtc = null)
+        DateTimeOffset? absoluteExpiresAtUtc = null,
+        Guid? merchantAccountId = null)
     {
         return new SessionTicket
         {
             Key = key,
             UserId = userId,
             StoreId = storeId,
+            MerchantAccountId = merchantAccountId,
             Value = value,
             ExpiresAtUtc = expiresAtUtc,
             LastSeenAtUtc = lastSeenAtUtc,

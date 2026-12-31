@@ -4,6 +4,7 @@ import type { StoreCommerceView } from '@/features/storefront';
 
 export type ParsedRoute =
   | { kind: 'portal' }
+  | { kind: 'portal-login' }
   | { kind: 'storefront'; slug: string }
   | { kind: 'product-detail'; slug: string; productId: string }
   | { kind: 'store-auth'; slug: string }
@@ -34,6 +35,7 @@ function decodeRouteSegment(value: string): string | null {
 export function parseRoute(pathname: string): ParsedRoute {
   const clean = pathname.replace(/\/+$/, '') || '/';
   if (clean === '/' ) return { kind: 'portal' };
+  if (clean === '/portal/login') return { kind: 'portal-login' };
   if (clean === '/platform' || clean === '/platform/auth') return { kind: 'platform' };
   if (clean === '/platform/confirm-email') return { kind: 'platform-confirm-email' };
   if (clean === '/platform/reset-password') return { kind: 'platform-reset-password' };

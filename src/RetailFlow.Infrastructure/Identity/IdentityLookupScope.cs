@@ -4,20 +4,24 @@ public enum IdentityScopeType
 {
     Store = 1,
     Platform = 2,
-    SystemProvisioning = 3
+    SystemProvisioning = 3,
+    Company = 4
 }
 
 public sealed record IdentityLookupScope
 {
-    private IdentityLookupScope(IdentityScopeType scopeType, Guid? storeId)
+    private IdentityLookupScope(IdentityScopeType scopeType, Guid? storeId, Guid? merchantAccountId = null)
     {
         ScopeType = scopeType;
         StoreId = storeId;
+        MerchantAccountId = merchantAccountId;
     }
 
     public IdentityScopeType ScopeType { get; }
 
     public Guid? StoreId { get; }
+
+    public Guid? MerchantAccountId { get; }
 
     public static IdentityLookupScope ForStore(Guid storeId)
     {
@@ -26,14 +30,24 @@ public sealed record IdentityLookupScope
             throw new ArgumentException("StoreId cannot be empty for Store scope.", nameof(storeId));
         }
 
-        return new IdentityLookupScope(IdentityScopeType.Store, storeId);
+        return new IdentityLookupScope(IdentityScopeType.Store, storeId, null);
+    }
+
+    public static IdentityLookupScope ForCompany(Guid merchantAccountId)
+    {
+        if (merchantAccountId == Guid.Empty)
+        {
+            throw new ArgumentException("MerchantAccountId cannot be empty for Company scope.", nameof(merchantAccountId));
+        }
+
+        return new IdentityLookupScope(IdentityScopeType.Company, null, merchantAccountId);
     }
 
     public static IdentityLookupScope ForPlatform() =>
-        new(IdentityScopeType.Platform, null);
+        new(IdentityScopeType.Platform, null, null);
 
     public static IdentityLookupScope ForSystemProvisioning() =>
-        new(IdentityScopeType.SystemProvisioning, null);
+        new(IdentityScopeType.SystemProvisioning, null, null);
 }
 
 public interface IIdentityLookupScopeAccessor

@@ -437,6 +437,9 @@ public sealed class ReportsAndCatalogProductivityTests : IClassFixture<CatalogSq
             Email = email,
             DisplayName = $"{roleName} User",
             StoreId = storeId,
+            IdentityCategory = roleName == IdentityRoleNames.MerchantOwner
+                ? IdentityCategory.StoreManager
+                : IdentityCategory.Customer,
             IsActive = true,
             EmailConfirmed = true,
             CreatedAtUtc = DateTimeOffset.UtcNow
@@ -454,7 +457,7 @@ public sealed class ReportsAndCatalogProductivityTests : IClassFixture<CatalogSq
 
     private static async Task SignInAsync(HttpClient client, string storeSlug, string email, string password)
     {
-        using var loginReq = new HttpRequestMessage(HttpMethod.Post, $"/api/stores/{storeSlug}/auth/login");
+        using var loginReq = new HttpRequestMessage(HttpMethod.Post, $"/api/stores/{storeSlug}/merchant/auth/login");
         loginReq.Headers.Add("X-CSRF", "1");
         loginReq.Content = JsonContent.Create(new { email, password });
         var loginRes = await client.SendAsync(loginReq);

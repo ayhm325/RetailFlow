@@ -1,3 +1,4 @@
+using RetailFlow.Api.IntegrationTests.Helpers;
 using System.Net;
 using System.Net.Http.Json;
 using Microsoft.AspNetCore.Hosting;
@@ -90,11 +91,11 @@ public sealed class MerchantOrderDetailsAndHistorySqlIntegrationTests : IClassFi
             await using (var seedScope = factory.Services.CreateAsyncScope())
             {
                 var authService = seedScope.ServiceProvider.GetRequiredService<IAuthService>();
-                await authService.CreateMerchantOwnerAsync(
+                await TestIdentityProvisioner.CreateMerchantOwnerAsync(seedScope.ServiceProvider,
                     storeA.Id,
                     new CreateMerchantUserCommand(ownerAEmail, "Alpha Merchant", password),
                     CancellationToken.None);
-                await authService.CreateMerchantOwnerAsync(
+                await TestIdentityProvisioner.CreateMerchantOwnerAsync(seedScope.ServiceProvider,
                     storeB.Id,
                     new CreateMerchantUserCommand(ownerBEmail, "Beta Merchant", password),
                     CancellationToken.None);
@@ -108,9 +109,9 @@ public sealed class MerchantOrderDetailsAndHistorySqlIntegrationTests : IClassFi
             await TestAuthRegistrationHelper.ConfirmEmailByAddressAsync(factory.Services, storeB.Id, ownerBEmail);
             await TestAuthRegistrationHelper.ConfirmEmailByAddressAsync(factory.Services, storeA.Id, customerEmail);
 
-            Assert.Equal(HttpStatusCode.OK, (await merchantClientA.PostAsJsonAsync($"/api/stores/{storeA.Slug}/auth/login", new LoginCommand(ownerAEmail, password))).StatusCode);
-            Assert.Equal(HttpStatusCode.OK, (await merchantClientA2.PostAsJsonAsync($"/api/stores/{storeA.Slug}/auth/login", new LoginCommand(ownerAEmail, password))).StatusCode);
-            Assert.Equal(HttpStatusCode.OK, (await merchantClientB.PostAsJsonAsync($"/api/stores/{storeB.Slug}/auth/login", new LoginCommand(ownerBEmail, password))).StatusCode);
+            Assert.Equal(HttpStatusCode.OK, (await merchantClientA.PostAsJsonAsync($"/api/stores/{storeA.Slug}/merchant/auth/login", new LoginCommand(ownerAEmail, password))).StatusCode);
+            Assert.Equal(HttpStatusCode.OK, (await merchantClientA2.PostAsJsonAsync($"/api/stores/{storeA.Slug}/merchant/auth/login", new LoginCommand(ownerAEmail, password))).StatusCode);
+            Assert.Equal(HttpStatusCode.OK, (await merchantClientB.PostAsJsonAsync($"/api/stores/{storeB.Slug}/merchant/auth/login", new LoginCommand(ownerBEmail, password))).StatusCode);
             Assert.Equal(HttpStatusCode.OK, (await customerClient.PostAsJsonAsync($"/api/stores/{storeA.Slug}/auth/login", new LoginCommand(customerEmail, password))).StatusCode);
 
             // Seed category, product (25.000 JOD), and delivery zone (4.000 JOD)

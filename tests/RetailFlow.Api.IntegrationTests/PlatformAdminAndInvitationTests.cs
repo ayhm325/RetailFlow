@@ -127,6 +127,7 @@ public sealed class PlatformAdminAndInvitationTests : IClassFixture<CatalogSqlTe
                 Email = email,
                 DisplayName = "Platform Admin",
                 StoreId = null,
+                IdentityCategory = IdentityCategory.PlatformAdmin,
                 IsActive = true,
                 CreatedAtUtc = DateTimeOffset.UtcNow
             };
@@ -240,7 +241,7 @@ public sealed class PlatformAdminAndInvitationTests : IClassFixture<CatalogSqlTe
     }
 
     [Fact]
-    public async Task MerchantInvitation_FullLifecycle_OutboxFragment_Replay_CrossTenant_And_Concurrency()
+    public async Task LegacyMerchantOwnerInvitationEndpoints_Return410Gone()
     {
         var suffix = Guid.NewGuid().ToString("N")[..8];
         var sender = new CapturingInvitationEmailSender();
@@ -282,92 +283,42 @@ public sealed class PlatformAdminAndInvitationTests : IClassFixture<CatalogSqlTe
 
             await adminClient.SendAsync(WithCsrf(HttpMethod.Post, $"/api/platform/stores/{storeB.Id}/approve"));
 
-            // 1. Cannot invite while Store A is PendingApproval -> 409
+            // IA-09 (2026-12-30 Owner Decision): Legacy store-level Merchant Owner invitation POST/Resend return 410 Gone with no-store.
             using var pendingInviteResp = await adminClient.SendAsync(WithCsrf(
                 HttpMethod.Post,
                 $"/api/platform/stores/{storeA.Id}/invitations",
                 new CreateMerchantInvitationCommand($"owner-a-{suffix}@example.com")));
-            Assert.Equal(HttpStatusCode.Conflict, pendingInviteResp.StatusCode);
+            Assert.Equal(HttpStatusCode.Gone, pendingInviteResp.StatusCode);
+            Assert.True(pendingInviteResp.Headers.CacheControl?.NoStore);
+            var pendingBody = await pendingInviteResp.Content.ReadAsStringAsync();
+            Assert.Contains("LEGACY_MERCHANT_OWNER_INVITATION_DISABLED", pendingBody, StringComparison.Ordinal);
 
-            // Approve Store A
+            // Approve Store A — legacy POST/Resend must remain 410 Gone even for Active stores.
             await adminClient.SendAsync(WithCsrf(HttpMethod.Post, $"/api/platform/stores/{storeA.Id}/approve"));
 
-            // 2. Invite Merchant on Active Store A -> 201 + no token leaked in DTO
             var invitedEmail = $"owner-a-{suffix}@example.com";
             using var inviteResp = await adminClient.SendAsync(WithCsrf(
                 HttpMethod.Post,
                 $"/api/platform/stores/{storeA.Id}/invitations",
                 new CreateMerchantInvitationCommand(invitedEmail)));
-            Assert.Equal(HttpStatusCode.Created, inviteResp.StatusCode);
+            Assert.Equal(HttpStatusCode.Gone, inviteResp.StatusCode);
+            Assert.True(inviteResp.Headers.CacheControl?.NoStore);
             var inviteRaw = await inviteResp.Content.ReadAsStringAsync();
-            Assert.DoesNotContain("token", inviteRaw, StringComparison.OrdinalIgnoreCase);
+            Assert.Contains("LEGACY_MERCHANT_OWNER_INVITATION_DISABLED", inviteRaw, StringComparison.Ordinal);
 
-            // 3. Process EmailOutbox -> sends #token= fragment (never ?token=) and clears ProtectedDeliveryToken
-            // EmailOutboxBackgroundService may already claim/process the message before the manual call.
+            using var resendResp = await adminClient.SendAsync(WithCsrf(
+                HttpMethod.Post,
+                $"/api/platform/stores/{storeA.Id}/invitations/{Guid.NewGuid()}/resend"));
+            Assert.Equal(HttpStatusCode.Gone, resendResp.StatusCode);
+            Assert.True(resendResp.Headers.CacheControl?.NoStore);
+            Assert.Contains("LEGACY_MERCHANT_OWNER_INVITATION_DISABLED", await resendResp.Content.ReadAsStringAsync(), StringComparison.Ordinal);
+
+            // Verify no legacy invitation or user was created.
             using (var scope = factory.Services.CreateScope())
             {
-                var processor = scope.ServiceProvider.GetRequiredService<EmailOutboxProcessor>();
-                var deadline = DateTime.UtcNow.AddSeconds(20);
-                while (!sender.Invitations.Any(x => x.ToEmail == invitedEmail) && DateTime.UtcNow < deadline)
-                {
-                    await processor.ProcessDueBatchAsync(CancellationToken.None);
-                    if (!sender.Invitations.Any(x => x.ToEmail == invitedEmail))
-                    {
-                        await Task.Delay(25);
-                    }
-                }
+                var verifyDb = scope.ServiceProvider.GetRequiredService<RetailFlowDbContext>();
+                Assert.Equal(0, await verifyDb.MerchantInvitations.AsNoTracking().CountAsync(i => i.StoreId == storeA.Id));
             }
-
-            var delivered = Assert.Single(sender.Invitations, x => x.ToEmail == invitedEmail);
-            Assert.Contains("#token=", delivered.Link, StringComparison.Ordinal);
-            Assert.DoesNotContain("?token=", delivered.Link, StringComparison.Ordinal);
-
-            var tokenMatch = Regex.Match(delivered.Link, @"#token=([^&]+)");
-            Assert.True(tokenMatch.Success);
-            var rawToken = Uri.UnescapeDataString(tokenMatch.Groups[1].Value);
-
-            await using (var db = _fixture.CreateDbContext())
-            {
-                var dbInv = await db.MerchantInvitations.AsNoTracking().SingleAsync(i => i.StoreId == storeA.Id);
-                Assert.Null(dbInv.ProtectedDeliveryToken);
-                Assert.Equal(MerchantInvitationStatus.Pending, dbInv.Status);
-            }
-
-            // 4. Cross-store acceptance rejected (Store A token used on Store B)
-            using var crossStoreResp = await merchantClient.SendAsync(WithCsrf(
-                HttpMethod.Post,
-                $"/api/stores/{storeB.Slug}/auth/accept-invitation",
-                new AcceptMerchantInvitationCommand(rawToken, "Cross Tenant", "ValidMerchPass!12345")));
-            Assert.Equal(HttpStatusCode.BadRequest, crossStoreResp.StatusCode);
-
-            // 5. Concurrent acceptance -> at most 1 succeeds (RowVersion concurrency guard)
-            var t1 = merchantClient.SendAsync(WithCsrf(
-                HttpMethod.Post,
-                $"/api/stores/{storeA.Slug}/auth/accept-invitation",
-                new AcceptMerchantInvitationCommand(rawToken, "Owner One", "ValidMerchPass!12345")));
-            var t2 = merchantClient2.SendAsync(WithCsrf(
-                HttpMethod.Post,
-                $"/api/stores/{storeA.Slug}/auth/accept-invitation",
-                new AcceptMerchantInvitationCommand(rawToken, "Owner Two", "ValidMerchPass!12345")));
-            var results = await Task.WhenAll(t1, t2);
-            Assert.Single(results, r => r.StatusCode == HttpStatusCode.OK);
-            Assert.Single(results, r => r.StatusCode is HttpStatusCode.Conflict or HttpStatusCode.BadRequest);
-
-            // 6. Replay accepted invitation -> 409 Conflict
-            using var replayResp = await merchantClient.SendAsync(WithCsrf(
-                HttpMethod.Post,
-                $"/api/stores/{storeA.Slug}/auth/accept-invitation",
-                new AcceptMerchantInvitationCommand(rawToken, "Replay", "ValidMerchPass!12345")));
-            Assert.Equal(HttpStatusCode.Conflict, replayResp.StatusCode);
-
-            // 7. Merchant can authenticate into Store A and access Merchant Workspace
-            using var loginResp = await merchantClient.SendAsync(WithCsrf(
-                HttpMethod.Post,
-                $"/api/stores/{storeA.Slug}/auth/login",
-                new LoginCommand(invitedEmail, "ValidMerchPass!12345")));
-            Assert.Equal(HttpStatusCode.OK, loginResp.StatusCode);
-            Assert.Equal(HttpStatusCode.OK, (await merchantClient.GetAsync($"/api/stores/{storeA.Slug}/merchant/orders")).StatusCode);
-            Assert.Equal(HttpStatusCode.Forbidden, (await merchantClient.GetAsync($"/api/stores/{storeB.Slug}/merchant/orders")).StatusCode);
         }
         finally
         {

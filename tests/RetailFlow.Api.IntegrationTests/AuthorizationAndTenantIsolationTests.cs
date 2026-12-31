@@ -154,6 +154,9 @@ public sealed class AuthorizationAndTenantIsolationTests : IClassFixture<Catalog
             Email = email,
             DisplayName = $"{roleName} User",
             StoreId = storeId,
+            IdentityCategory = roleName == IdentityRoleNames.MerchantOwner
+                ? IdentityCategory.StoreManager
+                : IdentityCategory.Customer,
             IsActive = true,
             EmailConfirmed = true,
             CreatedAtUtc = DateTimeOffset.UtcNow
@@ -235,7 +238,7 @@ public sealed class AuthorizationAndTenantIsolationTests : IClassFixture<Catalog
             using var merch = CreateCookieClient(factory);
 
             Assert.Equal(HttpStatusCode.OK, (await cust.PostAsJsonAsync($"/api/stores/{s.Store.Slug}/auth/login", new LoginCommand(custEmail, pass))).StatusCode);
-            Assert.Equal(HttpStatusCode.OK, (await merch.PostAsJsonAsync($"/api/stores/{s.Store.Slug}/auth/login", new LoginCommand(merchEmail, pass))).StatusCode);
+            Assert.Equal(HttpStatusCode.OK, (await merch.PostAsJsonAsync($"/api/stores/{s.Store.Slug}/merchant/auth/login", new LoginCommand(merchEmail, pass))).StatusCode);
             await EnrollAndSignInMerchantMfaAsync(merch, s.Store.Slug);
 
             // Anonymous -> protected customer, merchant, platform routes => 401
@@ -334,7 +337,7 @@ public sealed class AuthorizationAndTenantIsolationTests : IClassFixture<Catalog
         {
             using var merchA = CreateCookieClient(factory);
             using var custB = CreateCookieClient(factory);
-            Assert.Equal(HttpStatusCode.OK, (await merchA.PostAsJsonAsync($"/api/stores/{sA.Store.Slug}/auth/login", new LoginCommand(merchAEmail, pass))).StatusCode);
+            Assert.Equal(HttpStatusCode.OK, (await merchA.PostAsJsonAsync($"/api/stores/{sA.Store.Slug}/merchant/auth/login", new LoginCommand(merchAEmail, pass))).StatusCode);
             await EnrollAndSignInMerchantMfaAsync(merchA, sA.Store.Slug);
             Assert.Equal(HttpStatusCode.OK, (await custB.PostAsJsonAsync($"/api/stores/{sB.Store.Slug}/auth/login", new LoginCommand(custBEmail, pass))).StatusCode);
 

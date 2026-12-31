@@ -1,3 +1,4 @@
+using RetailFlow.Api.IntegrationTests.Helpers;
 using System.Net;
 using System.Net.Http.Json;
 
@@ -158,7 +159,7 @@ public sealed class Stage2Wp0209HardeningTests
         await using (var scope = factory.Services.CreateAsyncScope())
         {
             var auth = scope.ServiceProvider.GetRequiredService<IAuthService>();
-            var dto = await auth.CreateMerchantOwnerAsync(
+            var dto = await TestIdentityProvisioner.CreateMerchantOwnerAsync(scope.ServiceProvider,
                 storeA1,
                 new CreateMerchantUserCommand(email, "Multi Owner", password),
                 CancellationToken.None);
@@ -190,7 +191,7 @@ public sealed class Stage2Wp0209HardeningTests
         client.DefaultRequestHeaders.Add("Origin", "https://localhost");
 
         using var loginResp = await client.PostAsJsonAsync(
-            "/api/stores/wp0209-a1/auth/login",
+            "/api/stores/wp0209-a1/merchant/auth/login",
             new LoginCommand(email, password));
         Assert.True(loginResp.StatusCode == HttpStatusCode.OK, $"Expected 200 on login, got {(int)loginResp.StatusCode}: {await loginResp.Content.ReadAsStringAsync()}");
 
@@ -229,7 +230,7 @@ public sealed class Stage2Wp0209HardeningTests
 
         // 3. Re-login, then deactivate user (IsActive = false) in A1 -> cross-store request to A2 must FAIL CLOSED (401).
         using var loginResp2 = await client.PostAsJsonAsync(
-            "/api/stores/wp0209-a1/auth/login",
+            "/api/stores/wp0209-a1/merchant/auth/login",
             new LoginCommand(email, password));
         Assert.Equal(HttpStatusCode.OK, loginResp2.StatusCode);
 
@@ -439,14 +440,14 @@ public sealed class Stage2Wp0209HardeningTests
         await using (var scope = factory.Services.CreateAsyncScope())
         {
             var auth = scope.ServiceProvider.GetRequiredService<IAuthService>();
-            var ownerA = await auth.CreateMerchantOwnerAsync(
+            var ownerA = await TestIdentityProvisioner.CreateMerchantOwnerAsync(scope.ServiceProvider,
                 storeA1,
                 new CreateMerchantUserCommand("ownera@wp0209.test", "Owner A", password),
                 CancellationToken.None);
             ownerAId = ownerA.UserId;
             await TestAuthRegistrationHelper.ConfirmEmailByAddressAsync(scope.ServiceProvider, storeA1, "ownera@wp0209.test");
 
-            await auth.CreateMerchantOwnerAsync(
+            await TestIdentityProvisioner.CreateMerchantOwnerAsync(scope.ServiceProvider,
                 storeB1,
                 new CreateMerchantUserCommand("ownerb@wp0209.test", "Owner B", password),
                 CancellationToken.None);
@@ -476,7 +477,7 @@ public sealed class Stage2Wp0209HardeningTests
         clientA.DefaultRequestHeaders.Add("Origin", "https://localhost");
 
         using var loginA = await clientA.PostAsJsonAsync(
-            "/api/stores/wp0209-iso-a1/auth/login",
+            "/api/stores/wp0209-iso-a1/merchant/auth/login",
             new LoginCommand("ownera@wp0209.test", password));
         Assert.True(loginA.StatusCode == HttpStatusCode.OK, $"Expected 200 on loginA, got {(int)loginA.StatusCode}: {await loginA.Content.ReadAsStringAsync()}");
 

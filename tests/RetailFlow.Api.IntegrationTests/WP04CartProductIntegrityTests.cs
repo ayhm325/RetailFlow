@@ -32,7 +32,7 @@ public sealed class WP04CartProductIntegrityTests : IClassFixture<CatalogSqlTest
         {
             await using (var scope = _fixture.CreateAsyncScope())
             {
-                var platform = scope.ServiceProvider.GetRequiredService<IPlatformStoreService>();
+                var platform = await F01bTestActorHelper.CreateAuthenticatedPlatformStoreServiceAsync(scope.ServiceProvider);
                 var catalog = scope.ServiceProvider.GetRequiredService<IMerchantCatalogService>();
 
                 var storeA = await platform.CreateStoreAsync(

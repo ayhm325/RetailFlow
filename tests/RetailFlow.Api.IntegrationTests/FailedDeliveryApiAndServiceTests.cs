@@ -1,3 +1,4 @@
+using RetailFlow.Api.IntegrationTests.Helpers;
 using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
@@ -67,6 +68,7 @@ public sealed class FailedDeliveryApiAndServiceTests : IClassFixture<CatalogSqlT
                 UserName = adminId.ToString("N"),
                 Email = adminEmail,
                 DisplayName = "Admin",
+                IdentityCategory = IdentityCategory.PlatformAdmin,
                 IsActive = true,
                 EmailConfirmed = true,
                 CreatedAtUtc = DateTimeOffset.UtcNow
@@ -95,7 +97,7 @@ public sealed class FailedDeliveryApiAndServiceTests : IClassFixture<CatalogSqlT
         await using (var provisionScope = _fixture.CreateAsyncScope())
         {
             var auth = provisionScope.ServiceProvider.GetRequiredService<IAuthService>();
-            await auth.CreateMerchantOwnerAsync(
+            await TestIdentityProvisioner.CreateMerchantOwnerAsync(provisionScope.ServiceProvider,
                 store.Id,
                 new CreateMerchantUserCommand(merchEmail, "Merchant FD", "MerchPassphrase!1"),
                 CancellationToken.None);
@@ -105,7 +107,7 @@ public sealed class FailedDeliveryApiAndServiceTests : IClassFixture<CatalogSqlT
         var merchantClient = _fixture.CreateHttpsClient();
         merchantClient.DefaultRequestHeaders.Add("X-CSRF", "1");
         using var merchLogin = await merchantClient.PostAsJsonAsync(
-            $"/api/stores/{slug}/auth/login",
+            $"/api/stores/{slug}/merchant/auth/login",
             new LoginCommand(merchEmail, "MerchPassphrase!1"));
         Assert.Equal(HttpStatusCode.OK, merchLogin.StatusCode);
 
@@ -1326,7 +1328,7 @@ public sealed class FailedDeliveryApiAndServiceTests : IClassFixture<CatalogSqlT
 
         await using (var scope = _fixture.CreateAsyncScope())
         {
-            var platform = scope.ServiceProvider.GetRequiredService<IPlatformStoreService>();
+            var platform = await F01bTestActorHelper.CreateAuthenticatedPlatformStoreServiceAsync(scope.ServiceProvider);
             var store = await platform.CreateStoreAsync(
                 new CreateStoreCommand("FD Store", slug, StoreType.Physical, "JOD", "Asia/Amman", true, true, null, "Dock"),
                 CancellationToken.None);
@@ -1356,6 +1358,7 @@ public sealed class FailedDeliveryApiAndServiceTests : IClassFixture<CatalogSqlT
                 Email = merchEmail,
                 DisplayName = "Merchant FD",
                 StoreId = storeId,
+                IdentityCategory = IdentityCategory.StoreManager,
                 IsActive = true,
                 EmailConfirmed = true,
                 CreatedAtUtc = DateTimeOffset.UtcNow
@@ -1369,7 +1372,7 @@ public sealed class FailedDeliveryApiAndServiceTests : IClassFixture<CatalogSqlT
         var merch = _fixture.CreateHttpsClient();
         merch.DefaultRequestHeaders.Add("X-CSRF", "1");
         using var merchLogin = await merch.PostAsJsonAsync(
-            $"/api/stores/{slug}/auth/login",
+            $"/api/stores/{slug}/merchant/auth/login",
             new LoginCommand(merchEmail, "MerchPassphrase!1"));
         Assert.Equal(HttpStatusCode.OK, merchLogin.StatusCode);
 

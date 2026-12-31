@@ -11,12 +11,16 @@ namespace RetailFlow.Infrastructure.Identity;
 public sealed class RetailFlowClaimsPrincipalFactory
     : UserClaimsPrincipalFactory<RetailFlowIdentityUser, RetailFlowIdentityRole>
 {
+    private readonly IIdentityLookupScopeAccessor? _scopeAccessor;
+
     public RetailFlowClaimsPrincipalFactory(
         UserManager<RetailFlowIdentityUser> userManager,
         RoleManager<RetailFlowIdentityRole> roleManager,
-        IOptions<IdentityOptions> optionsAccessor)
+        IOptions<IdentityOptions> optionsAccessor,
+        IIdentityLookupScopeAccessor? scopeAccessor = null)
         : base(userManager, roleManager, optionsAccessor)
     {
+        _scopeAccessor = scopeAccessor;
     }
 
     protected override async Task<ClaimsIdentity> GenerateClaimsAsync(RetailFlowIdentityUser user)
@@ -40,6 +44,11 @@ public sealed class RetailFlowClaimsPrincipalFactory
         if (user.StoreId.HasValue)
         {
             identity.AddClaim(new Claim("store_id", user.StoreId.Value.ToString()));
+        }
+        else if (_scopeAccessor?.Current is { ScopeType: IdentityScopeType.Company, MerchantAccountId: { } merchantAccountId })
+        {
+            identity.AddClaim(new Claim("merchant_account_id", merchantAccountId.ToString()));
+            identity.AddClaim(new Claim("portal", "company"));
         }
 
         var mfaEnrolled = user.TwoFactorEnabled &&

@@ -72,11 +72,6 @@ const MerchantCustomersSection = lazy(() =>
     default: module.MerchantCustomersSection,
   }))
 );
-const MerchantOwnersSection = lazy(() =>
-  import('@/features/merchant/components/MerchantOwnersSection').then(module => ({
-    default: module.MerchantOwnersSection,
-  }))
-);
 const MerchantTeamSection = lazy(() =>
   import('@/features/merchant/components/MerchantTeamSection').then(module => ({
     default: module.MerchantTeamSection,
@@ -453,12 +448,6 @@ export function MerchantDashboardPage({
       icon: UserCog,
     },
     {
-      id: 'owners',
-      label: isAr ? 'مالكو المتجر' : 'Store Owners',
-      href: `${base}/owners`,
-      icon: Users,
-    },
-    {
       id: 'notifications',
       label: isAr ? 'الإشعارات' : 'Notifications',
       href: `${base}/notifications`,
@@ -662,18 +651,10 @@ export function MerchantDashboardPage({
           />
         )}
 
-        {activeSection === 'team' && (
+        {(activeSection === 'team' || activeSection === 'owners') && (
           <MerchantTeamSection
             key={`team:${slug}`}
             slug={slug}
-          />
-        )}
-
-        {activeSection === 'owners' && (
-          <MerchantOwnersSection
-            key={`owners:${slug}`}
-            slug={slug}
-            currentUserId={user?.userId}
           />
         )}
 

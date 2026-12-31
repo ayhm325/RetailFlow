@@ -40,22 +40,125 @@ public sealed partial class AuthService
 
         EnsureScopeMatches(IdentityLookupScope.ForStore(storeId));
 
-        var user = await _userManager.FindByEmailAsync(command.Email.Trim());
-        if (user is null || !user.IsActive || user.StoreId != storeId)
+        var normalizedEmail = command.Email.Trim().ToUpperInvariant();
+        var user = await _dbContext.Users
+            .FirstOrDefaultAsync(u =>
+                u.StoreId == storeId &&
+                u.NormalizedEmail == normalizedEmail &&
+                u.IdentityCategory == IdentityCategory.Customer,
+                cancellationToken);
+        if (user is null || !user.IsActive || user.StoreId != storeId || user.IdentityCategory != IdentityCategory.Customer)
         {
             VerifyDummyPassword(command.Password);
             return new AuthSignInResult(AuthSignInOutcome.Failed);
         }
 
-        var roles = await _userManager.GetRolesAsync(user);
-        var role = ResolveSingleStoreRole(roles);
-        if (role is null)
+        if (!await _userManager.IsInRoleAsync(user, IdentityRoleNames.Customer) ||
+            await _userManager.IsInRoleAsync(user, IdentityRoleNames.MerchantOwner) ||
+            await _userManager.IsInRoleAsync(user, IdentityRoleNames.PlatformAdmin))
         {
             VerifyDummyPassword(command.Password);
             return new AuthSignInResult(AuthSignInOutcome.Failed);
         }
 
-        return await VerifyPasswordAndSignInAsync(user, role.Value, command, cancellationToken);
+        return await VerifyPasswordAndSignInAsync(user, AppRole.Customer, command, cancellationToken);
+    }
+
+    public async Task<AuthSignInResult> SignInStoreTeamUserAsync(
+        Guid storeId,
+        LoginCommand command,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(command);
+
+        if (string.IsNullOrWhiteSpace(command.Email) ||
+            string.IsNullOrEmpty(command.Password) ||
+            command.Password.Length > RetailFlowPasswordHasher.MaxPasswordLength)
+        {
+            return new AuthSignInResult(AuthSignInOutcome.Failed);
+        }
+
+        EnsureScopeMatches(IdentityLookupScope.ForStore(storeId));
+
+        var normalizedTeamEmail = command.Email.Trim().ToUpperInvariant();
+        var user = await _dbContext.Users
+            .FirstOrDefaultAsync(u =>
+                u.StoreId == storeId &&
+                u.NormalizedEmail == normalizedTeamEmail &&
+                (u.IdentityCategory == IdentityCategory.StoreManager ||
+                 u.IdentityCategory == IdentityCategory.StoreStaff),
+                cancellationToken);
+        if (user is null ||
+            !user.IsActive ||
+            user.StoreId != storeId ||
+            user.IdentityCategory is not (IdentityCategory.StoreManager or IdentityCategory.StoreStaff))
+        {
+            VerifyDummyPassword(command.Password);
+            return new AuthSignInResult(AuthSignInOutcome.Failed);
+        }
+
+        if (!await _userManager.IsInRoleAsync(user, IdentityRoleNames.MerchantOwner) ||
+            await _userManager.IsInRoleAsync(user, IdentityRoleNames.PlatformAdmin))
+        {
+            VerifyDummyPassword(command.Password);
+            return new AuthSignInResult(AuthSignInOutcome.Failed);
+        }
+
+        return await VerifyPasswordAndSignInAsync(user, AppRole.MerchantOwner, command, cancellationToken);
+    }
+
+    public async Task<AuthSignInResult> SignInCompanyFoundingOwnerAsync(
+        Guid merchantAccountId,
+        LoginCommand command,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(command);
+
+        if (merchantAccountId == Guid.Empty ||
+            string.IsNullOrWhiteSpace(command.Email) ||
+            string.IsNullOrEmpty(command.Password) ||
+            command.Password.Length > RetailFlowPasswordHasher.MaxPasswordLength)
+        {
+            return new AuthSignInResult(AuthSignInOutcome.Failed);
+        }
+
+        EnsureScopeMatches(IdentityLookupScope.ForCompany(merchantAccountId));
+
+        var normalizedCompanyEmail = command.Email.Trim().ToUpperInvariant();
+        var user = await (
+            from u in _dbContext.Users
+            join mam in _dbContext.MerchantAccountMemberships.AsNoTracking() on u.Id equals mam.UserId
+            join ma in _dbContext.MerchantAccounts.AsNoTracking() on mam.MerchantAccountId equals ma.Id
+            where u.NormalizedEmail == normalizedCompanyEmail
+                  && u.StoreId == null
+                  && u.IdentityCategory == IdentityCategory.FoundingOwner
+                  && ma.Id == merchantAccountId
+                  && ma.Status == MerchantAccountStatus.Active
+                  && ma.FoundingOwnerMembershipId == mam.Id
+                  && mam.MerchantAccountId == merchantAccountId
+                  && mam.Role == MerchantAccountMembershipRole.Owner
+                  && mam.Status == MembershipStatus.Active
+            select u)
+            .SingleOrDefaultAsync(cancellationToken);
+
+        if (user is null ||
+            !user.IsActive ||
+            !user.EmailConfirmed ||
+            user.StoreId is not null ||
+            user.IdentityCategory != IdentityCategory.FoundingOwner)
+        {
+            VerifyDummyPassword(command.Password);
+            return new AuthSignInResult(AuthSignInOutcome.Failed);
+        }
+
+        if (await _userManager.IsInRoleAsync(user, IdentityRoleNames.PlatformAdmin) ||
+            !await _userManager.IsInRoleAsync(user, IdentityRoleNames.MerchantOwner))
+        {
+            VerifyDummyPassword(command.Password);
+            return new AuthSignInResult(AuthSignInOutcome.Failed);
+        }
+
+        return await VerifyPasswordAndSignInAsync(user, AppRole.MerchantOwner, command, cancellationToken);
     }
 
     public async Task<AuthSignInResult> SignInPlatformAdminAsync(
@@ -73,7 +176,13 @@ public sealed partial class AuthService
 
         EnsureScopeMatches(IdentityLookupScope.ForPlatform());
 
-        var user = await _userManager.FindByEmailAsync(command.Email.Trim());
+        var normalizedPlatformEmail = command.Email.Trim().ToUpperInvariant();
+        var user = await _dbContext.Users
+            .SingleOrDefaultAsync(u =>
+                u.StoreId == null &&
+                u.IdentityCategory == IdentityCategory.PlatformAdmin &&
+                u.NormalizedEmail == normalizedPlatformEmail,
+                cancellationToken);
         if (user is null || !user.IsActive || user.StoreId is not null)
         {
             VerifyDummyPassword(command.Password);

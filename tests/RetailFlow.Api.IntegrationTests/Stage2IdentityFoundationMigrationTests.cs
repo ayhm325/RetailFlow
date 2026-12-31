@@ -71,7 +71,8 @@ public sealed class Stage2IdentityFoundationMigrationTests
         SqlConnection conn,
         Guid? storeId,
         string email,
-        DateTimeOffset t0)
+        DateTimeOffset t0,
+        IdentityCategory? identityCategory = null)
     {
         var userId = Guid.NewGuid();
         var normalized = email.ToUpperInvariant();
@@ -79,20 +80,37 @@ public sealed class Stage2IdentityFoundationMigrationTests
         var normalizedUserName = userName.ToUpperInvariant();
 
         await using var cmd = conn.CreateCommand();
-        cmd.CommandText = """
-            INSERT INTO dbo.AspNetUsers (
-                Id, StoreId, DisplayName, IsActive, CreatedAtUtc,
-                MfaEnrollmentStatus, MfaFailedAttempts,
-                UserName, NormalizedUserName, Email, NormalizedEmail,
-                EmailConfirmed, PhoneNumberConfirmed, TwoFactorEnabled, LockoutEnabled, AccessFailedCount)
-            VALUES (
-                @Id, @StoreId, @Email, 1, @T0,
-                0, 0,
-                @UserName, @NormUserName, @Email, @Norm,
-                1, 0, 0, 0, 0);
-            """;
+        cmd.CommandText = identityCategory.HasValue
+            ? """
+                INSERT INTO dbo.AspNetUsers (
+                    Id, StoreId, IdentityCategory, DisplayName, IsActive, CreatedAtUtc,
+                    MfaEnrollmentStatus, MfaFailedAttempts,
+                    UserName, NormalizedUserName, Email, NormalizedEmail,
+                    EmailConfirmed, PhoneNumberConfirmed, TwoFactorEnabled, LockoutEnabled, AccessFailedCount)
+                VALUES (
+                    @Id, @StoreId, @IdentityCategory, @Email, 1, @T0,
+                    0, 0,
+                    @UserName, @NormUserName, @Email, @Norm,
+                    1, 0, 0, 0, 0);
+                """
+            : """
+                INSERT INTO dbo.AspNetUsers (
+                    Id, StoreId, DisplayName, IsActive, CreatedAtUtc,
+                    MfaEnrollmentStatus, MfaFailedAttempts,
+                    UserName, NormalizedUserName, Email, NormalizedEmail,
+                    EmailConfirmed, PhoneNumberConfirmed, TwoFactorEnabled, LockoutEnabled, AccessFailedCount)
+                VALUES (
+                    @Id, @StoreId, @Email, 1, @T0,
+                    0, 0,
+                    @UserName, @NormUserName, @Email, @Norm,
+                    1, 0, 0, 0, 0);
+                """;
         cmd.Parameters.AddWithValue("@Id", userId);
         cmd.Parameters.AddWithValue("@StoreId", (object?)storeId ?? DBNull.Value);
+        if (identityCategory.HasValue)
+        {
+            cmd.Parameters.AddWithValue("@IdentityCategory", (short)identityCategory.Value);
+        }
         cmd.Parameters.AddWithValue("@UserName", userName);
         cmd.Parameters.AddWithValue("@NormUserName", normalizedUserName);
         cmd.Parameters.AddWithValue("@Email", email);
@@ -582,12 +600,12 @@ public sealed class Stage2IdentityFoundationMigrationTests
         await using (var conn = new SqlConnection(database.TargetConnectionString))
         {
             await conn.OpenAsync();
-            owner1Id = await SeedUserSqlAsync(conn, storeActiveId, "owner1@s2.test", t0);
-            owner2Id = await SeedUserSqlAsync(conn, storeActiveId, "owner2@s2.test", t0);
-            staffId = await SeedUserSqlAsync(conn, storeActiveId, "staff@s2.test", t0);
-            adminId = await SeedUserSqlAsync(conn, null, "platform@s2.test", t0);
-            dupUserAId = await SeedUserSqlAsync(conn, storeActiveId, "dup@s2.test", t0);
-            dupUserBId = await SeedUserSqlAsync(conn, storePendingId, "dup@s2.test", t0);
+            owner1Id = await SeedUserSqlAsync(conn, storeActiveId, "owner1@s2.test", t0, IdentityCategory.StoreManager);
+            owner2Id = await SeedUserSqlAsync(conn, storeActiveId, "owner2@s2.test", t0, IdentityCategory.StoreManager);
+            staffId = await SeedUserSqlAsync(conn, storeActiveId, "staff@s2.test", t0, IdentityCategory.StoreStaff);
+            adminId = await SeedUserSqlAsync(conn, null, "platform@s2.test", t0, IdentityCategory.PlatformAdmin);
+            dupUserAId = await SeedUserSqlAsync(conn, storeActiveId, "dup@s2.test", t0, IdentityCategory.StoreManager);
+            dupUserBId = await SeedUserSqlAsync(conn, storePendingId, "dup@s2.test", t0, IdentityCategory.StoreManager);
         }
 
         // 1. Dual Store Resolver tests

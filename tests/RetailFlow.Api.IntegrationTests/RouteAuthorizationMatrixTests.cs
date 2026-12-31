@@ -115,6 +115,7 @@ public sealed class RouteAuthorizationMatrixTests : IClassFixture<CatalogSqlTest
                 {
                     Id = merchUserId,
                     StoreId = storeA.Id,
+                    IdentityCategory = IdentityCategory.StoreManager,
                     UserName = merchUserId.ToString("N"),
                     Email = merchAEmail,
                     DisplayName = "Merchant A",
@@ -155,6 +156,7 @@ public sealed class RouteAuthorizationMatrixTests : IClassFixture<CatalogSqlTest
                 {
                     Id = adminUserId,
                     StoreId = null,
+                    IdentityCategory = IdentityCategory.PlatformAdmin,
                     UserName = adminUserId.ToString("N"),
                     Email = adminEmail,
                     DisplayName = "Platform Admin",
@@ -199,7 +201,7 @@ public sealed class RouteAuthorizationMatrixTests : IClassFixture<CatalogSqlTest
             using var merchAClient = _fixture.CreateHttpsClient();
             merchAClient.DefaultRequestHeaders.Add("X-CSRF", "1");
             using var merchLogin = await merchAClient.PostAsJsonAsync(
-                $"/api/stores/{storeA.Slug}/auth/login",
+                $"/api/stores/{storeA.Slug}/merchant/auth/login",
                 new LoginCommand(merchAEmail, password));
             Assert.Equal(HttpStatusCode.OK, merchLogin.StatusCode);
 
@@ -223,21 +225,22 @@ public sealed class RouteAuthorizationMatrixTests : IClassFixture<CatalogSqlTest
             using var adminToCustomer = await adminClient.GetAsync($"/api/stores/{storeA.Slug}/orders");
             Assert.True(adminToCustomer.StatusCode is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden);
 
-            // 4. Platform nested invitation ID across stores: Store A invitation cannot be resent/revoked under Store B
+            // 4. F01B-09 (2026-12-30 Owner Decision): Legacy platform store-level owner invitation POST/Resend are permanently retired (410 Gone, no-store).
             using var createInv = await adminClient.PostAsJsonAsync(
                 $"/api/platform/stores/{storeA.Id}/invitations",
                 new CreateMerchantInvitationCommand($"invited-{suffix}@example.com"));
-            Assert.Equal(HttpStatusCode.Created, createInv.StatusCode);
-            var invDto = await createInv.Content.ReadFromJsonAsync<PlatformMerchantInvitationDto>(JsonOptions);
-            Assert.NotNull(invDto);
+            Assert.Equal(HttpStatusCode.Gone, createInv.StatusCode);
+            Assert.True(createInv.Headers.CacheControl?.NoStore);
+            Assert.Contains("LEGACY_MERCHANT_OWNER_INVITATION_DISABLED", await createInv.Content.ReadAsStringAsync(), StringComparison.Ordinal);
 
             using var crossStoreResend = await adminClient.PostAsync(
-                $"/api/platform/stores/{storeB.Id}/invitations/{invDto!.Id}/resend",
+                $"/api/platform/stores/{storeB.Id}/invitations/{Guid.NewGuid()}/resend",
                 null);
-            Assert.Equal(HttpStatusCode.NotFound, crossStoreResend.StatusCode);
+            Assert.Equal(HttpStatusCode.Gone, crossStoreResend.StatusCode);
+            Assert.True(crossStoreResend.Headers.CacheControl?.NoStore);
 
             using var crossStoreRevoke = await adminClient.PostAsync(
-                $"/api/platform/stores/{storeB.Id}/invitations/{invDto.Id}/revoke",
+                $"/api/platform/stores/{storeB.Id}/invitations/{Guid.NewGuid()}/revoke",
                 null);
             Assert.Equal(HttpStatusCode.NotFound, crossStoreRevoke.StatusCode);
         }

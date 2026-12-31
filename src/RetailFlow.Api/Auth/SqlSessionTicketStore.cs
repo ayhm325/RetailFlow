@@ -86,7 +86,7 @@ public sealed class SqlSessionTicketStore : ITicketStore
         var currentScope = scopeAccessor.Current
             ?? throw new InvalidOperationException("IdentityLookupScope is required for session ticket issuance.");
 
-        if (currentScope.ScopeType is not (IdentityScopeType.Store or IdentityScopeType.Platform))
+        if (currentScope.ScopeType is not (IdentityScopeType.Store or IdentityScopeType.Platform or IdentityScopeType.Company))
         {
             throw new InvalidOperationException(
                 $"IdentityLookupScope '{currentScope.ScopeType}' is not permitted for session ticket issuance.");
@@ -96,6 +96,12 @@ public sealed class SqlSessionTicketStore : ITicketStore
             (!currentScope.StoreId.HasValue || currentScope.StoreId.Value == Guid.Empty))
         {
             throw new InvalidOperationException("Store IdentityLookupScope must specify a valid non-empty StoreId.");
+        }
+
+        if (currentScope.ScopeType == IdentityScopeType.Company &&
+            (!currentScope.MerchantAccountId.HasValue || currentScope.MerchantAccountId.Value == Guid.Empty))
+        {
+            throw new InvalidOperationException("Company IdentityLookupScope must specify a valid non-empty MerchantAccountId.");
         }
 
         var (user, validatedRoles) = await ValidatePrincipalAgainstRequestScopeAsync(
@@ -172,6 +178,10 @@ public sealed class SqlSessionTicketStore : ITicketStore
             }
         }
 
+        var sessionMerchantAccountId = currentScope.ScopeType == IdentityScopeType.Company
+            ? currentScope.MerchantAccountId
+            : null;
+
         db.SessionTickets.Add(SessionTicket.Create(
             key,
             user.Id,
@@ -180,7 +190,8 @@ public sealed class SqlSessionTicketStore : ITicketStore
             effectiveExpiresAt,
             now,
             createdAtUtc: now,
-            absoluteExpiresAtUtc: absoluteExpiresAt));
+            absoluteExpiresAtUtc: absoluteExpiresAt,
+            merchantAccountId: sessionMerchantAccountId));
 
         if (revokeOthers && user.Id != Guid.Empty)
         {
@@ -285,6 +296,31 @@ public sealed class SqlSessionTicketStore : ITicketStore
             return;
         }
 
+        if (currentScope.ScopeType == IdentityScopeType.Company)
+        {
+            var scopeAccountId = currentScope.MerchantAccountId!.Value;
+            if (user.StoreId.HasValue)
+            {
+                throw new InvalidOperationException("Store-scoped user cannot be issued a session under Company IdentityLookupScope.");
+            }
+
+            if (storeClaims.Count > 0)
+            {
+                throw new InvalidOperationException("Company session ticket principal must not contain a store_id claim.");
+            }
+
+            var accountClaims = principal.FindAll("merchant_account_id").ToList();
+            if (accountClaims.Count != 1 ||
+                !Guid.TryParse(accountClaims[0].Value, out var claimAccountId) ||
+                claimAccountId == Guid.Empty ||
+                claimAccountId != scopeAccountId)
+            {
+                throw new InvalidOperationException("Company session ticket principal must contain exactly one merchant_account_id claim matching the Company scope.");
+            }
+
+            return;
+        }
+
         if (user.StoreId.HasValue)
         {
             throw new InvalidOperationException("Store-scoped user cannot be issued a session under Platform IdentityLookupScope.");
@@ -345,6 +381,18 @@ public sealed class SqlSessionTicketStore : ITicketStore
             if (persistedRoleSet.Count != 1 || !persistedRoleSet.Contains(nameof(AppRole.PlatformAdmin)))
             {
                 throw new InvalidOperationException("Platform IdentityLookupScope requires exactly the PlatformAdmin role.");
+            }
+
+            return persistedRoleSet;
+        }
+
+        if (currentScope.ScopeType == IdentityScopeType.Company)
+        {
+            if (persistedRoleSet.Contains(nameof(AppRole.PlatformAdmin)) ||
+                !persistedRoleSet.Contains(nameof(AppRole.MerchantOwner)) ||
+                user.IdentityCategory != IdentityCategory.FoundingOwner)
+            {
+                throw new InvalidOperationException("Company IdentityLookupScope requires a FoundingOwner user with MerchantOwner role.");
             }
 
             return persistedRoleSet;
@@ -430,10 +478,16 @@ public sealed class SqlSessionTicketStore : ITicketStore
         var currentScope = scopeAccessor.Current;
         if (currentScope is not null)
         {
-            if (currentScope.ScopeType is not (IdentityScopeType.Store or IdentityScopeType.Platform))
+            if (currentScope.ScopeType is not (IdentityScopeType.Store or IdentityScopeType.Platform or IdentityScopeType.Company))
             {
                 throw new InvalidOperationException(
                     $"IdentityLookupScope '{currentScope.ScopeType}' is not permitted for session ticket renewal.");
+            }
+
+            if (currentScope.ScopeType == IdentityScopeType.Company &&
+                (!currentScope.MerchantAccountId.HasValue || currentScope.MerchantAccountId.Value == Guid.Empty))
+            {
+                throw new InvalidOperationException("Company IdentityLookupScope must specify a valid non-empty MerchantAccountId.");
             }
 
             if (currentScope.ScopeType == IdentityScopeType.Store &&

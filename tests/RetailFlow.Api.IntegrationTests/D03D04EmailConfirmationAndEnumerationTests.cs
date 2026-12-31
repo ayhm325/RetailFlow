@@ -1,3 +1,4 @@
+using RetailFlow.Api.IntegrationTests.Helpers;
 using System.Net;
 using System.Net.Http.Json;
 
@@ -205,7 +206,7 @@ public sealed class D03D04EmailConfirmationAndEnumerationTests : IClassFixture<C
             await using (var scope = _fixture.CreateAsyncScope())
             {
                 var authService = scope.ServiceProvider.GetRequiredService<IAuthService>();
-                var created = await authService.CreateMerchantOwnerAsync(
+                var created = await TestIdentityProvisioner.CreateMerchantOwnerAsync(scope.ServiceProvider,
                     store.Id,
                     new CreateMerchantUserCommand(email, "Merchant Pending", password),
                     CancellationToken.None);
@@ -222,7 +223,7 @@ public sealed class D03D04EmailConfirmationAndEnumerationTests : IClassFixture<C
 
             using var client = _fixture.CreateHttpsClient();
             using var blockedLogin = await client.PostAsJsonAsync(
-                $"/api/stores/{store.Slug}/auth/login",
+                $"/api/stores/{store.Slug}/merchant/auth/login",
                 new LoginCommand(email, password));
             Assert.Equal(HttpStatusCode.Unauthorized, blockedLogin.StatusCode);
 
@@ -232,7 +233,7 @@ public sealed class D03D04EmailConfirmationAndEnumerationTests : IClassFixture<C
             Assert.Equal(HttpStatusCode.NoContent, confirmResp.StatusCode);
 
             using var allowedLogin = await client.PostAsJsonAsync(
-                $"/api/stores/{store.Slug}/auth/login",
+                $"/api/stores/{store.Slug}/merchant/auth/login",
                 new LoginCommand(email, password));
             Assert.Equal(HttpStatusCode.OK, allowedLogin.StatusCode);
         }

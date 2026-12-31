@@ -256,7 +256,7 @@ public sealed class EmailHardeningTests : IClassFixture<CatalogSqlTestFixture>
 
         await using (var scope = factory.Services.CreateAsyncScope())
         {
-            var platform = scope.ServiceProvider.GetRequiredService<IPlatformStoreService>();
+            var platform = await F01bTestActorHelper.CreateAuthenticatedPlatformStoreServiceAsync(scope.ServiceProvider);
             var store = await platform.CreateStoreAsync(
                 new CreateStoreCommand("Email Store", slug, StoreType.OnlineOnly, "JOD", "Asia/Amman", true, false),
                 CancellationToken.None);

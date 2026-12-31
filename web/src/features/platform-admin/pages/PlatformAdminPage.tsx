@@ -30,7 +30,6 @@ import { useAppPreferences } from '@/lib/app-preferences';
 import { PlatformAdminAccessCard } from '../components/PlatformAdminAccessCard';
 import { PlatformAdminCompaniesCard } from '../components/PlatformAdminCompaniesCard';
 import { PlatformAdminAuditLogCard } from '../components/PlatformAdminAuditLogCard';
-import { PlatformAdminAuthCard } from '../components/PlatformAdminAuthCard';
 import { PlatformAdminConfirmDialogs } from '../components/PlatformAdminConfirmDialogs';
 import { PlatformAdminHero } from '../components/PlatformAdminHero';
 import { PlatformAdminMfaEnrollment } from '../components/PlatformAdminMfaEnrollment';
@@ -93,16 +92,11 @@ export function PlatformAdminPage({
       onAuthStateChange?.(false);
     };
   }, [admin, onAuthStateChange]);
-  const [email, setEmail] = useState('');
-  const [password, setPassword] = useState('');
-  const [twoFactorCode, setTwoFactorCode] = useState('');
-  const [twoFactorVerified, setTwoFactorVerified] = useState(false);
-  const [authMode, setAuthMode] = useState<'login' | 'forgot'>('login');
-  const [forgotEmail, setForgotEmail] = useState('');
-  const [forgotLoading, setForgotLoading] = useState(false);
-  const [forgotSubmitted, setForgotSubmitted] = useState(false);
-  const [forgotMessage, setForgotMessage] = useState<string | null>(null);
-  const [forgotError, setForgotError] = useState<ApiError | string | null>(null);
+  useEffect(() => {
+    if (!authChecking && !admin) {
+      onNavigate?.('/');
+    }
+  }, [authChecking, admin, onNavigate]);
 
   // Dashboard Overview & Store Directory
   const [overview, setOverview] = useState<PlatformOverviewDto | null>(null);
@@ -286,55 +280,6 @@ export function PlatformAdminPage({
       loadStores(),
       targetId ? loadStoreDetails(targetId) : Promise.resolve(),
     ]);
-  };
-
-  const handleLogin = async (e: FormEvent) => {
-    e.preventDefault();
-    setError(null);
-    setTwoFactorVerified(false);
-    try {
-      const user = await platformApi.login({
-        email,
-        password,
-        twoFactorCode: twoFactorCode || undefined,
-      });
-      if (twoFactorCode.trim().length > 0) {
-        setTwoFactorVerified(true);
-        await new Promise(resolve => window.setTimeout(resolve, 650));
-      }
-      setTwoFactorVerified(false);
-      setAdmin(user);
-    } catch (err) {
-      setError(err as ApiError);
-    }
-  };
-
-  const handleForgotPassword = async (e: FormEvent) => {
-    e.preventDefault();
-    setForgotError(null);
-    const trimmed = forgotEmail.trim();
-    if (!trimmed || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmed)) {
-      setForgotError(
-        isAr ? 'أدخل بريداً إلكترونياً صالحاً.' : 'Please enter a valid email address.',
-      );
-      return;
-    }
-    setForgotLoading(true);
-    try {
-      const res = await platformApi.forgotPassword({ email: trimmed });
-      setForgotSubmitted(true);
-      setForgotMessage(
-        !isAr && res.message
-          ? res.message
-          : isAr
-            ? 'إذا كان هذا البريد مؤهلاً، فسيتم إرسال تعليمات إعادة تعيين كلمة المرور.'
-            : 'If this email is eligible, password reset instructions will be sent.',
-      );
-    } catch (err) {
-      setForgotError(err as ApiError);
-    } finally {
-      setForgotLoading(false);
-    }
   };
 
   const executeLifecycleAction = async (reason?: string, suspensionKind?: 1 | 2) => {
@@ -543,37 +488,20 @@ export function PlatformAdminPage({
 
   if (!admin) {
     return (
-      <PlatformAdminAuthCard
-        isAr={isAr}
-        authMode={authMode}
-        error={error}
-        email={email}
-        password={password}
-        twoFactorCode={twoFactorCode}
-        twoFactorStatus={twoFactorVerified ? 'success' : error ? 'error' : 'idle'}
-        forgotEmail={forgotEmail}
-        forgotLoading={forgotLoading}
-        forgotSubmitted={forgotSubmitted}
-        forgotMessage={forgotMessage}
-        forgotError={forgotError}
-        onEmailChange={setEmail}
-        onPasswordChange={setPassword}
-        onTwoFactorCodeChange={setTwoFactorCode}
-        onForgotEmailChange={setForgotEmail}
-        onLogin={handleLogin}
-        onForgotPassword={handleForgotPassword}
-        onSwitchToForgot={() => {
-          setError(null);
-          setForgotError(null);
-          setForgotSubmitted(false);
-          setForgotMessage(null);
-          setAuthMode('forgot');
-        }}
-        onBackToLogin={() => {
-          setForgotError(null);
-          setAuthMode('login');
-        }}
-      />
+      <div
+        role="status"
+        aria-live="polite"
+        className="flex min-h-[60vh] w-full flex-col items-center justify-center gap-3 px-4 py-16 text-sm text-muted-foreground"
+      >
+        <span>
+          {isAr
+            ? 'جارٍ تحويلك إلى صفحة تسجيل الدخول...'
+            : 'Redirecting to sign in...'}
+        </span>
+        <Button type="button" variant="outline" onClick={() => onNavigate?.('/')}>
+          {isAr ? 'الانتقال إلى تسجيل الدخول' : 'Go to Sign In'}
+        </Button>
+      </div>
     );
   }
 
@@ -663,7 +591,12 @@ export function PlatformAdminPage({
         onSelectSection={selectSection}
         onToggleLang={toggleLang}
         onRefresh={() => void refreshAll()}
-        onLogout={() => platformApi.logout().then(() => setAdmin(null))}
+        onLogout={() =>
+          platformApi.logout().then(() => {
+            setAdmin(null);
+            onNavigate?.('/');
+          })
+        }
       />
 
       {/* Full-width Hero banner */}

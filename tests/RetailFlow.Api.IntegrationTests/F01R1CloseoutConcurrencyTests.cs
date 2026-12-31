@@ -62,7 +62,11 @@ public sealed class F01R1CloseoutConcurrencyTests
         return (account.Id, store1.Id, store2.Id);
     }
 
-    private static async Task<Guid> SeedUserAsync(RetailFlowDbContext db, Guid storeId, string email)
+    private static async Task<Guid> SeedUserAsync(
+        RetailFlowDbContext db,
+        Guid storeId,
+        string email,
+        IdentityCategory identityCategory)
     {
         var userId = Guid.NewGuid();
         db.Users.Add(new RetailFlowIdentityUser
@@ -74,6 +78,7 @@ public sealed class F01R1CloseoutConcurrencyTests
             NormalizedEmail = email.ToUpperInvariant(),
             DisplayName = email,
             StoreId = storeId,
+            IdentityCategory = identityCategory,
             IsActive = true,
             EmailConfirmed = true,
             SecurityStamp = Guid.NewGuid().ToString("N"),
@@ -200,6 +205,7 @@ public sealed class F01R1CloseoutConcurrencyTests
 
     private static int GetCanonicalLockRank(string resource)
     {
+        if (resource.StartsWith("RetailFlow:IdentityEmail:", StringComparison.Ordinal)) return 0; // L0
         if (resource.StartsWith("RetailFlow:MerchantAccountLifecycle:", StringComparison.Ordinal)) return 1;
         if (resource.StartsWith("RetailFlow:MerchantAccountOwnerSet:", StringComparison.Ordinal)) return 2;
         if (resource.StartsWith("RetailFlow:MerchantAccountUser:", StringComparison.Ordinal)) return 3; // L2b
@@ -227,8 +233,8 @@ public sealed class F01R1CloseoutConcurrencyTests
 
         var (account1Id, store1Id, store2Id) = await SeedAccountAsync(db, "f01r1-sidefx-a");
         var (account2Id, account2StoreId, _) = await SeedAccountAsync(db, "f01r1-sidefx-b");
-        var owner1UserId = await SeedUserAsync(db, store1Id, "owner1@sidefx.test");
-        var owner2UserId = await SeedUserAsync(db, account2StoreId, "owner2@sidefx.test");
+        var owner1UserId = await SeedUserAsync(db, store1Id, "owner1@sidefx.test", IdentityCategory.StoreManager);
+        var owner2UserId = await SeedUserAsync(db, account2StoreId, "owner2@sidefx.test", IdentityCategory.StoreManager);
 
         IMerchantMembershipSystemProvisioning acctProv = new MerchantMembershipService(db, TimeProvider.System);
         IStoreMembershipSystemProvisioning storeProv = new StoreMembershipService(db, TimeProvider.System);
@@ -449,18 +455,28 @@ public sealed class F01R1CloseoutConcurrencyTests
             await tx.CommitAsync();
         }
 
-        // 16. Valid locked provisioning with existing human actor -> preserves human actor attribution.
+        // 16. Valid locked provisioning with existing human actor on a Store 2-scoped identity -> preserves human actor attribution.
+        var owner1Store2UserId = await SeedUserAsync(db, store2Id, "owner1-s2@sidefx.test", IdentityCategory.StoreManager);
         Guid createdSm2Id;
         await using (var tx = await db.Database.BeginTransactionAsync())
         {
+            var owner1Store2Email = await db.Users.AsNoTracking().Where(u => u.Id == owner1Store2UserId).Select(u => u.NormalizedEmail).SingleAsync();
             await AppLockResourceFactory.AcquireAsync(
-                db, tx, AppLockResourceFactory.MerchantAccountUser(account1Id, owner1UserId), AppLockMode.Exclusive, CancellationToken.None);
+                db, tx, AppLockResourceFactory.IdentityEmail(owner1Store2Email!), AppLockMode.Exclusive, CancellationToken.None);
+            await AppLockResourceFactory.AcquireAsync(
+                db, tx, AppLockResourceFactory.MerchantAccountOwnerSet(account1Id), AppLockMode.Exclusive, CancellationToken.None);
+            await AppLockResourceFactory.AcquireAsync(
+                db, tx, AppLockResourceFactory.MerchantAccountUser(account1Id, owner1Store2UserId), AppLockMode.Exclusive, CancellationToken.None);
             await AppLockResourceFactory.AcquireAsync(
                 db, tx, AppLockResourceFactory.StoreLifecycle(store2Id), AppLockMode.Exclusive, CancellationToken.None);
 
+            var parent1Store2Am = await acctProv.CreateForSystemProvisioningWithinLockedTransactionAsync(
+                tx.TransactionId, account1Id, owner1Store2UserId, MerchantAccountMembershipRole.Member, owner1UserId, "SeedS2", CancellationToken.None);
+            Assert.True(parent1Store2Am.Succeeded, parent1Store2Am.ErrorMessage);
+
             var okHuman = await storeProv.AssignForSystemProvisioningWithinLockedTransactionAsync(
-                new LockedStoreMembershipScope(parent1Am.Id, store2Id, null, tx.TransactionId),
-                account1Id, store2Id, parent1Am.Id, StoreMembershipRole.StoreManager, owner1UserId, reason: "HumanActor", CancellationToken.None);
+                new LockedStoreMembershipScope(parent1Store2Am.Value!.Id, store2Id, null, tx.TransactionId),
+                account1Id, store2Id, parent1Store2Am.Value!.Id, StoreMembershipRole.StoreManager, owner1UserId, reason: "HumanActor", CancellationToken.None);
             Assert.True(okHuman.Succeeded, okHuman.ErrorMessage);
             createdSm2Id = okHuman.Value!.Id;
             await tx.CommitAsync();
@@ -486,7 +502,7 @@ public sealed class F01R1CloseoutConcurrencyTests
         await seedDb.Database.MigrateAsync();
 
         var (accountId, store1Id, _) = await SeedAccountAsync(seedDb, "f01r1-h02");
-        var foUserId = await SeedUserAsync(seedDb, store1Id, "fo@h02auth.test");
+        var foUserId = await SeedUserAsync(seedDb, store1Id, "fo@h02auth.test", IdentityCategory.StoreManager);
 
         IMerchantMembershipSystemProvisioning acctProv = new MerchantMembershipService(seedDb, TimeProvider.System);
         var foAm = (await acctProv.CreateForSystemProvisioningAsync(
@@ -498,9 +514,12 @@ public sealed class F01R1CloseoutConcurrencyTests
         var rawToken = "inv-token-h02-canonical-order-test-123456";
         var tokenHash = System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(rawToken));
         var now = DateTimeOffset.UtcNow;
-        var invitation = MerchantInvitation.Create(
+        var invitation = MerchantInvitation.CreateStoreScoped(
             Guid.NewGuid(),
+            accountId,
             store1Id,
+            MerchantAccountMembershipRole.Member,
+            StoreMembershipRole.StoreManager,
             "newowner@h02auth.test",
             foUserId,
             tokenHash,
@@ -551,11 +570,11 @@ public sealed class F01R1CloseoutConcurrencyTests
             .ToList();
         Assert.NotEmpty(authLocks);
 
-        var prevRank = 0;
+        var prevRank = -1;
         foreach (var ev in authLocks)
         {
             var rank = GetCanonicalLockRank(ev.Resource);
-            Assert.True(rank > 0, $"Unexpected app lock resource: {ev.Resource}");
+            Assert.True(rank >= 0, $"Unexpected app lock resource: {ev.Resource}");
             Assert.True(
                 ev.Completed && ev.ReturnCode is >= 0,
                 $"App lock '{ev.Resource}' [{ev.Mode}] did not complete with return code >= 0 (Completed={ev.Completed}, ReturnCode={ev.ReturnCode}).");
@@ -566,7 +585,7 @@ public sealed class F01R1CloseoutConcurrencyTests
         }
 
         Assert.Equal(
-            new[] { 2, 3, 5 }, // L2 -> L2b -> L4
+            new[] { 0, 2, 3, 5 }, // L0 -> L2 -> L2b -> L4
             authLocks.Select(x => GetCanonicalLockRank(x.Resource)).Distinct().ToArray());
         Assert.All(authLocks, x => Assert.Equal("Exclusive", x.Mode));
         Assert.DoesNotContain(authLocks, x => x.Resource.StartsWith("RetailFlow:MerchantAccountMembership:", StringComparison.Ordinal));
@@ -586,9 +605,9 @@ public sealed class F01R1CloseoutConcurrencyTests
         await setupDb.Database.MigrateAsync();
 
         var (accountId, store1Id, _) = await SeedAccountAsync(setupDb, "f01r1-l3-mm");
-        var foUserId = await SeedUserAsync(setupDb, store1Id, "fo@l3mm.test");
-        var adminAUserId = await SeedUserAsync(setupDb, store1Id, "adminA@l3mm.test");
-        var adminBUserId = await SeedUserAsync(setupDb, store1Id, "adminB@l3mm.test");
+        var foUserId = await SeedUserAsync(setupDb, store1Id, "fo@l3mm.test", IdentityCategory.StoreManager);
+        var adminAUserId = await SeedUserAsync(setupDb, store1Id, "adminA@l3mm.test", IdentityCategory.StoreManager);
+        var adminBUserId = await SeedUserAsync(setupDb, store1Id, "adminB@l3mm.test", IdentityCategory.StoreManager);
 
         IMerchantMembershipSystemProvisioning acctProv = new MerchantMembershipService(setupDb, TimeProvider.System);
         var foAm = (await acctProv.CreateForSystemProvisioningAsync(accountId, foUserId, MerchantAccountMembershipRole.Owner, foUserId, "Seed", CancellationToken.None)).Value!;
@@ -710,9 +729,9 @@ public sealed class F01R1CloseoutConcurrencyTests
         await setupDb.Database.MigrateAsync();
 
         var (accountId, store1Id, _) = await SeedAccountAsync(setupDb, "f01r1-h03");
-        var foUserId = await SeedUserAsync(setupDb, store1Id, "fo@h03det.test");
-        var mgrUserId = await SeedUserAsync(setupDb, store1Id, "mgr@h03det.test");
-        var staffUserId = await SeedUserAsync(setupDb, store1Id, "staff@h03det.test");
+        var foUserId = await SeedUserAsync(setupDb, store1Id, "fo@h03det.test", IdentityCategory.StoreManager);
+        var mgrUserId = await SeedUserAsync(setupDb, store1Id, "mgr@h03det.test", IdentityCategory.StoreManager);
+        var staffUserId = await SeedUserAsync(setupDb, store1Id, "staff@h03det.test", IdentityCategory.StoreStaff);
 
         IMerchantMembershipSystemProvisioning acctProv = new MerchantMembershipService(setupDb, TimeProvider.System);
         IStoreMembershipSystemProvisioning storeProv = new StoreMembershipService(setupDb, TimeProvider.System);
@@ -815,7 +834,7 @@ public sealed class F01R1CloseoutConcurrencyTests
         // Phase 2: After real RevokeAsync has committed, stale StoreManager AssignAsync MUST fail closed.
         await using var staleDb = CreateDbContext(database.TargetConnectionString);
         var staleSvc = new StoreMembershipService(staleDb, TimeProvider.System, TestCurrentActorAccessor.ForUser(mgrUserId));
-        var extraUserId = await SeedUserAsync(staleDb, store1Id, "staff2@h03det.test");
+        var extraUserId = await SeedUserAsync(staleDb, store1Id, "staff2@h03det.test", IdentityCategory.StoreStaff);
         IMerchantMembershipSystemProvisioning staleAcctProv = new MerchantMembershipService(staleDb, TimeProvider.System);
         var extraAmId = (await staleAcctProv.CreateForSystemProvisioningAsync(accountId, extraUserId, MerchantAccountMembershipRole.Member, foUserId, "Seed", CancellationToken.None)).Value!.Id;
         var auditBeforeStale = await staleDb.MembershipAuditLogs.AsNoTracking().CountAsync();
@@ -839,7 +858,7 @@ public sealed class F01R1CloseoutConcurrencyTests
         await db.Database.MigrateAsync();
 
         var (_, store1Id, _) = await SeedAccountAsync(db, "f01r1-sysactor");
-        var realUserId = await SeedUserAsync(db, store1Id, "real@sysactor.test");
+        var realUserId = await SeedUserAsync(db, store1Id, "real@sysactor.test", IdentityCategory.StoreManager);
 
         // 1. Valid candidate actor returns candidate ID with null fallback reason.
         var (validActorId, validReason) = await SystemProvisioningActor.ResolveAuditActorAsync(

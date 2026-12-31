@@ -118,6 +118,30 @@ public sealed class MerchantMembershipService : IMerchantMembershipService, IMer
                 "CreateForSystemProvisioningWithinLockedTransactionAsync requires a transaction ID matching the active transaction.");
         }
 
+        // ADR-024 (v4.3.1 Fail-Closed L0): Verify BEFORE ResolveAuditActorAsync (zero side effects)
+        // that the caller-owned transaction holds the Exclusive L0 IdentityEmail lock for the
+        // target user's EXACT NormalizedEmail, acquired strictly before L1..L6 via TransactionLockCoordinator.
+        var targetNormalizedEmail = await _dbContext.Users
+            .AsNoTracking()
+            .Where(u => u.Id == userId)
+            .Select(u => u.NormalizedEmail)
+            .SingleOrDefaultAsync(cancellationToken);
+
+        if (_dbContext.Database.IsSqlServer() && !string.IsNullOrWhiteSpace(targetNormalizedEmail))
+        {
+            TransactionLockCoordinator.EnsureIdentityEmailLocked(currentTx.GetDbTransaction(), targetNormalizedEmail);
+            if (!await AppLockResourceFactory.IsTransactionLockHeldAsync(
+                    _dbContext,
+                    currentTx,
+                    AppLockResourceFactory.IdentityEmail(targetNormalizedEmail),
+                    requireExclusive: true,
+                    cancellationToken))
+            {
+                throw new InvalidOperationException(
+                    "CreateForSystemProvisioningWithinLockedTransactionAsync requires an Exclusive L0 IdentityEmail app lock for the target user's email.");
+            }
+        }
+
         if (role == MerchantAccountMembershipRole.Owner &&
             !await IsAppLockHeldAsync(
                 currentTx,
@@ -190,10 +214,47 @@ public sealed class MerchantMembershipService : IMerchantMembershipService, IMer
             : null;
         var activeTx = tx ?? _dbContext.Database.CurrentTransaction!;
 
+        var preReadEmail = await _dbContext.Users
+            .AsNoTracking()
+            .Where(u => u.Id == userId)
+            .Select(u => u.NormalizedEmail)
+            .SingleOrDefaultAsync(cancellationToken);
+
         try
         {
+            if (!ownsTx && !string.IsNullOrWhiteSpace(preReadEmail))
+            {
+                // Caller owns the transaction: enforce that L0 was acquired via TransactionLockCoordinator
+                // strictly before any L1..L6 lock. Never roll back a caller-owned transaction here.
+                if (_dbContext.Database.IsSqlServer())
+                {
+                    TransactionLockCoordinator.EnsureIdentityEmailLocked(activeTx.GetDbTransaction(), preReadEmail);
+                    if (!await AppLockResourceFactory.IsTransactionLockHeldAsync(
+                            _dbContext,
+                            activeTx,
+                            AppLockResourceFactory.IdentityEmail(preReadEmail),
+                            requireExclusive: true,
+                            cancellationToken))
+                    {
+                        throw new InvalidOperationException(
+                            "Missing required Exclusive L0 IdentityEmail app lock on caller-owned transaction.");
+                    }
+                }
+            }
+
             if (acquireLocks)
             {
+                // Canonical lock order: L0 IdentityEmail (Exclusive) -> L2 -> L2b.
+                if (ownsTx && !string.IsNullOrWhiteSpace(preReadEmail))
+                {
+                    await AppLockResourceFactory.AcquireAsync(
+                        _dbContext,
+                        activeTx,
+                        AppLockResourceFactory.IdentityEmail(preReadEmail),
+                        AppLockMode.Exclusive,
+                        cancellationToken);
+                }
+
                 if (role == MerchantAccountMembershipRole.Owner)
                 {
                     await AppLockResourceFactory.AcquireAsync(
@@ -219,6 +280,29 @@ public sealed class MerchantMembershipService : IMerchantMembershipService, IMer
                     AppLockResourceFactory.MerchantAccountUser(merchantAccountId, userId),
                     AppLockMode.Exclusive,
                     cancellationToken);
+            }
+
+            // ADR-024 Single-Company Exclusivity guard on every merchant membership creation.
+            var exclusivity = await IdentityExclusivityGuard.EnsureExistingUserMatchesMerchantMembershipAsync(
+                _dbContext,
+                userId,
+                merchantAccountId,
+                lockedNormalizedEmail: ownsTx ? preReadEmail : null,
+                expectedCategory: null,
+                requireNullStoreId: false,
+                requireEmailConfirmed: false,
+                cancellationToken);
+
+            if (!exclusivity.Succeeded)
+            {
+                if (ownsTx)
+                {
+                    await activeTx.RollbackAsync(CancellationToken.None);
+                }
+
+                return MembershipOperationResult<MerchantAccountMembership>.Failure(
+                    exclusivity.ErrorCode ?? "CrossCompanyIdentityConflict",
+                    exclusivity.ErrorMessage ?? "User is not eligible for a membership in this merchant account.");
             }
 
             if (enforceInteractiveActor)
@@ -632,7 +716,7 @@ public sealed class MerchantMembershipService : IMerchantMembershipService, IMer
             var meta = await _dbContext.MerchantAccountMemberships
                 .AsNoTracking()
                 .Where(m => m.Id == merchantAccountMembershipId)
-                .Select(m => new { m.MerchantAccountId, m.Role })
+                .Select(m => new { m.MerchantAccountId, m.UserId, m.Role })
                 .SingleOrDefaultAsync(cancellationToken);
 
             if (meta is null)
@@ -641,6 +725,12 @@ public sealed class MerchantMembershipService : IMerchantMembershipService, IMer
                     "NotFound",
                     "Merchant account membership was not found.");
             }
+
+            var preReadTargetEmail = await _dbContext.Users
+                .AsNoTracking()
+                .Where(u => u.Id == meta.UserId)
+                .Select(u => u.NormalizedEmail)
+                .SingleOrDefaultAsync(cancellationToken);
 
             var actorMembershipId = await _dbContext.MerchantAccountMemberships
                 .AsNoTracking()
@@ -660,6 +750,67 @@ public sealed class MerchantMembershipService : IMerchantMembershipService, IMer
                 ? await _dbContext.Database.BeginTransactionAsync(cancellationToken)
                 : null;
             var activeTx = tx ?? _dbContext.Database.CurrentTransaction!;
+
+            // Canonical lock order: L0 IdentityEmail (Exclusive) -> L2 -> L3.
+            // Revoke/Suspend/Reactivate govern company exclusivity, so they MUST serialize on L0
+            // with invitation acceptance and membership creation.
+            if (!string.IsNullOrWhiteSpace(preReadTargetEmail))
+            {
+                if (ownsTx)
+                {
+                    try
+                    {
+                        await AppLockResourceFactory.AcquireAsync(
+                            _dbContext,
+                            activeTx,
+                            AppLockResourceFactory.IdentityEmail(preReadTargetEmail),
+                            AppLockMode.Exclusive,
+                            cancellationToken);
+                    }
+                    catch (AppLockAcquisitionException ex)
+                    {
+                        await activeTx.RollbackAsync(CancellationToken.None);
+                        return MembershipOperationResult<MerchantAccountMembership>.Failure(
+                            ex.IsTimeout ? "IdentityLockTimeout" : "ConcurrencyConflict",
+                            "Could not acquire identity lock. Please retry.");
+                    }
+                }
+                else if (_dbContext.Database.IsSqlServer())
+                {
+                    // Never roll back a caller-owned transaction; fail explicitly if L0 was not acquired first.
+                    TransactionLockCoordinator.EnsureIdentityEmailLocked(activeTx.GetDbTransaction(), preReadTargetEmail);
+                    if (!await AppLockResourceFactory.IsTransactionLockHeldAsync(
+                            _dbContext,
+                            activeTx,
+                            AppLockResourceFactory.IdentityEmail(preReadTargetEmail),
+                            requireExclusive: true,
+                            cancellationToken))
+                    {
+                        throw new InvalidOperationException(
+                            "Missing required Exclusive L0 IdentityEmail app lock on caller-owned transaction.");
+                    }
+                }
+            }
+
+            // Re-read target user's NormalizedEmail after L0 lock to detect concurrent email changes.
+            var lockedTargetEmail = await _dbContext.Users
+                .AsNoTracking()
+                .Where(u => u.Id == meta.UserId)
+                .Select(u => u.NormalizedEmail)
+                .SingleOrDefaultAsync(cancellationToken);
+
+            if (!string.Equals(lockedTargetEmail, preReadTargetEmail, StringComparison.Ordinal))
+            {
+                if (ownsTx)
+                {
+                    await activeTx.RollbackAsync(CancellationToken.None);
+                    continue;
+                }
+
+                return MembershipOperationResult<MerchantAccountMembership>.Failure(
+                    "ConcurrencyConflict",
+                    "Target user's email changed concurrently. Retry the operation.");
+            }
 
             // L2 before L3 (strict canonical order; L3 locks sorted by GUID to prevent L3<->L3 deadlocks).
             var heldOwnerSetLock = forceOwnerSetLock || meta.Role == MerchantAccountMembershipRole.Owner;

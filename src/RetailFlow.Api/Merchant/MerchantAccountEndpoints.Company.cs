@@ -3,6 +3,7 @@ using System.Security.Claims;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.EntityFrameworkCore;
 
+using RetailFlow.Application.Identity;
 using RetailFlow.Application.Stores;
 using RetailFlow.Domain.Identity;
 using RetailFlow.Domain.Stores;
@@ -214,7 +215,79 @@ public static partial class MerchantAccountEndpoints
                 ? TypedResults.Ok(result.Value)
                 : MapCompanyError(result.ErrorCode, result.ErrorMessage);
         });
+
+        // F01B-09 (2026-12-30 Owner Decision): Founding Owner -> StoreManager store-scoped invitations.
+        group.MapPost("/stores/{storeId:guid}/manager-invitations", async Task<IResult> (
+            Guid merchantAccountId,
+            Guid storeId,
+            InviteStoreManagerHttpRequest request,
+            ClaimsPrincipal user,
+            IMerchantAccountInvitationService invitationService,
+            CancellationToken ct) =>
+        {
+            if (!Guid.TryParse(user.FindFirstValue(ClaimTypes.NameIdentifier), out var actorId) || actorId == Guid.Empty)
+            {
+                return TypedResults.Forbid();
+            }
+
+            var result = await invitationService.CreateAsync(
+                merchantAccountId,
+                actorId,
+                new CreateMerchantAccountInvitationRequest(
+                    Email: request.Email,
+                    Scope: MerchantInvitationScope.Store,
+                    MerchantAccountRole: MerchantAccountMembershipRole.Member,
+                    StoreId: storeId,
+                    StoreMembershipRole: StoreMembershipRole.StoreManager),
+                ct);
+
+            return result.Succeeded
+                ? TypedResults.Created(
+                    $"/api/merchant-accounts/{merchantAccountId}/stores/{storeId}/manager-invitations/{result.Value!.Invitation.Id}",
+                    result.Value.Invitation)
+                : MapCompanyError(result.ErrorCode, result.ErrorMessage);
+        });
+
+        group.MapPost("/stores/{storeId:guid}/manager-invitations/{invitationId:guid}/resend", async Task<IResult> (
+            Guid merchantAccountId,
+            Guid storeId,
+            Guid invitationId,
+            ClaimsPrincipal user,
+            IMerchantAccountInvitationService invitationService,
+            CancellationToken ct) =>
+        {
+            if (!Guid.TryParse(user.FindFirstValue(ClaimTypes.NameIdentifier), out var actorId) || actorId == Guid.Empty)
+            {
+                return TypedResults.Forbid();
+            }
+
+            var result = await invitationService.ResendAsync(merchantAccountId, invitationId, actorId, ct);
+            return result.Succeeded
+                ? TypedResults.Ok(result.Value!.Invitation)
+                : MapCompanyError(result.ErrorCode, result.ErrorMessage);
+        });
+
+        group.MapPost("/stores/{storeId:guid}/manager-invitations/{invitationId:guid}/revoke", async Task<IResult> (
+            Guid merchantAccountId,
+            Guid storeId,
+            Guid invitationId,
+            ClaimsPrincipal user,
+            IMerchantAccountInvitationService invitationService,
+            CancellationToken ct) =>
+        {
+            if (!Guid.TryParse(user.FindFirstValue(ClaimTypes.NameIdentifier), out var actorId) || actorId == Guid.Empty)
+            {
+                return TypedResults.Forbid();
+            }
+
+            var result = await invitationService.RevokeAsync(merchantAccountId, invitationId, actorId, ct);
+            return result.Succeeded
+                ? TypedResults.NoContent()
+                : MapCompanyError(result.ErrorCode, result.ErrorMessage);
+        });
     }
+
+    public sealed record InviteStoreManagerHttpRequest(string Email);
 
     private static IResult MapCompanyError(string? errorCode, string? errorMessage) => errorCode switch
     {

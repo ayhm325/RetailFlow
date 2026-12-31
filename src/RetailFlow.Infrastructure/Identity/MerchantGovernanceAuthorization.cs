@@ -27,7 +27,8 @@ internal static class MerchantGovernanceAuthorization
         Guid? FoundingOwnerMembershipId,
         Guid? ActorMembershipId,
         MerchantAccountMembershipRole? ActorRole,
-        MembershipStatus? ActorStatus)
+        MembershipStatus? ActorStatus,
+        bool IsActorUserActive = true)
     {
         public bool IsActiveAccount => AccountStatus == MerchantAccountStatus.Active;
 
@@ -35,6 +36,7 @@ internal static class MerchantGovernanceAuthorization
 
         public bool IsMerchantAccountOwner =>
             IsActiveAccount &&
+            IsActorUserActive &&
             ActorStatus == MembershipStatus.Active &&
             ActorRole == MerchantAccountMembershipRole.Owner;
 
@@ -51,6 +53,10 @@ internal static class MerchantGovernanceAuthorization
         Guid actorUserId,
         CancellationToken cancellationToken)
     {
+        var isActorUserActive = await dbContext.Users
+            .AsNoTracking()
+            .AnyAsync(u => u.Id == actorUserId && u.IsActive, cancellationToken);
+
         var row = await dbContext.MerchantAccounts
             .AsNoTracking()
             .Where(ma => ma.Id == merchantAccountId)
@@ -72,7 +78,8 @@ internal static class MerchantGovernanceAuthorization
                 row.FoundingOwnerMembershipId,
                 row.Membership?.Id,
                 row.Membership?.Role,
-                row.Membership?.Status);
+                row.Membership?.Status,
+                isActorUserActive);
     }
 
     public static Task<bool> HasActiveStoreManagerAccessAsync(

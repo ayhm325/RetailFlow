@@ -66,6 +66,13 @@ public interface IMerchantAccountInvitationService
         Guid actorUserId,
         CancellationToken cancellationToken);
 
+    Task<MembershipOperationResult<MerchantAccountInvitationSummary>> RevokeStoreInvitationAsync(
+        Guid merchantAccountId,
+        Guid expectedStoreId,
+        Guid invitationId,
+        Guid actorUserId,
+        CancellationToken cancellationToken);
+
     Task<MembershipOperationResult<MerchantInvitationAcceptanceResult>> AcceptForExistingUserAsync(
         string rawToken,
         Guid inviteeUserId,

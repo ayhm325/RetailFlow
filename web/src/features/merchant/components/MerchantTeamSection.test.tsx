@@ -58,16 +58,14 @@ describe('MerchantTeamSection', () => {
           ],
         });
       }
-      if (url.endsWith('/api/stores/demo/merchant/team/staff') && method === 'POST') {
+      if (url.endsWith('/api/stores/demo/merchant/team/invitations') && method === 'POST') {
         return mockJson({
-          id: 'sm-staff-2',
-          merchantAccountId: 'acc-1',
-          storeId: 'store-1',
-          merchantAccountMembershipId: 'mam-new-1',
-          role: 'StoreStaff',
-          status: 'Active',
+          id: 'inv-staff-1',
+          intendedEmail: 'newstaff@demo.test',
+          status: 'Pending',
           createdAtUtc: '2026-12-30T10:00:00Z',
-        });
+          expiresAtUtc: '2027-01-06T10:00:00Z',
+        }, 201);
       }
       if (url.endsWith('/api/stores/demo/merchant/team/staff/sm-staff-1/suspend') && method === 'POST') {
         return Promise.resolve(new Response(null, { status: 204 }));
@@ -88,17 +86,17 @@ describe('MerchantTeamSection', () => {
     await waitFor(() => expect(screen.getByText('Tariq Manager')).toBeTruthy());
     expect(screen.getByText('Lina Staff')).toBeTruthy();
 
-    // Manager sees Add Staff form and Remove button
-    fireEvent.change(screen.getByLabelText('عضو متاح من الشركة'), {
-      target: { value: 'mam-new-1' },
+    // Manager sees StoreStaff Invitation form and Remove button
+    fireEvent.change(screen.getByLabelText('البريد الإلكتروني للموظف'), {
+      target: { value: 'newstaff@demo.test' },
     });
-    fireEvent.click(screen.getByRole('button', { name: 'إضافة موظف' }));
+    fireEvent.click(screen.getByRole('button', { name: 'إرسال دعوة موظف' }));
 
     await waitFor(() =>
       expect(
         fetchMock.mock.calls.some(
           c =>
-            String(c[0]).endsWith('/api/stores/demo/merchant/team/staff') &&
+            String(c[0]).endsWith('/api/stores/demo/merchant/team/invitations') &&
             (c[1] as RequestInit)?.method === 'POST',
         ),
       ).toBe(true),

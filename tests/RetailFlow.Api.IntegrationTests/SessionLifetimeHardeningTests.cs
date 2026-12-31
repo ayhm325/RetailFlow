@@ -69,7 +69,7 @@ public sealed class SessionLifetimeHardeningTests : IClassFixture<CatalogSqlTest
         var suffix = Guid.NewGuid().ToString("N")[..8];
         var slug = $"sess-{suffix}";
         await using var scope = factory.Services.CreateAsyncScope();
-        var platform = scope.ServiceProvider.GetRequiredService<IPlatformStoreService>();
+        var platform = await F01bTestActorHelper.CreateAuthenticatedPlatformStoreServiceAsync(scope.ServiceProvider);
         var store = await platform.CreateStoreAsync(
             new CreateStoreCommand("Session Store", slug, StoreType.OnlineOnly, "JOD", "Asia/Amman", true, false),
             CancellationToken.None);
@@ -155,6 +155,7 @@ public sealed class SessionLifetimeHardeningTests : IClassFixture<CatalogSqlTest
                     Email = email,
                     DisplayName = "Abs Admin",
                     StoreId = null,
+                    IdentityCategory = IdentityCategory.PlatformAdmin,
                     IsActive = true,
                     EmailConfirmed = true,
                     CreatedAtUtc = clock.GetUtcNow()

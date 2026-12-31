@@ -13,7 +13,6 @@ import { AppPreferencesProvider } from '@/lib/i18n';
 import { useAppPreferences } from '@/lib/app-preferences';
 import { isGenericStorefront } from '@/lib/store-brand';
 import { usePlatformConsoleTheme } from '@/lib/use-platform-console-theme';
-import { PortalPage } from '@/features/portal/pages/PortalPage';
 import { useStoreSession } from '@/state/store-session';
 import { useSpaRouter } from './router';
 
@@ -43,6 +42,9 @@ const PlatformAdminPage = lazy(() =>
 );
 const StoreAuthPage = lazy(() =>
   import('@/features/auth/pages/StoreAuthPage').then(m => ({ default: m.StoreAuthPage }))
+);
+const PortalLoginPage = lazy(() =>
+  import('@/features/auth/pages/PortalLoginPage').then(m => ({ default: m.PortalLoginPage }))
 );
 const AcceptInvitationPage = lazy(() =>
   import('@/features/auth/pages/AcceptInvitationPage').then(m => ({ default: m.AcceptInvitationPage }))
@@ -188,8 +190,6 @@ function AppShell() {
           />
         )}
 
-        {route.kind === 'portal' && <PortalPage onNavigate={navigate} />}
-
         <RouteErrorBoundary resetKey={pathname} isAr={isAr}>
           <Suspense
             fallback={
@@ -244,6 +244,10 @@ function AppShell() {
               user={session.user}
               onNavigate={navigate}
             />
+          )}
+
+          {(route.kind === 'portal' || route.kind === 'portal-login') && (
+            <PortalLoginPage onNavigate={navigate} />
           )}
 
           {route.kind === 'store-auth' && (

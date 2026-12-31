@@ -117,6 +117,19 @@ public sealed class RetailFlowExceptionHandler : IExceptionHandler
                 isWarning: true);
         }
 
+        if (exception is AmbiguousIdentityLookupException ambiguousEx)
+        {
+            return await WriteProblemDetailsAsync(
+                httpContext,
+                exception,
+                StatusCodes.Status409Conflict,
+                "Ambiguous Identity Lookup",
+                ambiguousEx.Message,
+                "ambiguous_identity_lookup",
+                traceId,
+                isWarning: true);
+        }
+
         if (exception is OrderIdempotencyPayloadMismatchException)
         {
             return await WriteProblemDetailsAsync(
@@ -241,6 +254,19 @@ public sealed class RetailFlowExceptionHandler : IExceptionHandler
                 identityEx.IsConflict ? "Conflict" : "Validation Failed",
                 identityEx.Message,
                 identityEx.IsConflict ? "identity_conflict" : "validation_error",
+                traceId,
+                isWarning: true);
+        }
+
+        if (exception is UnauthorizedAccessException)
+        {
+            return await WriteProblemDetailsAsync(
+                httpContext,
+                exception,
+                StatusCodes.Status403Forbidden,
+                "Forbidden",
+                "You are not authorized to perform this operation.",
+                "forbidden",
                 traceId,
                 isWarning: true);
         }

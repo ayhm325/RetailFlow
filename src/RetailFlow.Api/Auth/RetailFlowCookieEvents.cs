@@ -241,15 +241,24 @@ public sealed class RetailFlowCookieEvents : CookieAuthenticationEvents
     {
         var storeIdClaim = principal.FindFirstValue("store_id");
         var hasStoreClaim = Guid.TryParse(storeIdClaim, out var claimStoreId);
+        var accountIdClaim = principal.FindFirstValue("merchant_account_id");
+        var hasAccountClaim = Guid.TryParse(accountIdClaim, out var claimAccountId);
 
         if (currentScope.ScopeType == IdentityScopeType.Store)
         {
             return hasStoreClaim && claimStoreId == currentScope.StoreId;
         }
 
+        if (currentScope.ScopeType == IdentityScopeType.Company)
+        {
+            return !hasStoreClaim &&
+                   hasAccountClaim &&
+                   claimAccountId == currentScope.MerchantAccountId;
+        }
+
         if (currentScope.ScopeType == IdentityScopeType.Platform)
         {
-            return !hasStoreClaim;
+            return !hasStoreClaim && !hasAccountClaim;
         }
 
         return false;

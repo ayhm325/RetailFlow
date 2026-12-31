@@ -1,3 +1,4 @@
+using RetailFlow.Api.IntegrationTests.Helpers;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -58,7 +59,7 @@ public sealed class Stage2MembershipProvisioningConsistencyTests : IClassFixture
             storeId = createdStoreId;
 
             var auth = scope.ServiceProvider.GetRequiredService<IAuthService>();
-            var created = await auth.CreateMerchantOwnerAsync(
+            var created = await TestIdentityProvisioner.CreateMerchantOwnerAsync(scope.ServiceProvider,
                 storeId,
                 new CreateMerchantUserCommand($"sys-{Guid.NewGuid():N}@prov.test", "Owner Sys", "Str0ngPassphrase!2026"),
                 actor: null,
@@ -121,6 +122,7 @@ public sealed class Stage2MembershipProvisioningConsistencyTests : IClassFixture
             {
                 Id = realActorId,
                 StoreId = null,
+                IdentityCategory = IdentityCategory.PlatformAdmin,
                 UserName = realActorId.ToString("N"),
                 NormalizedUserName = realActorId.ToString("N").ToUpperInvariant(),
                 Email = $"actor-{Guid.NewGuid():N}@prov.test",
@@ -134,7 +136,7 @@ public sealed class Stage2MembershipProvisioningConsistencyTests : IClassFixture
             await db.SaveChangesAsync();
 
             var auth = scope.ServiceProvider.GetRequiredService<IAuthService>();
-            var created = await auth.CreateMerchantOwnerAsync(
+            var created = await TestIdentityProvisioner.CreateMerchantOwnerAsync(scope.ServiceProvider,
                 storeId,
                 new CreateMerchantUserCommand($"tgt-{Guid.NewGuid():N}@prov.test", "Target Owner", "Str0ngPassphrase!2026"),
                 new RetailFlow.Application.Stores.PlatformAuditActor(realActorId, "actor@prov.test", "corr-1", "127.0.0.1"),
@@ -193,6 +195,7 @@ public sealed class Stage2MembershipProvisioningConsistencyTests : IClassFixture
         {
             Id = userId,
             StoreId = storeId,
+            IdentityCategory = IdentityCategory.StoreManager,
             UserName = userId.ToString("N"),
             NormalizedUserName = userId.ToString("N").ToUpperInvariant(),
             Email = "revoked@prov.test",
@@ -244,6 +247,7 @@ public sealed class Stage2MembershipProvisioningConsistencyTests : IClassFixture
             {
                 Id = uid,
                 StoreId = storeId,
+                IdentityCategory = IdentityCategory.StoreManager,
                 UserName = uid.ToString("N"),
                 NormalizedUserName = uid.ToString("N").ToUpperInvariant(),
                 Email = $"{uid:N}@prov.test",

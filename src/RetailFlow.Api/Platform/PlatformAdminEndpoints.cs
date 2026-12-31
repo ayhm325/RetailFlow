@@ -290,8 +290,8 @@ public static partial class PlatformAdminEndpoints
                 return errorResult!;
             }
 
-            var suspensionKind = body?.SuspensionKind ?? StoreSuspensionKind.Temporary;
-            if (suspensionKind is not (StoreSuspensionKind.Temporary or StoreSuspensionKind.Security))
+            // F01B-10: Require explicit SuspensionKind (Temporary or Security); never silently default to Temporary.
+            if (body?.SuspensionKind is not (StoreSuspensionKind.Temporary or StoreSuspensionKind.Security))
             {
                 return TypedResults.Problem(
                     title: "Invalid suspension kind",
@@ -299,6 +299,8 @@ public static partial class PlatformAdminEndpoints
                     statusCode: StatusCodes.Status400BadRequest,
                     extensions: new Dictionary<string, object?> { ["code"] = "invalid_suspension_kind" });
             }
+
+            var suspensionKind = body.SuspensionKind.Value;
 
             var actor = ExtractAuditActor(httpContext, user);
             var ok = await platformService.SuspendStoreAsync(storeId, actor, reason, suspensionKind, ct);
@@ -384,66 +386,33 @@ public static partial class PlatformAdminEndpoints
             return MapGovernanceResult(status);
         });
 
-        group.MapPost("/{storeId:guid}/invitations", async Task<IResult> (
-            Guid storeId,
-            CreateMerchantInvitationCommand command,
-            HttpContext httpContext,
-            ClaimsPrincipal user,
-            IPlatformStoreService platformService,
-            ILoggerFactory loggerFactory,
-            CancellationToken ct) =>
+        // F01B-09 (2026-12-30 Owner Decision): Legacy Merchant Owner invitation creation and resend are retired.
+        // Initial Founding Owner invitations must use /api/platform/merchant-accounts (MerchantAccountInvitationService).
+        // GET and /revoke remain available transitionally for cleanup of existing pending legacy rows.
+        group.MapPost("/{storeId:guid}/invitations", (HttpContext httpContext) =>
         {
-            var actorIdClaim = user.FindFirstValue(ClaimTypes.NameIdentifier);
-            if (!Guid.TryParse(actorIdClaim, out var actorUserId) || actorUserId == Guid.Empty)
-            {
-                return TypedResults.Forbid();
-            }
-
-            var actor = ExtractAuditActor(httpContext, user);
-            var invitation = await platformService.CreateMerchantInvitationAsync(
-                storeId,
-                actorUserId,
-                command,
-                actor,
-                ct);
-            if (invitation is null)
-            {
-                return TypedResults.NotFound();
-            }
-
-            loggerFactory.CreateLogger("RetailFlow.Audit.Platform")
-                .LogInformation(
-                    "Audit: MerchantInvitationCreated StoreId={StoreId} InvitationId={InvitationId} InvitedBy={InvitedBy}",
-                    storeId,
-                    invitation.Id,
-                    actorUserId);
-
-            return TypedResults.Created($"/api/platform/stores/{storeId}/invitations/{invitation.Id}", invitation);
+            httpContext.Response.Headers.CacheControl = "no-store";
+            return TypedResults.Problem(
+                title: "Legacy merchant owner invitation disabled",
+                detail: "Legacy store-level Merchant Owner invitations are permanently disabled. Use /api/platform/merchant-accounts to invite a Founding Owner.",
+                statusCode: StatusCodes.Status410Gone,
+                extensions: new Dictionary<string, object?>
+                {
+                    ["code"] = "LEGACY_MERCHANT_OWNER_INVITATION_DISABLED"
+                });
         });
 
-        group.MapPost("/{storeId:guid}/invitations/{invitationId:guid}/resend", async Task<IResult> (
-            Guid storeId,
-            Guid invitationId,
-            HttpContext httpContext,
-            ClaimsPrincipal user,
-            IPlatformStoreService platformService,
-            ILoggerFactory loggerFactory,
-            CancellationToken ct) =>
+        group.MapPost("/{storeId:guid}/invitations/{invitationId:guid}/resend", (HttpContext httpContext) =>
         {
-            var actor = ExtractAuditActor(httpContext, user);
-            var invitation = await platformService.ResendMerchantInvitationAsync(storeId, invitationId, actor, ct);
-            if (invitation is null)
-            {
-                return TypedResults.NotFound();
-            }
-
-            loggerFactory.CreateLogger("RetailFlow.Audit.Platform")
-                .LogInformation(
-                    "Audit: MerchantInvitationResent StoreId={StoreId} InvitationId={InvitationId}",
-                    storeId,
-                    invitationId);
-
-            return TypedResults.Ok(invitation);
+            httpContext.Response.Headers.CacheControl = "no-store";
+            return TypedResults.Problem(
+                title: "Legacy merchant owner invitation resend disabled",
+                detail: "Resending legacy store-level Merchant Owner invitations is permanently disabled.",
+                statusCode: StatusCodes.Status410Gone,
+                extensions: new Dictionary<string, object?>
+                {
+                    ["code"] = "LEGACY_MERCHANT_OWNER_INVITATION_DISABLED"
+                });
         });
 
         group.MapPost("/{storeId:guid}/invitations/{invitationId:guid}/revoke", async Task<IResult> (

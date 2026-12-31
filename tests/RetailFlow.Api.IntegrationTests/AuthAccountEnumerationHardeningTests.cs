@@ -156,6 +156,12 @@ public sealed class AuthAccountEnumerationHardeningTests : IClassFixture<Catalog
             Email = email,
             DisplayName = $"{roleName} User",
             StoreId = storeId,
+            IdentityCategory = roleName switch
+            {
+                IdentityRoleNames.PlatformAdmin => IdentityCategory.PlatformAdmin,
+                IdentityRoleNames.MerchantOwner => IdentityCategory.StoreManager,
+                _ => IdentityCategory.Customer
+            },
             IsActive = isActive,
             EmailConfirmed = true,
             CreatedAtUtc = DateTimeOffset.UtcNow
@@ -277,7 +283,7 @@ public sealed class AuthAccountEnumerationHardeningTests : IClassFixture<Catalog
             Assert.Equal(HttpStatusCode.OK, customerOk.StatusCode);
 
             using var merchantClient = CreateClient(factory);
-            using var merchantOk = await merchantClient.PostAsJsonAsync(loginUrl, new LoginCommand(merchantEmail, validPass));
+            using var merchantOk = await merchantClient.PostAsJsonAsync($"/api/stores/{store.Slug}/merchant/auth/login", new LoginCommand(merchantEmail, validPass));
             Assert.Equal(HttpStatusCode.OK, merchantOk.StatusCode);
         }
         finally

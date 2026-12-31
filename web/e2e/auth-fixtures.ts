@@ -92,11 +92,12 @@ function ensureAuthDir(filePath: string) {
 export async function authenticateMerchant(page: Page, saveStorageState = false): Promise<string> {
   const cfg = getMerchantE2EConfig();
   await page.goto(`/s/${encodeURIComponent(cfg.storeSlug)}/auth`);
+  await page.getByTestId('login-account-type-team').click();
   await page.locator('input[type="email"]').first().fill(cfg.email);
   await page.locator('input[type="password"]').first().fill(cfg.password);
 
   const loginRespPromise = page.waitForResponse(
-    r => r.url().includes(`/api/stores/${cfg.storeSlug}/auth/login`) && r.request().method() === 'POST',
+    r => r.url().includes(`/api/stores/${cfg.storeSlug}/merchant/auth/login`) && r.request().method() === 'POST',
   );
   await page.locator('button[type="submit"]').first().click();
   const loginResp = await loginRespPromise;
@@ -129,6 +130,12 @@ export async function authenticateMerchant(page: Page, saveStorageState = false)
 export async function authenticatePlatformAdmin(page: Page, saveStorageState = false): Promise<void> {
   const cfg = getPlatformAdminE2EConfig();
   await page.goto('/platform/auth');
+  const platformAdminOption = page.getByRole('radio', {
+    name: /Platform Admin|أدمن المنصة/i,
+  });
+  await expect(platformAdminOption).toBeVisible({ timeout: 15_000 });
+  await platformAdminOption.click();
+  await expect(platformAdminOption).toHaveAttribute('aria-checked', 'true');
   await page.locator('input[type="email"]').first().fill(cfg.email);
   await page.locator('input[type="password"]').first().fill(cfg.password);
   const codeSlotInput = page.locator('input[autocomplete="one-time-code"], input[inputmode="numeric"]').first();

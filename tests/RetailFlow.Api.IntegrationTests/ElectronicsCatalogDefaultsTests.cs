@@ -27,7 +27,8 @@ public sealed class ElectronicsCatalogDefaultsTests : IClassFixture<CatalogSqlTe
     {
         await using var db = _fixture.CreateDbContext();
         var dataProtection = DataProtectionProvider.Create("RetailFlow.Tests");
-        var platformService = new PlatformStoreService(db, dataProtection);
+        var adminId = await F01bTestActorHelper.EnsureActivePlatformAdminAsync(db);
+        var platformService = new PlatformStoreService(db, dataProtection, new PlatformAuditLogService(db, TimeProvider.System), TestCurrentActorAccessor.ForPlatformAdmin(adminId));
 
         var slug = $"blank-{Guid.NewGuid():N}"[..20];
         var created = await platformService.CreateStoreAsync(
@@ -92,7 +93,8 @@ public sealed class ElectronicsCatalogDefaultsTests : IClassFixture<CatalogSqlTe
     {
         await using var db = _fixture.CreateDbContext();
         var dataProtection = DataProtectionProvider.Create("RetailFlow.Tests");
-        var platformService = new PlatformStoreService(db, dataProtection);
+        var adminId = await F01bTestActorHelper.EnsureActivePlatformAdminAsync(db);
+        var platformService = new PlatformStoreService(db, dataProtection, new PlatformAuditLogService(db, TimeProvider.System), TestCurrentActorAccessor.ForPlatformAdmin(adminId));
 
         var slug = $"partial-{Guid.NewGuid():N}"[..20];
         var created = await platformService.CreateStoreAsync(
@@ -303,7 +305,8 @@ public sealed class ElectronicsCatalogDefaultsTests : IClassFixture<CatalogSqlTe
     private static async Task<PlatformStoreDto> CreateBlankStoreAsync(RetailFlow.Infrastructure.Persistence.RetailFlowDbContext db, string prefix)
     {
         var dataProtection = DataProtectionProvider.Create("RetailFlow.Tests");
-        var platformService = new PlatformStoreService(db, dataProtection);
+        var adminId = await F01bTestActorHelper.EnsureActivePlatformAdminAsync(db);
+        var platformService = new PlatformStoreService(db, dataProtection, new PlatformAuditLogService(db, TimeProvider.System), F01bTestActorHelper.ForPlatformAdmin(adminId));
         var slug = $"{prefix}-{Guid.NewGuid():N}"[..20];
         return await platformService.CreateStoreAsync(
             new CreateStoreCommand(

@@ -404,7 +404,7 @@ public sealed class SavedOrderViewsSqlAndSecurityTests : IClassFixture<CatalogSq
 
             // 2. Customer role -> 403
             using var customerClient = CreateHostClient(factory);
-            await SignInAsync(customerClient, storeA.Slug, customerEmail, password);
+            await SignInAsync(customerClient, storeA.Slug, customerEmail, password, isMerchant: false);
             var custRes = await customerClient.GetAsync($"/api/stores/{storeA.Slug}/merchant/orders/saved-views");
             Assert.Equal(HttpStatusCode.Forbidden, custRes.StatusCode);
 
@@ -569,6 +569,9 @@ public sealed class SavedOrderViewsSqlAndSecurityTests : IClassFixture<CatalogSq
             Email = email,
             DisplayName = $"{roleName} User",
             StoreId = storeId,
+            IdentityCategory = roleName == IdentityRoleNames.MerchantOwner
+                ? IdentityCategory.StoreManager
+                : IdentityCategory.Customer,
             IsActive = true,
             EmailConfirmed = true,
             CreatedAtUtc = DateTimeOffset.UtcNow
@@ -584,9 +587,12 @@ public sealed class SavedOrderViewsSqlAndSecurityTests : IClassFixture<CatalogSq
         return (userId, email);
     }
 
-    private static async Task SignInAsync(HttpClient client, string storeSlug, string email, string password)
+    private static async Task SignInAsync(HttpClient client, string storeSlug, string email, string password, bool isMerchant = true)
     {
-        using var loginReq = new HttpRequestMessage(HttpMethod.Post, $"/api/stores/{storeSlug}/auth/login");
+        var route = isMerchant
+            ? $"/api/stores/{storeSlug}/merchant/auth/login"
+            : $"/api/stores/{storeSlug}/auth/login";
+        using var loginReq = new HttpRequestMessage(HttpMethod.Post, route);
         loginReq.Headers.Add("X-CSRF", "1");
         loginReq.Content = JsonContent.Create(new
         {

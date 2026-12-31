@@ -1,3 +1,4 @@
+using RetailFlow.Api.IntegrationTests.Helpers;
 using System.Collections.Concurrent;
 using System.Net;
 using System.Net.Http.Json;
@@ -118,7 +119,7 @@ public sealed class MerchantAuditLoggingTests : IClassFixture<CatalogSqlTestFixt
             await using (var seedScope = factory.Services.CreateAsyncScope())
             {
                 var authService = seedScope.ServiceProvider.GetRequiredService<IAuthService>();
-                var createdMerchant = await authService.CreateMerchantOwnerAsync(
+                var createdMerchant = await TestIdentityProvisioner.CreateMerchantOwnerAsync(seedScope.ServiceProvider,
                     store.Id,
                     new CreateMerchantUserCommand(merchantEmail, "Audit Merchant", merchantPass),
                     CancellationToken.None);
@@ -130,7 +131,7 @@ public sealed class MerchantAuditLoggingTests : IClassFixture<CatalogSqlTestFixt
             merchantClient.DefaultRequestHeaders.Add("X-CSRF", "1");
 
             using var loginResp = await merchantClient.PostAsJsonAsync(
-                $"/api/stores/{store.Slug}/auth/login",
+                $"/api/stores/{store.Slug}/merchant/auth/login",
                 new LoginCommand(merchantEmail, merchantPass));
             Assert.Equal(HttpStatusCode.OK, loginResp.StatusCode);
 

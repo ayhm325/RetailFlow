@@ -1,3 +1,4 @@
+using RetailFlow.Api.IntegrationTests.Helpers;
 using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
@@ -174,6 +175,7 @@ public sealed class ResponseCachingSecurityTests : IClassFixture<CatalogSqlTestF
             Email = email,
             DisplayName = "Cache Test Admin",
             StoreId = null,
+            IdentityCategory = IdentityCategory.PlatformAdmin,
             IsActive = true,
             EmailConfirmed = true,
             CreatedAtUtc = DateTimeOffset.UtcNow
@@ -389,7 +391,7 @@ public sealed class ResponseCachingSecurityTests : IClassFixture<CatalogSqlTestF
             await using (var provisionScope = factory.Services.CreateAsyncScope())
             {
                 var auth = provisionScope.ServiceProvider.GetRequiredService<IAuthService>();
-                await auth.CreateMerchantOwnerAsync(
+                await TestIdentityProvisioner.CreateMerchantOwnerAsync(provisionScope.ServiceProvider,
                     store.Id,
                     new CreateMerchantUserCommand(merchantEmail, "Merchant Owner", merchantPass),
                     CancellationToken.None);
@@ -456,7 +458,7 @@ public sealed class ResponseCachingSecurityTests : IClassFixture<CatalogSqlTestF
                 BaseAddress = new Uri("https://localhost")
             });
             using var merchantLogin = await merchantClient.PostAsJsonAsync(
-                $"/api/stores/{store.Slug}/auth/login",
+                $"/api/stores/{store.Slug}/merchant/auth/login",
                 new LoginCommand(merchantEmail, merchantPass));
             Assert.Equal(HttpStatusCode.OK, merchantLogin.StatusCode);
             AssertNoStoreHeader(merchantLogin);

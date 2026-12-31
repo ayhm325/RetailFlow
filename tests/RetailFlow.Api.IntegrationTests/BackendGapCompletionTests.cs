@@ -1,3 +1,4 @@
+using RetailFlow.Api.IntegrationTests.Helpers;
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
@@ -206,7 +207,7 @@ public sealed class BackendGapCompletionTests : IClassFixture<CatalogSqlTestFixt
         using (var scope = factory.Services.CreateScope())
         {
             var auth = scope.ServiceProvider.GetRequiredService<IAuthService>();
-            await auth.CreateMerchantOwnerAsync(
+            await TestIdentityProvisioner.CreateMerchantOwnerAsync(scope.ServiceProvider,
                 store.Id,
                 new CreateMerchantUserCommand(ownerEmail, "Owner", ownerPass),
                 CancellationToken.None);
@@ -217,7 +218,7 @@ public sealed class BackendGapCompletionTests : IClassFixture<CatalogSqlTestFixt
         {
             using var client = CreateCookieClient(factory);
             var loginResp = await client.PostAsJsonAsync(
-                $"/api/stores/{store.Slug}/auth/login",
+                $"/api/stores/{store.Slug}/merchant/auth/login",
                 new LoginCommand(ownerEmail, ownerPass));
             Assert.Equal(HttpStatusCode.OK, loginResp.StatusCode);
 

@@ -1,3 +1,4 @@
+using RetailFlow.Api.IntegrationTests.Helpers;
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
@@ -100,7 +101,7 @@ public sealed class EndToEndCommerceAuthIntegrationTests : IClassFixture<Catalog
                 scopeAccessor.SetCurrent(RetailFlow.Infrastructure.Identity.IdentityLookupScope.ForStore(store.Id));
                 var db = scope.ServiceProvider.GetRequiredService<RetailFlow.Infrastructure.Persistence.RetailFlowDbContext>();
                 var userId = await db.Users.Where(u => u.StoreId == store.Id).Select(u => u.Id).SingleAsync();
-                var authService = scope.ServiceProvider.GetRequiredService<IAuthService>();
+                var authService = (RetailFlow.Infrastructure.Identity.AuthService)scope.ServiceProvider.GetRequiredService<IAuthService>();
                 Assert.True(await authService.DeactivateUserAsync(userId, CancellationToken.None));
             }
 
@@ -145,6 +146,7 @@ public sealed class EndToEndCommerceAuthIntegrationTests : IClassFixture<Catalog
                 Email = adminEmail,
                 DisplayName = "Platform Admin",
                 StoreId = null,
+                IdentityCategory = IdentityCategory.PlatformAdmin,
                 IsActive = true,
                 EmailConfirmed = true,
                 CreatedAtUtc = DateTimeOffset.UtcNow
@@ -192,7 +194,7 @@ public sealed class EndToEndCommerceAuthIntegrationTests : IClassFixture<Catalog
             await using (var provisionScope = _fixture.CreateAsyncScope())
             {
                 var auth = provisionScope.ServiceProvider.GetRequiredService<IAuthService>();
-                await auth.CreateMerchantOwnerAsync(
+                await TestIdentityProvisioner.CreateMerchantOwnerAsync(provisionScope.ServiceProvider,
                     storeA.Id,
                     new CreateMerchantUserCommand(merchantEmail, "Merchant A", "MerchPassphrase!1"),
                     CancellationToken.None);
@@ -204,7 +206,7 @@ public sealed class EndToEndCommerceAuthIntegrationTests : IClassFixture<Catalog
             merchantClient.DefaultRequestHeaders.Add("X-CSRF", "1");
 
             using var merchLogin = await merchantClient.PostAsJsonAsync(
-                $"/api/stores/{storeA.Slug}/auth/login",
+                $"/api/stores/{storeA.Slug}/merchant/auth/login",
                 new LoginCommand(merchantEmail, "MerchPassphrase!1"));
             Assert.Equal(HttpStatusCode.OK, merchLogin.StatusCode);
 

@@ -352,7 +352,13 @@ public sealed class WP03MigrationAndLifecycleTests
 
         Assert.Contains(indexes, i => i.GetDatabaseName() == "IX_SessionTickets_ExpiresAtUtc");
         Assert.Contains(indexes, i => i.GetDatabaseName() == "IX_SessionTickets_AbsoluteExpiresAtUtc");
-        Assert.Equal(4, indexes.Count);
+
+        var merchantAccountIndex = indexes.SingleOrDefault(i => i.GetDatabaseName() == "IX_SessionTickets_MerchantAccountId");
+        Assert.NotNull(merchantAccountIndex);
+        Assert.False(merchantAccountIndex.IsUnique);
+        Assert.Equal(["MerchantAccountId"], merchantAccountIndex.Properties.Select(p => p.Name).ToArray());
+
+        Assert.Equal(5, indexes.Count);
     }
 
     [Fact]
@@ -370,8 +376,13 @@ public sealed class WP03MigrationAndLifecycleTests
         Assert.False(storeFk.IsRequired);
         Assert.Equal(DeleteBehavior.Restrict, storeFk.DeleteBehavior);
 
-        var indexNames = identityUser.GetIndexes().Select(i => i.GetDatabaseName()).ToList();
-        Assert.Contains("UX_AspNetUsers_StoreId_NormalizedEmail", indexNames);
+        var indexes = identityUser.GetIndexes().ToList();
+        var indexNames = indexes.Select(i => i.GetDatabaseName()).ToList();
+        var scopedEmailIndex = indexes.SingleOrDefault(i => i.GetDatabaseName() == "UX_AspNetUsers_StoreId_Category_NormalizedEmail");
+        Assert.NotNull(scopedEmailIndex);
+        Assert.True(scopedEmailIndex.IsUnique);
+        Assert.Equal(["StoreId", "IdentityCategory", "NormalizedEmail"], scopedEmailIndex.Properties.Select(p => p.Name).ToArray());
+        Assert.Equal("[StoreId] IS NOT NULL", scopedEmailIndex.GetFilter());
         Assert.Contains("UX_AspNetUsers_Platform_NormalizedEmail", indexNames);
         Assert.DoesNotContain("IX_AspNetUsers_StoreId", indexNames);
     }

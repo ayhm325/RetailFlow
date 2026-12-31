@@ -21,80 +21,50 @@ public static partial class MerchantEndpoints
 
         readGroup.MapGet("/owners", async Task<IResult> (
             IStoreRequestContextAccessor accessor,
-            IPlatformStoreService storeService,
+            IMerchantStoreOwnerInvitationService ownerService,
             CancellationToken ct) =>
         {
-            var owners = await storeService.ListStoreMerchantsAsync(accessor.Current!.StoreId, ct);
+            var owners = await ownerService.ListStoreMerchantsAsync(accessor.Current!.StoreId, ct);
             return owners is null ? TypedResults.NotFound() : TypedResults.Ok(owners);
         });
 
         readGroup.MapGet("/owner-invitations", async Task<IResult> (
             IStoreRequestContextAccessor accessor,
-            IPlatformStoreService storeService,
+            IMerchantStoreOwnerInvitationService ownerService,
             CancellationToken ct) =>
         {
-            var invitations = await storeService.ListStoreInvitationsAsync(accessor.Current!.StoreId, ct);
+            var invitations = await ownerService.ListStoreInvitationsAsync(accessor.Current!.StoreId, ct);
             return invitations is null ? TypedResults.NotFound() : TypedResults.Ok(invitations);
         });
 
-        mutateGroup.MapPost("/owner-invitations", async Task<IResult> (
-            MerchantInviteOwnerRequest request,
-            HttpContext httpContext,
-            ClaimsPrincipal user,
-            IStoreRequestContextAccessor accessor,
-            IAuthService authService,
-            IPlatformStoreService storeService,
-            CancellationToken ct) =>
+        // F01B-09 (2026-12-30 Owner Decision): Legacy Merchant Owner invitation creation and resend are retired.
+        // Mapped on rootGroup (inside MerchantPortal auth, outside RequireFoundingOwnerEndpointFilter) so
+        // unauthenticated callers receive 401 and all authenticated merchant roles receive 410 Gone uniformly.
+        // GET and /revoke remain available transitionally for cleanup of existing pending legacy rows.
+        rootGroup.MapPost("/owner-invitations", (HttpContext httpContext) =>
         {
-            var storeId = accessor.Current!.StoreId;
-            if (!TryGetActor(httpContext, user, out var actorId, out var actor))
-            {
-                return TypedResults.Forbid();
-            }
-
-            var stepUp = await authService.VerifyFreshTotpForMerchantOperationAsync(
-                storeId, actorId, request.TwoFactorCode, ct);
-            if (stepUp != FreshTotpVerificationStatus.Succeeded)
-            {
-                return MapFreshTotpFailure(httpContext, stepUp);
-            }
-
-            var invitation = await storeService.CreateMerchantInvitationAsync(
-                storeId,
-                actorId,
-                new CreateMerchantInvitationCommand(request.Email),
-                actor,
-                ct);
-            return invitation is null
-                ? TypedResults.NotFound()
-                : TypedResults.Created($"/api/stores/{accessor.Current.StoreSlug}/merchant/owner-invitations/{invitation.Id}", invitation);
+            httpContext.Response.Headers.CacheControl = "no-store";
+            return TypedResults.Problem(
+                title: "Legacy merchant owner invitation disabled",
+                detail: "Additional Owner and legacy Merchant Owner invitations are permanently disabled.",
+                statusCode: StatusCodes.Status410Gone,
+                extensions: new Dictionary<string, object?>
+                {
+                    ["code"] = "LEGACY_MERCHANT_OWNER_INVITATION_DISABLED"
+                });
         });
 
-        mutateGroup.MapPost("/owner-invitations/{invitationId:guid}/resend", async Task<IResult> (
-            Guid invitationId,
-            MerchantOwnerStepUpRequest request,
-            HttpContext httpContext,
-            ClaimsPrincipal user,
-            IStoreRequestContextAccessor accessor,
-            IAuthService authService,
-            IPlatformStoreService storeService,
-            CancellationToken ct) =>
+        rootGroup.MapPost("/owner-invitations/{invitationId:guid}/resend", (HttpContext httpContext) =>
         {
-            var storeId = accessor.Current!.StoreId;
-            if (!TryGetActor(httpContext, user, out var actorId, out var actor))
-            {
-                return TypedResults.Forbid();
-            }
-
-            var stepUp = await authService.VerifyFreshTotpForMerchantOperationAsync(
-                storeId, actorId, request.TwoFactorCode, ct);
-            if (stepUp != FreshTotpVerificationStatus.Succeeded)
-            {
-                return MapFreshTotpFailure(httpContext, stepUp);
-            }
-
-            var resent = await storeService.ResendMerchantInvitationAsync(storeId, invitationId, actor, ct);
-            return resent is null ? TypedResults.NotFound() : TypedResults.Ok(resent);
+            httpContext.Response.Headers.CacheControl = "no-store";
+            return TypedResults.Problem(
+                title: "Legacy merchant owner invitation resend disabled",
+                detail: "Resending legacy Merchant Owner invitations is permanently disabled.",
+                statusCode: StatusCodes.Status410Gone,
+                extensions: new Dictionary<string, object?>
+                {
+                    ["code"] = "LEGACY_MERCHANT_OWNER_INVITATION_DISABLED"
+                });
         });
 
         mutateGroup.MapPost("/owner-invitations/{invitationId:guid}/revoke", async Task<IResult> (
@@ -102,7 +72,7 @@ public static partial class MerchantEndpoints
             HttpContext httpContext,
             ClaimsPrincipal user,
             IStoreRequestContextAccessor accessor,
-            IPlatformStoreService storeService,
+            IMerchantStoreOwnerInvitationService ownerService,
             CancellationToken ct) =>
         {
             var storeId = accessor.Current!.StoreId;
@@ -111,7 +81,7 @@ public static partial class MerchantEndpoints
                 return TypedResults.Forbid();
             }
 
-            var revoked = await storeService.RevokeMerchantInvitationAsync(storeId, invitationId, actor, ct);
+            var revoked = await ownerService.RevokeMerchantInvitationAsync(storeId, invitationId, actor, ct);
             return revoked ? TypedResults.NoContent() : TypedResults.NotFound();
         });
 

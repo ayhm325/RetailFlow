@@ -1,3 +1,4 @@
+using RetailFlow.Api.IntegrationTests.Helpers;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -33,30 +34,51 @@ public sealed class PlatformGovernanceIntegrityTests : IClassFixture<CatalogSqlT
             throw new NotSupportedException();
     }
 
+    private static PlatformStoreService CreateAuthenticatedPlatformService(
+        IServiceProvider services,
+        Guid adminId) =>
+        new(
+            services.GetRequiredService<RetailFlowDbContext>(),
+            services.GetRequiredService<IDataProtectionProvider>(),
+            services.GetRequiredService<IPlatformAuditLogService>(),
+            F01bTestActorHelper.ForPlatformAdmin(adminId),
+            TimeProvider.System);
+
     private async Task<Store> CreatePendingStoreAsync(string slugPrefix)
     {
         await using var scope = _fixture.CreateAsyncScope();
-        var platform = scope.ServiceProvider.GetRequiredService<IPlatformStoreService>();
-        var created = await platform.CreateStoreAsync(
-            new CreateStoreCommand(
-                Name: $"Gov {slugPrefix}",
-                Slug: $"{slugPrefix}-{Guid.NewGuid():N}"[..24],
-                StoreType: StoreType.Physical,
-                CurrencyCode: "JOD",
-                TimeZoneId: "Asia/Amman",
-                DeliveryEnabled: true,
-                PickupEnabled: true),
-            CancellationToken.None);
-
         var db = scope.ServiceProvider.GetRequiredService<RetailFlowDbContext>();
-        return await db.Stores.AsNoTracking().SingleAsync(s => s.Id == created.Id);
+        var adminId = await F01bTestActorHelper.EnsureActivePlatformAdminAsync(db);
+        try
+        {
+            var platform = CreateAuthenticatedPlatformService(scope.ServiceProvider, adminId);
+            var created = await platform.CreateStoreAsync(
+                new CreateStoreCommand(
+                    Name: $"Gov {slugPrefix}",
+                    Slug: $"{slugPrefix}-{Guid.NewGuid():N}"[..24],
+                    StoreType: StoreType.Physical,
+                    CurrencyCode: "JOD",
+                    TimeZoneId: "Asia/Amman",
+                    DeliveryEnabled: true,
+                    PickupEnabled: true),
+                new PlatformAuditActor(adminId, "admin@test.local"),
+                CancellationToken.None);
+
+            return await db.Stores.AsNoTracking().SingleAsync(s => s.Id == created.Id);
+        }
+        finally
+        {
+            // Keep shared fixture DB clean so PlatformRbac last-admin counts are unaffected.
+            await db.UserRoles.Where(ur => ur.UserId == adminId).ExecuteDeleteAsync();
+            await db.Users.Where(u => u.Id == adminId).ExecuteDeleteAsync();
+        }
     }
 
     private async Task<AuthenticatedUserDto> CreateMerchantAsync(Guid storeId, string emailPrefix)
     {
         await using var scope = _fixture.CreateAsyncScope();
         var auth = scope.ServiceProvider.GetRequiredService<IAuthService>();
-        return await auth.CreateMerchantOwnerAsync(
+        return await TestIdentityProvisioner.CreateMerchantOwnerAsync(scope.ServiceProvider,
             storeId,
             new CreateMerchantUserCommand(
                 Email: $"{emailPrefix}-{Guid.NewGuid():N}@example.test",
@@ -73,9 +95,19 @@ public sealed class PlatformGovernanceIntegrityTests : IClassFixture<CatalogSqlT
 
         await using (var s = _fixture.CreateAsyncScope())
         {
-            var platform = s.ServiceProvider.GetRequiredService<IPlatformStoreService>();
-            Assert.True(await platform.ApproveStoreAsync(storeA.Id, new PlatformAuditActor(Guid.NewGuid(), "admin@test.local"), CancellationToken.None));
-            Assert.True(await platform.ApproveStoreAsync(storeB.Id, new PlatformAuditActor(Guid.NewGuid(), "admin@test.local"), CancellationToken.None));
+            var db = s.ServiceProvider.GetRequiredService<RetailFlowDbContext>();
+            var paId = await F01bTestActorHelper.EnsureActivePlatformAdminAsync(db);
+            try
+            {
+                var platform = CreateAuthenticatedPlatformService(s.ServiceProvider, paId);
+                Assert.True(await platform.ApproveStoreAsync(storeA.Id, new PlatformAuditActor(paId, "admin@test.local"), CancellationToken.None));
+                Assert.True(await platform.ApproveStoreAsync(storeB.Id, new PlatformAuditActor(paId, "admin@test.local"), CancellationToken.None));
+            }
+            finally
+            {
+                await db.UserRoles.Where(ur => ur.UserId == paId).ExecuteDeleteAsync();
+                await db.Users.Where(u => u.Id == paId).ExecuteDeleteAsync();
+            }
         }
 
         var merchantA = await CreateMerchantAsync(storeA.Id, "ma");
@@ -152,7 +184,7 @@ public sealed class PlatformGovernanceIntegrityTests : IClassFixture<CatalogSqlT
         await using (var s = _fixture.CreateAsyncScope())
         {
             var auth = s.ServiceProvider.GetRequiredService<IAuthService>();
-            await auth.CreateMerchantOwnerAsync(
+            await TestIdentityProvisioner.CreateMerchantOwnerAsync(s.ServiceProvider,
                 storeA.Id,
                 new CreateMerchantUserCommand($"peer-{Guid.NewGuid():N}@test.local", "Peer Owner", "ValidStrong!Password99"),
                 CancellationToken.None);
@@ -215,8 +247,18 @@ public sealed class PlatformGovernanceIntegrityTests : IClassFixture<CatalogSqlT
         var store = await CreatePendingStoreAsync("govadm");
         await using (var s = _fixture.CreateAsyncScope())
         {
-            var platform = s.ServiceProvider.GetRequiredService<IPlatformStoreService>();
-            Assert.True(await platform.ApproveStoreAsync(store.Id, CancellationToken.None));
+            var db = s.ServiceProvider.GetRequiredService<RetailFlowDbContext>();
+            var paId = await F01bTestActorHelper.EnsureActivePlatformAdminAsync(db);
+            try
+            {
+                var platform = CreateAuthenticatedPlatformService(s.ServiceProvider, paId);
+                Assert.True(await platform.ApproveStoreAsync(store.Id, new PlatformAuditActor(paId, "admin@test.local"), CancellationToken.None));
+            }
+            finally
+            {
+                await db.UserRoles.Where(ur => ur.UserId == paId).ExecuteDeleteAsync();
+                await db.Users.Where(u => u.Id == paId).ExecuteDeleteAsync();
+            }
         }
 
         Guid adminId;
@@ -266,14 +308,26 @@ public sealed class PlatformGovernanceIntegrityTests : IClassFixture<CatalogSqlT
     public async Task StoreLifecycle_SeparatesReactivateFromApprove_AndRollsBackOnAuditFailure()
     {
         var store = await CreatePendingStoreAsync("govlc");
-        var actor = new PlatformAuditActor(Guid.NewGuid(), "admin@test.local", "trace-wp-pa-02", "127.0.0.1");
+        Guid adminId;
+        await using (var s = _fixture.CreateAsyncScope())
+        {
+            var db = s.ServiceProvider.GetRequiredService<RetailFlowDbContext>();
+            adminId = await F01bTestActorHelper.EnsureActivePlatformAdminAsync(db);
+        }
+
+        var actor = new PlatformAuditActor(adminId, "admin@test.local", "trace-wp-pa-02", "127.0.0.1");
 
         // Audit failure rolls back ApproveStore
         await using (var s = _fixture.CreateAsyncScope())
         {
             var db = s.ServiceProvider.GetRequiredService<RetailFlowDbContext>();
             var dp = s.ServiceProvider.GetRequiredService<IDataProtectionProvider>();
-            var failingService = new PlatformStoreService(db, dp, TimeProvider.System, new ThrowingAuditLogService());
+            var failingService = new PlatformStoreService(
+                db,
+                dp,
+                new ThrowingAuditLogService(),
+                TestCurrentActorAccessor.ForPlatformAdmin(adminId),
+                TimeProvider.System);
 
             await Assert.ThrowsAsync<InvalidOperationException>(
                 () => failingService.ApproveStoreAsync(store.Id, actor, CancellationToken.None));
@@ -286,7 +340,7 @@ public sealed class PlatformGovernanceIntegrityTests : IClassFixture<CatalogSqlT
             Assert.Equal(StoreStatus.PendingApproval, current.Status);
         }
 
-        // Real Approve -> Suspend (revokes merchant sessions + stores reason) -> Reactivate (clears reason, logs StoreReactivated)
+        // Real Approve -> Suspend (revokes store-scoped merchant tickets WITHOUT rotating global SecurityStamp, stores reason) -> Reactivate (clears reason, logs StoreReactivated)
         var merchant = await CreateMerchantAsync(store.Id, "sus");
         string? stampBeforeSuspend;
         await using (var s = _fixture.CreateAsyncScope())
@@ -305,7 +359,10 @@ public sealed class PlatformGovernanceIntegrityTests : IClassFixture<CatalogSqlT
 
         await using (var s = _fixture.CreateAsyncScope())
         {
-            var platform = s.ServiceProvider.GetRequiredService<IPlatformStoreService>();
+            var db = s.ServiceProvider.GetRequiredService<RetailFlowDbContext>();
+            var dp = s.ServiceProvider.GetRequiredService<IDataProtectionProvider>();
+            var audit = s.ServiceProvider.GetRequiredService<IPlatformAuditLogService>();
+            var platform = new PlatformStoreService(db, dp, audit, TestCurrentActorAccessor.ForPlatformAdmin(adminId), TimeProvider.System);
             Assert.True(await platform.ApproveStoreAsync(store.Id, actor, CancellationToken.None));
             Assert.True(await platform.SuspendStoreAsync(store.Id, actor, "Compliance review hold", CancellationToken.None));
         }
@@ -317,8 +374,9 @@ public sealed class PlatformGovernanceIntegrityTests : IClassFixture<CatalogSqlT
             Assert.Equal("Compliance review hold", suspendedStore.StatusReason);
             Assert.NotNull(suspendedStore.StatusChangedAtUtc);
 
+            // F01B-05: Store-scoped suspension revokes Store A tickets without rotating user-scoped SecurityStamp.
             var stampAfterSuspend = await db.Users.Where(u => u.Id == merchant.UserId).Select(u => u.SecurityStamp).SingleAsync();
-            Assert.NotEqual(stampBeforeSuspend, stampAfterSuspend);
+            Assert.Equal(stampBeforeSuspend, stampAfterSuspend);
             Assert.Equal(0, await db.SessionTickets.CountAsync(t => t.UserId == merchant.UserId && t.StoreId == store.Id));
 
             var suspendLog = await db.PlatformAuditLogs.AsNoTracking()
@@ -330,7 +388,7 @@ public sealed class PlatformGovernanceIntegrityTests : IClassFixture<CatalogSqlT
 
         await using (var s = _fixture.CreateAsyncScope())
         {
-            var platform = s.ServiceProvider.GetRequiredService<IPlatformStoreService>();
+            var platform = CreateAuthenticatedPlatformService(s.ServiceProvider, adminId);
             // Approve from Suspended must be rejected
             await Assert.ThrowsAsync<InvalidOperationException>(
                 () => platform.ApproveStoreAsync(store.Id, actor, CancellationToken.None));
@@ -356,12 +414,23 @@ public sealed class PlatformGovernanceIntegrityTests : IClassFixture<CatalogSqlT
         var rejected = await CreatePendingStoreAsync("govrej");
         await using (var s = _fixture.CreateAsyncScope())
         {
-            var platform = s.ServiceProvider.GetRequiredService<IPlatformStoreService>();
-            Assert.True(await platform.RejectStoreAsync(rejected.Id, actor, "Invalid business license", CancellationToken.None));
-            await Assert.ThrowsAsync<InvalidOperationException>(
-                () => platform.ApproveStoreAsync(rejected.Id, actor, CancellationToken.None));
-            await Assert.ThrowsAsync<InvalidOperationException>(
-                () => platform.ReactivateStoreAsync(rejected.Id, actor, CancellationToken.None));
+            var db = s.ServiceProvider.GetRequiredService<RetailFlowDbContext>();
+            var paId = await F01bTestActorHelper.EnsureActivePlatformAdminAsync(db);
+            try
+            {
+                var platform = CreateAuthenticatedPlatformService(s.ServiceProvider, paId);
+                var rejectedActor = new PlatformAuditActor(paId, "admin@test.local", "trace-wp-pa-02", "127.0.0.1");
+                Assert.True(await platform.RejectStoreAsync(rejected.Id, rejectedActor, "Invalid business license", CancellationToken.None));
+                await Assert.ThrowsAsync<InvalidOperationException>(
+                    () => platform.ApproveStoreAsync(rejected.Id, rejectedActor, CancellationToken.None));
+                await Assert.ThrowsAsync<InvalidOperationException>(
+                    () => platform.ReactivateStoreAsync(rejected.Id, rejectedActor, CancellationToken.None));
+            }
+            finally
+            {
+                await db.UserRoles.Where(ur => ur.UserId == paId).ExecuteDeleteAsync();
+                await db.Users.Where(u => u.Id == paId).ExecuteDeleteAsync();
+            }
         }
     }
 
@@ -520,6 +589,7 @@ public sealed class PlatformGovernanceIntegrityTests : IClassFixture<CatalogSqlT
                 Email = $"rfpm02-pa1-{Guid.NewGuid():N}@test.local",
                 DisplayName = "RFPM02 PA1",
                 StoreId = null,
+                IdentityCategory = IdentityCategory.PlatformAdmin,
                 IsActive = true,
                 EmailConfirmed = true,
                 CreatedAtUtc = DateTimeOffset.UtcNow
@@ -535,6 +605,7 @@ public sealed class PlatformGovernanceIntegrityTests : IClassFixture<CatalogSqlT
                 Email = $"rfpm02-pa2-{Guid.NewGuid():N}@test.local",
                 DisplayName = "RFPM02 PA2",
                 StoreId = null,
+                IdentityCategory = IdentityCategory.PlatformAdmin,
                 IsActive = true,
                 EmailConfirmed = true,
                 CreatedAtUtc = DateTimeOffset.UtcNow

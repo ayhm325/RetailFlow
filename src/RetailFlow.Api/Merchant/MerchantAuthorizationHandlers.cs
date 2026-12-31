@@ -78,6 +78,17 @@ public sealed class MerchantAuthorizationCache
             return cached;
         }
 
+        var userActive = await _dbContext.Users
+            .AsNoTracking()
+            .AnyAsync(u => u.Id == userId && u.IsActive, cancellationToken);
+
+        if (!userActive)
+        {
+            var inactiveResult = new CachedAccountAccess(MerchantAccountStatus.Suspended, null, null, null, null);
+            _accountCache[key] = inactiveResult;
+            return inactiveResult;
+        }
+
         var row = await _dbContext.MerchantAccounts
             .AsNoTracking()
             .Where(ma => ma.Id == merchantAccountId)
@@ -115,6 +126,17 @@ public sealed class MerchantAuthorizationCache
         if (_storeCache.TryGetValue(key, out var cached))
         {
             return cached;
+        }
+
+        var userActive = await _dbContext.Users
+            .AsNoTracking()
+            .AnyAsync(u => u.Id == userId && u.IsActive, cancellationToken);
+
+        if (!userActive)
+        {
+            var inactiveStoreResult = new CachedStoreAccess(MerchantAccountStatus.Suspended, null, null, null, null);
+            _storeCache[key] = inactiveStoreResult;
+            return inactiveStoreResult;
         }
 
         var row = await _dbContext.MerchantAccounts

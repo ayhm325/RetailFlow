@@ -432,6 +432,23 @@ public sealed class StoreMembershipService : IStoreMembershipService, IStoreMemb
 
             if (enforceInteractiveActor)
             {
+                // F02: Revalidate AspNetUsers.IsActive under lock for direct service-layer calls.
+                var actorUserActive = await _dbContext.Users
+                    .AsNoTracking()
+                    .AnyAsync(u => u.Id == actorUserId && u.IsActive, cancellationToken);
+
+                if (!actorUserActive)
+                {
+                    if (ownsTx)
+                    {
+                        await activeTx.RollbackAsync(cancellationToken);
+                    }
+
+                    return MembershipOperationResult<StoreMembership>.Failure(
+                        "Forbidden",
+                        "Inactive users cannot manage store memberships.");
+                }
+
                 var authzError = await MerchantGovernanceAuthorization.AuthorizeStoreMembershipMutationAsync(
                     _dbContext,
                     merchantAccountId,
@@ -471,6 +488,26 @@ public sealed class StoreMembershipService : IStoreMembershipService, IStoreMemb
                 return MembershipOperationResult<StoreMembership>.Failure(
                     "StoreNotFound",
                     "Store was not found in the specified merchant account.");
+            }
+
+            var categoryCheck = await IdentityExclusivityGuard.EnsureUserMatchesStoreMembershipRoleAsync(
+                _dbContext,
+                parent.UserId,
+                merchantAccountId,
+                storeId,
+                role,
+                cancellationToken);
+
+            if (!categoryCheck.Succeeded)
+            {
+                if (ownsTx)
+                {
+                    await activeTx.RollbackAsync(CancellationToken.None);
+                }
+
+                return MembershipOperationResult<StoreMembership>.Failure(
+                    categoryCheck.ErrorCode ?? "IdentityCategoryMismatch",
+                    categoryCheck.ErrorMessage ?? "User identity category does not match the requested store membership role.");
             }
 
             var nowUtc = _timeProvider.GetUtcNow();

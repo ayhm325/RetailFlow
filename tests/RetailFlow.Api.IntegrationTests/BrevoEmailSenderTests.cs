@@ -132,7 +132,7 @@ public sealed class BrevoEmailSenderTests
         Assert.Equal("RetailFlow Tests", root.GetProperty("sender").GetProperty("name").GetString());
         Assert.Equal("noreply@example.com", root.GetProperty("sender").GetProperty("email").GetString());
         Assert.Equal("customer@example.com", root.GetProperty("to")[0].GetProperty("email").GetString());
-        Assert.Equal("RetailFlow Email Confirmation", root.GetProperty("subject").GetString());
+        Assert.Equal("تأكيد البريد الإلكتروني — RetailFlow Email Confirmation", root.GetProperty("subject").GetString());
         Assert.Equal(
             outboxMessageId.ToString("D"),
             root.GetProperty("headers").GetProperty("idempotencyKey").GetString());
@@ -140,6 +140,11 @@ public sealed class BrevoEmailSenderTests
             "https://shop.example.com/confirm-email?token=test",
             root.GetProperty("textContent").GetString(),
             StringComparison.Ordinal);
+        var htmlContent = root.GetProperty("htmlContent").GetString();
+        Assert.NotNull(htmlContent);
+        Assert.Contains("تأكيد البريد الإلكتروني", htmlContent, StringComparison.Ordinal);
+        Assert.Contains("Confirm Email Address", htmlContent, StringComparison.Ordinal);
+        Assert.Contains("href=\"https://shop.example.com/confirm-email?token=test\"", htmlContent, StringComparison.Ordinal);
         Assert.Contains(
             "EmailConfirmation",
             root.GetProperty("tags").EnumerateArray().Select(value => value.GetString()));

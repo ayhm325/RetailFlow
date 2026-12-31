@@ -202,6 +202,7 @@ public sealed class F06EmailOutboxTests : IClassFixture<CatalogSqlTestFixture>
             Email = email,
             DisplayName = "F06 PlatformAdmin",
             StoreId = null,
+            IdentityCategory = IdentityCategory.PlatformAdmin,
             IsActive = true,
             EmailConfirmed = true,
             CreatedAtUtc = DateTimeOffset.UtcNow,

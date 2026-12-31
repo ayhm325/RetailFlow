@@ -24,7 +24,7 @@ export function TotpCodeInput({
   autoFocus = true,
 }: TotpCodeInputProps) {
   return (
-    <div className="flex justify-center">
+    <div className="flex justify-center" dir="ltr">
       <CodeSlots
         id={`${idPrefix}-0`}
         length={6}

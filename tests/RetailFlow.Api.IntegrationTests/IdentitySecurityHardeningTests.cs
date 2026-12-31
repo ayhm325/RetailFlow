@@ -418,6 +418,7 @@ public sealed class IdentitySecurityHardeningTests : IClassFixture<CatalogSqlTes
                 Email = adminEmail,
                 DisplayName = "Enforced Admin",
                 StoreId = null,
+                IdentityCategory = IdentityCategory.PlatformAdmin,
                 IsActive = true,
                 EmailConfirmed = true,
                 CreatedAtUtc = DateTimeOffset.UtcNow

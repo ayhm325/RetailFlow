@@ -31,10 +31,20 @@ public sealed class RetailFlowUserValidator : IUserValidator<RetailFlowIdentityU
         else
         {
             var normalizedEmail = manager.NormalizeEmail(email);
-            // manager.Users is already scoped by ScopedUserStore to the active StoreId or Platform scope.
+            // manager.Users is already scoped by ScopedUserStore to the active StoreId, Company, or Platform scope.
+            // ADR-024 Multiple Scoped Identities: enforce uniqueness per (StoreId, IdentityCategory, NormalizedEmail),
+            // allowing Customer + StoreManager (or Customer + StoreStaff) in the same store as separate UserIds,
+            // while forbidding StoreManager + StoreStaff dual identities with the same email in the same store.
             var duplicate = await manager.Users
                 .AsNoTracking()
-                .AnyAsync(u => u.NormalizedEmail == normalizedEmail && u.Id != user.Id);
+                .AnyAsync(u =>
+                    u.NormalizedEmail == normalizedEmail &&
+                    u.Id != user.Id &&
+                    (u.IdentityCategory == user.IdentityCategory ||
+                     (user.IdentityCategory == RetailFlow.Domain.Identity.IdentityCategory.StoreManager &&
+                      u.IdentityCategory == RetailFlow.Domain.Identity.IdentityCategory.StoreStaff) ||
+                     (user.IdentityCategory == RetailFlow.Domain.Identity.IdentityCategory.StoreStaff &&
+                      u.IdentityCategory == RetailFlow.Domain.Identity.IdentityCategory.StoreManager)));
 
             if (duplicate)
             {

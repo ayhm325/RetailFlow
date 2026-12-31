@@ -301,7 +301,7 @@ public sealed class CartLockOrderAndDeadlockTests : IClassFixture<CatalogSqlTest
         var slug = $"cartfix-{suffix}";
 
         await using var scope = _fixture.CreateAsyncScope();
-        var platform = scope.ServiceProvider.GetRequiredService<IPlatformStoreService>();
+        var platform = await F01bTestActorHelper.CreateAuthenticatedPlatformStoreServiceAsync(scope.ServiceProvider);
         var catalog = scope.ServiceProvider.GetRequiredService<IMerchantCatalogService>();
 
         var store = await platform.CreateStoreAsync(

@@ -131,7 +131,8 @@ public sealed class SqlSessionTicketStoreIdentityScopeTests : IClassFixture<Cata
             userId = await CreateUserAsync(
                 storeId: null,
                 $"padmin-{Guid.NewGuid():N}@test.local",
-                [nameof(AppRole.PlatformAdmin)]);
+                [nameof(AppRole.PlatformAdmin)],
+                identityCategory: IdentityCategory.PlatformAdmin);
 
             var principal = BuildPrincipal(userId, storeId: null, [nameof(AppRole.PlatformAdmin)], mfaEnrolled: "false");
             var ticket = CreateTicket(principal);
@@ -162,6 +163,9 @@ public sealed class SqlSessionTicketStoreIdentityScopeTests : IClassFixture<Cata
         }
     }
 
+    // Legacy Compatibility (pre-ADR-024): retained solely to verify existing session-lifetime
+    // precedence behavior for pre-existing dual-role identities. This MUST NOT be treated as
+    // evidence that new accounts may combine Customer and MerchantOwner capabilities.
     [Fact]
     public async Task StoreAsync_StoreUserWithCustomerAndMerchantOwner_PreservesMerchantOwnerLifetimePriority()
     {
@@ -174,7 +178,9 @@ public sealed class SqlSessionTicketStoreIdentityScopeTests : IClassFixture<Cata
             userId = await CreateUserAsync(
                 storeId,
                 $"dual-{Guid.NewGuid():N}@test.local",
-                [nameof(AppRole.Customer), nameof(AppRole.MerchantOwner)]);
+                [nameof(AppRole.Customer), nameof(AppRole.MerchantOwner)],
+                seedRolesDirectlyInDb: true,
+                identityCategory: IdentityCategory.StoreManager);
 
             var principal = BuildPrincipal(
                 userId,
@@ -454,7 +460,7 @@ public sealed class SqlSessionTicketStoreIdentityScopeTests : IClassFixture<Cata
         Guid userId = Guid.Empty;
         try
         {
-            userId = await CreateUserAsync(null, $"platinstore-{Guid.NewGuid():N}@test.local", [nameof(AppRole.PlatformAdmin)]);
+            userId = await CreateUserAsync(null, $"platinstore-{Guid.NewGuid():N}@test.local", [nameof(AppRole.PlatformAdmin)], identityCategory: IdentityCategory.PlatformAdmin);
             var principal = BuildPrincipal(userId, storeId, [nameof(AppRole.PlatformAdmin)], mfaEnrolled: "false");
             await AssertRejectedStoreIssuanceAsync(principal, IdentityLookupScope.ForStore(storeId), userId);
         }
@@ -488,7 +494,7 @@ public sealed class SqlSessionTicketStoreIdentityScopeTests : IClassFixture<Cata
         Guid userId = Guid.Empty;
         try
         {
-            userId = await CreateUserAsync(null, $"platstoreclaim-{Guid.NewGuid():N}@test.local", [nameof(AppRole.PlatformAdmin)]);
+            userId = await CreateUserAsync(null, $"platstoreclaim-{Guid.NewGuid():N}@test.local", [nameof(AppRole.PlatformAdmin)], identityCategory: IdentityCategory.PlatformAdmin);
             var principal = BuildPrincipal(userId, storeId, [nameof(AppRole.PlatformAdmin)], mfaEnrolled: "false");
             await AssertRejectedStoreIssuanceAsync(principal, IdentityLookupScope.ForPlatform(), userId);
         }
@@ -587,7 +593,8 @@ public sealed class SqlSessionTicketStoreIdentityScopeTests : IClassFixture<Cata
                 storeId,
                 $"mixedrole-{Guid.NewGuid():N}@test.local",
                 [nameof(AppRole.PlatformAdmin), nameof(AppRole.Customer)],
-                seedRolesDirectlyInDb: true);
+                seedRolesDirectlyInDb: true,
+                identityCategory: IdentityCategory.PlatformAdmin);
             var principal = BuildPrincipal(
                 userId,
                 storeId,
@@ -810,7 +817,7 @@ public sealed class SqlSessionTicketStoreIdentityScopeTests : IClassFixture<Cata
 
             // 4. Separate HTTP request logs in Account B -> succeeds with a new SessionTicket key
             using var loginB = await client.PostAsJsonAsync(
-                $"/api/stores/{slug}/auth/login",
+                $"/api/stores/{slug}/merchant/auth/login",
                 new LoginCommand(emailB, "Wp01!StrongPass#2026"));
             Assert.Equal(HttpStatusCode.OK, loginB.StatusCode);
 
@@ -893,7 +900,7 @@ public sealed class SqlSessionTicketStoreIdentityScopeTests : IClassFixture<Cata
 
             // Now Store B login succeeds with a fresh SessionTicket
             using var loginB = await client.PostAsJsonAsync(
-                $"/api/stores/{slugB}/auth/login",
+                $"/api/stores/{slugB}/merchant/auth/login",
                 new LoginCommand(emailB, "Wp01!StrongPass#2026"));
             Assert.Equal(HttpStatusCode.OK, loginB.StatusCode);
 
@@ -923,7 +930,7 @@ public sealed class SqlSessionTicketStoreIdentityScopeTests : IClassFixture<Cata
             var custEmail = $"cust2plat-{Guid.NewGuid():N}@test.local";
             var adminEmail = $"platadmin-{Guid.NewGuid():N}@test.local";
             customerId = await CreateUserAsync(storeId, custEmail, [nameof(AppRole.Customer)]);
-            adminId = await CreateUserAsync(null, adminEmail, [nameof(AppRole.PlatformAdmin)]);
+            adminId = await CreateUserAsync(null, adminEmail, [nameof(AppRole.PlatformAdmin)], identityCategory: IdentityCategory.PlatformAdmin);
 
             using var client = _fixture.CreateHttpsClient();
             client.DefaultRequestHeaders.Add("X-CSRF", "1");
@@ -1200,7 +1207,7 @@ public sealed class SqlSessionTicketStoreIdentityScopeTests : IClassFixture<Cata
     {
         var suffix = Guid.NewGuid().ToString("N")[..10];
         await using var scope = _fixture.CreateAsyncScope();
-        var platform = scope.ServiceProvider.GetRequiredService<IPlatformStoreService>();
+        var platform = await F01bTestActorHelper.CreateAuthenticatedPlatformStoreServiceAsync(scope.ServiceProvider);
         var store = await platform.CreateStoreAsync(
             new CreateStoreCommand($"WP01 Store {suffix}", $"wp01-{suffix}", StoreType.OnlineOnly, "JOD", "Asia/Amman", true, false),
             CancellationToken.None);
@@ -1215,8 +1222,15 @@ public sealed class SqlSessionTicketStoreIdentityScopeTests : IClassFixture<Cata
         bool isActive = true,
         bool twoFactorEnabled = false,
         MfaEnrollmentStatus mfaStatus = MfaEnrollmentStatus.NotEnrolled,
-        bool seedRolesDirectlyInDb = false)
+        bool seedRolesDirectlyInDb = false,
+        IdentityCategory? identityCategory = null)
     {
+        var effectiveCategory = identityCategory ?? (
+            !storeId.HasValue
+                ? IdentityCategory.PlatformAdmin
+                : roles.Contains(IdentityRoleNames.MerchantOwner, StringComparer.OrdinalIgnoreCase)
+                    ? IdentityCategory.StoreManager
+                    : IdentityCategory.Customer);
         await using var scope = _fixture.CreateAsyncScope();
         var scopeAccessor = scope.ServiceProvider.GetRequiredService<IIdentityLookupScopeAccessor>();
         scopeAccessor.SetCurrent(storeId.HasValue
@@ -1243,6 +1257,7 @@ public sealed class SqlSessionTicketStoreIdentityScopeTests : IClassFixture<Cata
         {
             Id = Guid.NewGuid(),
             StoreId = storeId,
+            IdentityCategory = effectiveCategory,
             UserName = email,
             Email = email,
             EmailConfirmed = true,
