@@ -1,3 +1,4 @@
+using RetailFlow.Api.IntegrationTests.Helpers;
 using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
@@ -84,11 +85,11 @@ public sealed class MerchantCatalogAndZonesSqlIntegrationTests : IClassFixture<C
             await using (var seedScope = factory.Services.CreateAsyncScope())
             {
                 var authService = seedScope.ServiceProvider.GetRequiredService<IAuthService>();
-                await authService.CreateMerchantOwnerAsync(
+                await TestIdentityProvisioner.CreateMerchantOwnerAsync(seedScope.ServiceProvider,
                     storeA.Id,
                     new CreateMerchantUserCommand(merchantAEmail, "Alpha Owner", password),
                     CancellationToken.None);
-                await authService.CreateMerchantOwnerAsync(
+                await TestIdentityProvisioner.CreateMerchantOwnerAsync(seedScope.ServiceProvider,
                     storeB.Id,
                     new CreateMerchantUserCommand(merchantBEmail, "Beta Owner", password),
                     CancellationToken.None);

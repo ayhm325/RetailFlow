@@ -215,8 +215,9 @@ public static partial class MerchantEndpoints
                 return TypedResults.Forbid();
             }
 
-            var result = await invitationService.RevokeAsync(
+            var result = await invitationService.RevokeStoreInvitationAsync(
                 store.MerchantAccountId,
+                store.StoreId,
                 invitationId,
                 actorId,
                 ct);

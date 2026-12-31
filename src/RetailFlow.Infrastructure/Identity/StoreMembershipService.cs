@@ -490,6 +490,26 @@ public sealed class StoreMembershipService : IStoreMembershipService, IStoreMemb
                     "Store was not found in the specified merchant account.");
             }
 
+            var categoryCheck = await IdentityExclusivityGuard.EnsureUserMatchesStoreMembershipRoleAsync(
+                _dbContext,
+                parent.UserId,
+                merchantAccountId,
+                storeId,
+                role,
+                cancellationToken);
+
+            if (!categoryCheck.Succeeded)
+            {
+                if (ownsTx)
+                {
+                    await activeTx.RollbackAsync(CancellationToken.None);
+                }
+
+                return MembershipOperationResult<StoreMembership>.Failure(
+                    categoryCheck.ErrorCode ?? "IdentityCategoryMismatch",
+                    categoryCheck.ErrorMessage ?? "User identity category does not match the requested store membership role.");
+            }
+
             var nowUtc = _timeProvider.GetUtcNow();
             var membership = StoreMembership.Create(
                 Guid.NewGuid(),

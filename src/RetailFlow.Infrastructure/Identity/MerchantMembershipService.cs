@@ -190,10 +190,29 @@ public sealed class MerchantMembershipService : IMerchantMembershipService, IMer
             : null;
         var activeTx = tx ?? _dbContext.Database.CurrentTransaction!;
 
+        var preReadEmail = ownsTx
+            ? await _dbContext.Users
+                .AsNoTracking()
+                .Where(u => u.Id == userId)
+                .Select(u => u.NormalizedEmail)
+                .SingleOrDefaultAsync(cancellationToken)
+            : null;
+
         try
         {
             if (acquireLocks)
             {
+                // Canonical lock order: L0 IdentityEmail (Exclusive) -> L2 -> L2b.
+                if (ownsTx && !string.IsNullOrWhiteSpace(preReadEmail))
+                {
+                    await AppLockResourceFactory.AcquireAsync(
+                        _dbContext,
+                        activeTx,
+                        AppLockResourceFactory.IdentityEmail(preReadEmail),
+                        AppLockMode.Exclusive,
+                        cancellationToken);
+                }
+
                 if (role == MerchantAccountMembershipRole.Owner)
                 {
                     await AppLockResourceFactory.AcquireAsync(
@@ -219,6 +238,29 @@ public sealed class MerchantMembershipService : IMerchantMembershipService, IMer
                     AppLockResourceFactory.MerchantAccountUser(merchantAccountId, userId),
                     AppLockMode.Exclusive,
                     cancellationToken);
+            }
+
+            // ADR-024 Single-Company Exclusivity guard on every merchant membership creation.
+            var exclusivity = await IdentityExclusivityGuard.EnsureExistingUserMatchesMerchantMembershipAsync(
+                _dbContext,
+                userId,
+                merchantAccountId,
+                lockedNormalizedEmail: ownsTx ? preReadEmail : null,
+                expectedCategory: null,
+                requireNullStoreId: false,
+                requireEmailConfirmed: false,
+                cancellationToken);
+
+            if (!exclusivity.Succeeded)
+            {
+                if (ownsTx)
+                {
+                    await activeTx.RollbackAsync(CancellationToken.None);
+                }
+
+                return MembershipOperationResult<MerchantAccountMembership>.Failure(
+                    exclusivity.ErrorCode ?? "CrossCompanyIdentityConflict",
+                    exclusivity.ErrorMessage ?? "User is not eligible for a membership in this merchant account.");
             }
 
             if (enforceInteractiveActor)

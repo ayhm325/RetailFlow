@@ -1,4 +1,6 @@
 using System.Data;
+using System.Security.Cryptography;
+using System.Text;
 
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage;
@@ -14,14 +16,128 @@ public enum AppLockMode
 }
 
 /// <summary>
-/// Centralized factory for the 7-level canonical SQL Server application lock hierarchy (H25).
-/// Always acquire locks strictly in level order: L1 -&gt; L2 -&gt; L2b -&gt; L3 -&gt; L4 -&gt; L5 -&gt; L6.
+/// Exception thrown when <c>sys.sp_getapplock</c> returns a negative result code
+/// (e.g. -1 timeout, -2 canceled, -3 deadlock victim, -999 parameter/other error).
+/// Inherits from <see cref="InvalidOperationException"/> for backwards compatibility.
+/// </summary>
+public sealed class AppLockAcquisitionException : InvalidOperationException
+{
+    public AppLockAcquisitionException(string resource, AppLockMode mode, int returnCode)
+        : base($"Failed to acquire transaction app lock '{resource}' in mode '{mode}' (ReturnCode={returnCode}).")
+    {
+        Resource = resource;
+        Mode = mode;
+        ReturnCode = returnCode;
+    }
+
+    public string Resource { get; }
+
+    public AppLockMode Mode { get; }
+
+    public int ReturnCode { get; }
+
+    public bool IsTimeout => ReturnCode == -1;
+
+    public bool IsDeadlockVictim => ReturnCode == -3;
+}
+
+/// <summary>
+/// Centralized factory for the canonical SQL Server application lock hierarchy (H25 + ADR-024 L0).
+/// Always acquire locks strictly inside an active transaction in level order:
+/// L0 (IdentityEmail, sorted) -&gt; L1 -&gt; L2 -&gt; L2b -&gt; L3 -&gt; L4 -&gt; L5 -&gt; L6.
 /// Formats GUIDs using invariant lowercase <c>N</c> format (32 hex chars).
 /// </summary>
 public static class AppLockResourceFactory
 {
     public const int DefaultLockTimeoutMilliseconds = 5000;
     public const int MaxResourceLength = 255;
+
+    // L0: Global human identity lock (SHA-256 of trimmed uppercase email; MUST be acquired strictly before L1..L6)
+    public static string IdentityEmail(string normalizedEmail)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(normalizedEmail);
+        var canonical = normalizedEmail.Trim().ToUpperInvariant();
+        var hashHex = Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(canonical)));
+        var resource = $"RetailFlow:IdentityEmail:{hashHex}";
+        EnsureMaxLength(resource);
+        return resource;
+    }
+
+    /// <summary>
+    /// Acquires Exclusive L0 locks for one or more normalized emails in deterministic ordinal order
+    /// to prevent AB-BA deadlocks (e.g. concurrent A-&gt;B and B-&gt;A email updates).
+    /// MUST be called strictly inside an active database transaction and before L1..L6.
+    /// </summary>
+    public static async Task AcquireOrderedIdentityEmailsAsync(
+        RetailFlowDbContext dbContext,
+        IDbContextTransaction transaction,
+        IEnumerable<string> normalizedEmails,
+        AppLockMode mode,
+        CancellationToken cancellationToken,
+        int timeoutMilliseconds = DefaultLockTimeoutMilliseconds)
+    {
+        ArgumentNullException.ThrowIfNull(normalizedEmails);
+
+        var orderedResources = normalizedEmails
+            .Where(e => !string.IsNullOrWhiteSpace(e))
+            .Select(IdentityEmail)
+            .Distinct(StringComparer.Ordinal)
+            .OrderBy(r => r, StringComparer.Ordinal)
+            .ToList();
+
+        foreach (var resource in orderedResources)
+        {
+            await AcquireAsync(dbContext, transaction, resource, mode, cancellationToken, timeoutMilliseconds);
+        }
+    }
+
+    /// <summary>
+    /// Verifies via <c>APPLOCK_MODE</c> that the current transaction already holds the specified app lock.
+    /// Returns <c>true</c> on non-SQL Server providers.
+    /// </summary>
+    public static async Task<bool> IsTransactionLockHeldAsync(
+        RetailFlowDbContext dbContext,
+        IDbContextTransaction transaction,
+        string resource,
+        bool requireExclusive,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(dbContext);
+        ArgumentNullException.ThrowIfNull(transaction);
+        ArgumentException.ThrowIfNullOrWhiteSpace(resource);
+
+        if (!dbContext.Database.IsSqlServer())
+        {
+            return true;
+        }
+
+        var connection = dbContext.Database.GetDbConnection();
+        if (connection.State != ConnectionState.Open)
+        {
+            await dbContext.Database.OpenConnectionAsync(cancellationToken);
+        }
+
+        await using var cmd = connection.CreateCommand();
+        cmd.Transaction = transaction.GetDbTransaction();
+        cmd.CommandType = CommandType.Text;
+        cmd.CommandText = "SELECT APPLOCK_MODE('public', @Resource, 'Transaction');";
+
+        var resourceParam = cmd.CreateParameter();
+        resourceParam.ParameterName = "@Resource";
+        resourceParam.DbType = DbType.String;
+        resourceParam.Size = MaxResourceLength;
+        resourceParam.Value = resource;
+        cmd.Parameters.Add(resourceParam);
+
+        var modeObj = await cmd.ExecuteScalarAsync(cancellationToken);
+        var mode = modeObj as string;
+        if (string.IsNullOrWhiteSpace(mode) || string.Equals(mode, "NoLock", StringComparison.OrdinalIgnoreCase))
+        {
+            return false;
+        }
+
+        return !requireExclusive || string.Equals(mode, "Exclusive", StringComparison.OrdinalIgnoreCase);
+    }
 
     // L1: MerchantAccount lifecycle
     public static string MerchantAccountLifecycle(Guid merchantAccountId) =>
@@ -140,8 +256,7 @@ public static class AppLockResourceFactory
         var returnCode = returnParam.Value is int code ? code : -999;
         if (returnCode < 0)
         {
-            throw new InvalidOperationException(
-                $"Failed to acquire transaction app lock '{resource}' in mode '{mode}' (ReturnCode={returnCode}).");
+            throw new AppLockAcquisitionException(resource, mode, returnCode);
         }
     }
 

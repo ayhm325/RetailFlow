@@ -1,3 +1,4 @@
+using RetailFlow.Api.IntegrationTests.Helpers;
 using System.Net;
 using System.Net.Http.Json;
 using System.Text;
@@ -128,12 +129,12 @@ public sealed class PasswordPolicyHardeningTests : IClassFixture<CatalogSqlTestF
             {
                 var authService = scope.ServiceProvider.GetRequiredService<IAuthService>();
                 await Assert.ThrowsAnyAsync<InvalidOperationException>(() =>
-                    authService.CreateMerchantOwnerAsync(
+                    TestIdentityProvisioner.CreateMerchantOwnerAsync(scope.ServiceProvider,
                         store.Id,
                         new CreateMerchantUserCommand($"m14-{slug}@test.local", "Merch 14", "FourteenChar12"),
                         CancellationToken.None));
 
-                var merchDto = await authService.CreateMerchantOwnerAsync(
+                var merchDto = await TestIdentityProvisioner.CreateMerchantOwnerAsync(scope.ServiceProvider,
                     store.Id,
                     new CreateMerchantUserCommand($"m15-{slug}@test.local", "Merch 15", "MerchantFifteen"),
                     CancellationToken.None);

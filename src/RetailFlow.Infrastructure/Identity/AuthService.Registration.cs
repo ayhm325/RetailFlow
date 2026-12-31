@@ -80,24 +80,41 @@ public sealed partial class AuthService
             }
         }
 
-        // Multiple Scoped Identities (ADR-024): block duplicate Customer in the same store
-        // and strictly block PlatformAdmin email reuse across categories.
+        // Multiple Scoped Identities (ADR-024): acquire L0 IdentityEmail lock inside transaction
+        // and enforce two-way PlatformAdmin exclusivity + per-store Customer uniqueness.
         var normalizedEmail = trimmedEmail.ToUpperInvariant();
-        var conflicts = await _dbContext.Users
-            .AsNoTracking()
-            .AnyAsync(u =>
-                (u.StoreId == storeId &&
-                 u.IdentityCategory == IdentityCategory.Customer &&
-                 u.NormalizedEmail == normalizedEmail) ||
-                (u.IdentityCategory == IdentityCategory.PlatformAdmin &&
-                 u.NormalizedEmail == normalizedEmail),
-                cancellationToken);
-        if (conflicts)
+
+        await using var tx = await _dbContext.Database.BeginTransactionAsync(IsolationLevel.ReadCommitted, cancellationToken);
+        try
         {
+            await AppLockResourceFactory.AcquireAsync(
+                _dbContext,
+                tx,
+                AppLockResourceFactory.IdentityEmail(normalizedEmail),
+                AppLockMode.Exclusive,
+                cancellationToken);
+        }
+        catch (AppLockAcquisitionException ex)
+        {
+            await tx.RollbackAsync(CancellationToken.None);
+            throw new IdentityOperationException(
+                ex.IsTimeout
+                    ? "Could not acquire identity lock in time. Please retry."
+                    : "Concurrent identity update detected. Please retry.",
+                isConflict: true);
+        }
+
+        var exclusivity = await IdentityExclusivityGuard.EnsureEmailAvailableForCustomerAsync(
+            _dbContext,
+            storeId,
+            normalizedEmail,
+            cancellationToken);
+        if (!exclusivity.Succeeded)
+        {
+            await tx.RollbackAsync(CancellationToken.None);
             return null;
         }
 
-        await using var tx = await _dbContext.Database.BeginTransactionAsync(IsolationLevel.ReadCommitted, cancellationToken);
         IdentityResult createResult;
         try
         {
@@ -144,144 +161,5 @@ public sealed partial class AuthService
         }
 
         return new AuthenticatedUserDto(user.Id, user.StoreId, user.Email!, user.DisplayName, AppRole.Customer);
-    }
-
-    public Task<AuthenticatedUserDto> CreateMerchantOwnerAsync(
-        Guid storeId,
-        CreateMerchantUserCommand command,
-        CancellationToken cancellationToken) =>
-        CreateMerchantOwnerAsync(storeId, command, actor: null, cancellationToken);
-
-    public async Task<AuthenticatedUserDto> CreateMerchantOwnerAsync(
-        Guid storeId,
-        CreateMerchantUserCommand command,
-        RetailFlow.Application.Stores.PlatformAuditActor? actor,
-        CancellationToken cancellationToken)
-    {
-        ArgumentNullException.ThrowIfNull(command);
-
-        if (storeId == Guid.Empty)
-        {
-            throw new ArgumentException("StoreId is required.", nameof(storeId));
-        }
-
-        if (string.IsNullOrWhiteSpace(command.Password) ||
-            command.Password.Length > RetailFlowPasswordHasher.MaxPasswordLength)
-        {
-            throw new IdentityOperationException("Password length is invalid.");
-        }
-
-        var previousScope = _scopeAccessor.Current;
-        _scopeAccessor.SetCurrent(IdentityLookupScope.ForStore(storeId));
-
-        try
-        {
-            await EnsureSystemRolesSeededAsync();
-
-            var userId = Guid.NewGuid();
-            var user = new RetailFlowIdentityUser
-            {
-                Id = userId,
-                UserName = userId.ToString("N"),
-                Email = command.Email?.Trim() ?? string.Empty,
-                DisplayName = command.DisplayName?.Trim() ?? string.Empty,
-                StoreId = storeId,
-                IdentityCategory = IdentityCategory.StoreManager,
-                IsActive = true,
-                EmailConfirmed = false,
-                CreatedAtUtc = _timeProvider.GetUtcNow(),
-                MfaEnrollmentStatus = MfaEnrollmentStatus.NotEnrolled
-            };
-
-            await using var tx = await _dbContext.Database.BeginTransactionAsync(IsolationLevel.ReadCommitted, cancellationToken);
-            var createResult = await _userManager.CreateAsync(user, command.Password);
-            if (!createResult.Succeeded)
-            {
-                if (HasPasswordScreeningUnavailable(createResult))
-                {
-                    await tx.RollbackAsync(CancellationToken.None);
-                    throw new PasswordScreeningUnavailableException();
-                }
-
-                throw BuildIdentityOperationException(createResult);
-            }
-
-            var roleResult = await _userManager.AddToRoleAsync(user, IdentityRoleNames.MerchantOwner);
-            if (!roleResult.Succeeded)
-            {
-                throw BuildIdentityOperationException(roleResult);
-            }
-
-            var createdAtUtc = user.CreatedAtUtc;
-            var merchantAccountId = await _dbContext.Stores
-                .AsNoTracking()
-                .Where(s => s.Id == storeId)
-                .Select(s => (Guid?)s.MerchantAccountId)
-                .SingleOrDefaultAsync(cancellationToken)
-                ?? throw new InvalidOperationException($"Store '{storeId}' was not found.");
-
-            // F-01: Provision via explicit internal system provisioning contracts (zero bypass flags).
-            var accountMembershipResult = await _merchantMembershipProvisioning.CreateForSystemProvisioningAsync(
-                merchantAccountId,
-                user.Id,
-                MerchantAccountMembershipRole.Owner,
-                actor?.UserId,
-                reason: null,
-                cancellationToken);
-            if (!accountMembershipResult.Succeeded)
-            {
-                await tx.RollbackAsync(CancellationToken.None);
-                throw new InvalidOperationException(
-                    $"Failed to provision MerchantAccountMembership ({accountMembershipResult.ErrorCode}): {accountMembershipResult.ErrorMessage}");
-            }
-
-            var storeMembershipResult = await _storeMembershipProvisioning.AssignForSystemProvisioningAsync(
-                merchantAccountId,
-                storeId,
-                accountMembershipResult.Value!.Id,
-                StoreMembershipRole.StoreManager,
-                actor?.UserId,
-                reason: null,
-                cancellationToken);
-            if (!storeMembershipResult.Succeeded)
-            {
-                await tx.RollbackAsync(CancellationToken.None);
-                throw new InvalidOperationException(
-                    $"Failed to provision StoreMembership ({storeMembershipResult.ErrorCode}): {storeMembershipResult.ErrorMessage}");
-            }
-
-            if (_auditLogService is not null)
-            {
-                await _auditLogService.RecordAsync(
-                    new RetailFlow.Application.Stores.RecordPlatformAuditLogCommand(
-                        Action: "LegacyMerchantOwnerCreated",
-                        Summary: $"Created legacy merchant owner {user.Id} for store {storeId}.",
-                        ActorUserId: actor?.UserId,
-                        ActorEmail: actor?.Email,
-                        TargetStoreId: storeId,
-                        TargetStoreSlug: null,
-                        CorrelationId: actor?.CorrelationId,
-                        IpAddress: actor?.IpAddress,
-                        TargetType: RetailFlow.Domain.Stores.PlatformAuditLog.TargetTypeMerchantUser,
-                        TargetId: storeId.ToString(),
-                        Outcome: RetailFlow.Domain.Stores.PlatformAuditLog.OutcomeSucceeded),
-                    cancellationToken);
-            }
-
-            await tx.CommitAsync(cancellationToken);
-
-            return new AuthenticatedUserDto(user.Id, user.StoreId, user.Email!, user.DisplayName, AppRole.MerchantOwner);
-        }
-        finally
-        {
-            if (previousScope is not null)
-            {
-                _scopeAccessor.SetCurrent(previousScope);
-            }
-            else
-            {
-                _scopeAccessor.Clear();
-            }
-        }
     }
 }

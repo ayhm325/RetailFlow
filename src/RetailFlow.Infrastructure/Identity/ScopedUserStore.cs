@@ -133,6 +133,54 @@ public sealed class ScopedUserStore
         return base.DeleteAsync(user, cancellationToken);
     }
 
+    public override async Task SetEmailAsync(
+        RetailFlowIdentityUser user,
+        string? email,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(user);
+        EnsureUserMatchesCurrentScope(user);
+
+        var nextNormalized = string.IsNullOrWhiteSpace(email)
+            ? null
+            : email.Trim().ToUpperInvariant();
+        if (!string.Equals(user.NormalizedEmail, nextNormalized, StringComparison.Ordinal))
+        {
+            var currentTx = Context.Database.CurrentTransaction;
+            if (currentTx is null)
+            {
+                throw new InvalidOperationException(
+                    "Changing a user's email requires an active database transaction holding Exclusive L0 IdentityEmail lock(s) for both old and new addresses.");
+            }
+
+            if (!string.IsNullOrWhiteSpace(user.NormalizedEmail) &&
+                !await AppLockResourceFactory.IsTransactionLockHeldAsync(
+                    Context,
+                    currentTx,
+                    AppLockResourceFactory.IdentityEmail(user.NormalizedEmail),
+                    requireExclusive: true,
+                    cancellationToken))
+            {
+                throw new InvalidOperationException(
+                    "Changing a user's email requires an Exclusive L0 IdentityEmail lock on the previous email address.");
+            }
+
+            if (!string.IsNullOrWhiteSpace(nextNormalized) &&
+                !await AppLockResourceFactory.IsTransactionLockHeldAsync(
+                    Context,
+                    currentTx,
+                    AppLockResourceFactory.IdentityEmail(nextNormalized),
+                    requireExclusive: true,
+                    cancellationToken))
+            {
+                throw new InvalidOperationException(
+                    "Changing a user's email requires an Exclusive L0 IdentityEmail lock on the new email address.");
+            }
+        }
+
+        await base.SetEmailAsync(user, email, cancellationToken);
+    }
+
     public override Task SetPasswordHashAsync(
         RetailFlowIdentityUser user,
         string? passwordHash,
@@ -346,7 +394,13 @@ public sealed class ScopedUserStore
         {
             IdentityScopeType.Store => Context.Users.Where(u => u.StoreId == scope.StoreId),
             IdentityScopeType.Company => Context.Users.Where(u =>
-                u.StoreId == null && u.IdentityCategory == IdentityCategory.FoundingOwner),
+                u.StoreId == null &&
+                u.IdentityCategory == IdentityCategory.FoundingOwner &&
+                Context.MerchantAccountMemberships.Any(m =>
+                    m.UserId == u.Id &&
+                    m.MerchantAccountId == scope.MerchantAccountId &&
+                    m.Role == MerchantAccountMembershipRole.Owner &&
+                    m.Status != MembershipStatus.Revoked)),
             IdentityScopeType.Platform => Context.Users.Where(u =>
                 u.StoreId == null && u.IdentityCategory == IdentityCategory.PlatformAdmin),
             IdentityScopeType.SystemProvisioning => Context.Users.Where(u =>
@@ -399,9 +453,23 @@ public sealed class ScopedUserStore
                 throw new InvalidOperationException("PlatformAdmin role cannot be assigned within a Store scope.");
             }
 
-            if (normalizedRoleName != normalizedCustomer && normalizedRoleName != normalizedMerchantOwner)
+            if (user.IdentityCategory == IdentityCategory.Customer)
             {
-                throw new InvalidOperationException($"Role '{normalizedRoleName}' is not allowed in Store scope.");
+                if (normalizedRoleName != normalizedCustomer)
+                {
+                    throw new InvalidOperationException("Only Customer role is allowed for a Customer identity.");
+                }
+            }
+            else if (user.IdentityCategory is IdentityCategory.StoreManager or IdentityCategory.StoreStaff)
+            {
+                if (normalizedRoleName != normalizedMerchantOwner)
+                {
+                    throw new InvalidOperationException($"Only MerchantOwner role is allowed for a '{user.IdentityCategory}' identity.");
+                }
+            }
+            else
+            {
+                throw new InvalidOperationException($"Identity category '{user.IdentityCategory}' is not allowed in Store scope.");
             }
         }
         else if (scope.ScopeType == IdentityScopeType.Company)

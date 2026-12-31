@@ -415,22 +415,22 @@ public sealed class PlatformAdminMfaHardeningTests : IClassFixture<CatalogSqlTes
                 new CreateStoreCommand("CustBlock", $"cb-{Guid.NewGuid():N}"[..12], StoreType.OnlineOnly, "JOD", "Asia/Amman", true, false));
             Assert.Equal(HttpStatusCode.Forbidden, custBlocked.StatusCode);
 
-            // Elevate customer to PlatformAdmin in DB without MFA -> existing session & new login still blocked from /api/platform/stores
+            // Simulate direct DB privilege-escalation tampering (Customer elevated to PlatformAdmin without MFA)
+            // without weakening ScopedUserStore scope isolation.
             await using (var db = _fixture.CreateDbContext())
             {
                 var dbCust = await db.Users.SingleAsync(u => u.Id == customerId);
                 dbCust.StoreId = null;
+                var adminRole = await db.Roles.SingleAsync(r => r.NormalizedName == IdentityRoleNames.PlatformAdmin.ToUpperInvariant());
+                if (!await db.UserRoles.AnyAsync(ur => ur.UserId == customerId && ur.RoleId == adminRole.Id))
+                {
+                    db.UserRoles.Add(new IdentityUserRole<Guid>
+                    {
+                        UserId = customerId,
+                        RoleId = adminRole.Id
+                    });
+                }
                 await db.SaveChangesAsync();
-            }
-
-            await using (var scope = factory.Services.CreateAsyncScope())
-            {
-                var scopeAccessor = scope.ServiceProvider.GetRequiredService<IIdentityLookupScopeAccessor>();
-                scopeAccessor.SetCurrent(IdentityLookupScope.ForSystemProvisioning());
-                var userManager = scope.ServiceProvider.GetRequiredService<UserManager<RetailFlowIdentityUser>>();
-                var u = await userManager.FindByIdAsync(customerId.ToString());
-                Assert.NotNull(u);
-                Assert.True((await userManager.AddToRoleAsync(u!, IdentityRoleNames.PlatformAdmin)).Succeeded);
             }
 
             using var elevatedBlocked = await custClient.PostAsJsonAsync(
@@ -689,6 +689,7 @@ public sealed class PlatformAdminMfaHardeningTests : IClassFixture<CatalogSqlTes
             {
                 Id = merchantId,
                 StoreId = storeId,
+                IdentityCategory = IdentityCategory.StoreManager,
                 UserName = $"{storeId:N}:{merchantEmail}",
                 Email = merchantEmail,
                 EmailConfirmed = true,
@@ -709,7 +710,7 @@ public sealed class PlatformAdminMfaHardeningTests : IClassFixture<CatalogSqlTes
             client.DefaultRequestHeaders.Add("X-CSRF", "1");
             client.DefaultRequestHeaders.Add("Origin", "https://retail.example.com");
 
-            using var loginResp = await client.PostAsJsonAsync($"/api/stores/{storeSlug}/auth/login", new LoginCommand(merchantEmail, password));
+            using var loginResp = await client.PostAsJsonAsync($"/api/stores/{storeSlug}/merchant/auth/login", new LoginCommand(merchantEmail, password));
             Assert.Equal(HttpStatusCode.OK, loginResp.StatusCode);
 
             // Pre-authentication challenge must NOT issue an application session; merchant & /me endpoints return 401
@@ -731,7 +732,7 @@ public sealed class PlatformAdminMfaHardeningTests : IClassFixture<CatalogSqlTes
             // Logout full session and sign in via 2-step challenge with recovery code
             await client.PostAsync($"/api/stores/{storeSlug}/auth/logout", null);
 
-            using var mfaLogin = await client.PostAsJsonAsync($"/api/stores/{storeSlug}/auth/login", new LoginCommand(merchantEmail, password));
+            using var mfaLogin = await client.PostAsJsonAsync($"/api/stores/{storeSlug}/merchant/auth/login", new LoginCommand(merchantEmail, password));
             Assert.Equal(HttpStatusCode.OK, mfaLogin.StatusCode);
 
             using var verifyRecovery = await client.PostAsJsonAsync(

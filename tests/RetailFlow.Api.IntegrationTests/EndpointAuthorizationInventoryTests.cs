@@ -32,6 +32,8 @@ public sealed class EndpointAuthorizationInventoryTests : IClassFixture<CatalogS
         "POST /api/stores/{slug}/auth/register",
         "POST /api/stores/{slug}/auth/accept-invitation",
         "POST /api/stores/{slug}/auth/login",
+        "POST /api/stores/{slug}/merchant/auth/login",
+        "POST /api/companies/{companySlug}/auth/login",
         "POST /api/stores/{slug}/auth/forgot-password",
         "POST /api/stores/{slug}/auth/reset-password",
         "POST /api/stores/{slug}/auth/confirm-email",
@@ -171,7 +173,8 @@ public sealed class EndpointAuthorizationInventoryTests : IClassFixture<CatalogS
                 }
 
                 // Explicit policy classification for every API route
-                if (pattern.StartsWith("/api/stores/{slug}/merchant", StringComparison.OrdinalIgnoreCase))
+                if (pattern.StartsWith("/api/stores/{slug}/merchant", StringComparison.OrdinalIgnoreCase) &&
+                    !string.Equals(key, "POST /api/stores/{slug}/merchant/auth/login", StringComparison.OrdinalIgnoreCase))
                 {
                     if (!hasAuth || !policies.Contains("MerchantPortal") || hasAllowAnonymous)
                     {

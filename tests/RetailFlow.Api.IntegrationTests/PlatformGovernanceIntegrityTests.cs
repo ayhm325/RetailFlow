@@ -1,3 +1,4 @@
+using RetailFlow.Api.IntegrationTests.Helpers;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -77,7 +78,7 @@ public sealed class PlatformGovernanceIntegrityTests : IClassFixture<CatalogSqlT
     {
         await using var scope = _fixture.CreateAsyncScope();
         var auth = scope.ServiceProvider.GetRequiredService<IAuthService>();
-        return await auth.CreateMerchantOwnerAsync(
+        return await TestIdentityProvisioner.CreateMerchantOwnerAsync(scope.ServiceProvider,
             storeId,
             new CreateMerchantUserCommand(
                 Email: $"{emailPrefix}-{Guid.NewGuid():N}@example.test",
@@ -183,7 +184,7 @@ public sealed class PlatformGovernanceIntegrityTests : IClassFixture<CatalogSqlT
         await using (var s = _fixture.CreateAsyncScope())
         {
             var auth = s.ServiceProvider.GetRequiredService<IAuthService>();
-            await auth.CreateMerchantOwnerAsync(
+            await TestIdentityProvisioner.CreateMerchantOwnerAsync(s.ServiceProvider,
                 storeA.Id,
                 new CreateMerchantUserCommand($"peer-{Guid.NewGuid():N}@test.local", "Peer Owner", "ValidStrong!Password99"),
                 CancellationToken.None);

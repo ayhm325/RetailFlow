@@ -45,7 +45,7 @@ public sealed class FoundingOwnerGovernanceDatabaseTests
         SqlConnection conn,
         string email,
         DateTimeOffset t0,
-        IdentityCategory category = IdentityCategory.FoundingOwner)
+        IdentityCategory category)
     {
         var userId = Guid.NewGuid();
         var normalized = email.ToUpperInvariant();
@@ -160,8 +160,8 @@ public sealed class FoundingOwnerGovernanceDatabaseTests
         await using (var conn = new SqlConnection(database.TargetConnectionString))
         {
             await conn.OpenAsync();
-            user1 = await SeedUserSqlAsync(conn, "fo-ef-1@example.test", t0);
-            user2 = await SeedUserSqlAsync(conn, "fo-ef-2@example.test", t0);
+            user1 = await SeedUserSqlAsync(conn, "fo-ef-1@example.test", t0, IdentityCategory.FoundingOwner);
+            user2 = await SeedUserSqlAsync(conn, "fo-ef-2@example.test", t0, IdentityCategory.FoundingOwner);
         }
 
         var account = MerchantAccount.Create(Guid.NewGuid(), "EF Trigger Test", t0);
@@ -198,8 +198,8 @@ public sealed class FoundingOwnerGovernanceDatabaseTests
         await using var conn = new SqlConnection(database.TargetConnectionString);
         await conn.OpenAsync();
 
-        var userA = await SeedUserSqlAsync(conn, "fo-a@example.test", t0);
-        var userB = await SeedUserSqlAsync(conn, "fo-b@example.test", t0);
+        var userA = await SeedUserSqlAsync(conn, "fo-a@example.test", t0, IdentityCategory.FoundingOwner);
+        var userB = await SeedUserSqlAsync(conn, "fo-b@example.test", t0, IdentityCategory.FoundingOwner);
         var accountA = await SeedAccountSqlAsync(conn, "Account A", t0);
         var accountB = await SeedAccountSqlAsync(conn, "Account B", t0);
         var ownerA = await SeedMembershipSqlAsync(conn, accountA, userA, MerchantAccountMembershipRole.Owner, MembershipStatus.Active, t0);
@@ -239,7 +239,7 @@ public sealed class FoundingOwnerGovernanceDatabaseTests
 
         await using var conn = new SqlConnection(database.TargetConnectionString);
         await conn.OpenAsync();
-        var user = await SeedUserSqlAsync(conn, $"invalid-{role}-{status}@example.test", t0);
+        var user = await SeedUserSqlAsync(conn, $"invalid-{role}-{status}@example.test", t0, IdentityCategory.FoundingOwner);
         var account = await SeedAccountSqlAsync(conn, "Invalid Designation Account", t0);
         var membership = await SeedMembershipSqlAsync(conn, account, user, role, status, t0);
 
@@ -260,8 +260,8 @@ public sealed class FoundingOwnerGovernanceDatabaseTests
 
         await using var conn = new SqlConnection(database.TargetConnectionString);
         await conn.OpenAsync();
-        var user1 = await SeedUserSqlAsync(conn, "protect-1@example.test", t0);
-        var user2 = await SeedUserSqlAsync(conn, "protect-2@example.test", t0);
+        var user1 = await SeedUserSqlAsync(conn, "protect-1@example.test", t0, IdentityCategory.FoundingOwner);
+        var user2 = await SeedUserSqlAsync(conn, "protect-2@example.test", t0, IdentityCategory.FoundingOwner);
         var account = await SeedAccountSqlAsync(conn, "Protected Account", t0);
         var account2 = await SeedAccountSqlAsync(conn, "Other Account", t0);
         var fo = await SeedMembershipSqlAsync(conn, account, user1, MerchantAccountMembershipRole.Owner, MembershipStatus.Active, t0);
@@ -341,9 +341,10 @@ public sealed class FoundingOwnerGovernanceDatabaseTests
 
         await using var conn = new SqlConnection(database.TargetConnectionString);
         await conn.OpenAsync();
-        var u1 = await SeedUserSqlAsync(conn, "multi-1@example.test", t0);
-        var u2 = await SeedUserSqlAsync(conn, "multi-2@example.test", t0);
-        var u3 = await SeedUserSqlAsync(conn, "multi-3@example.test", t0);
+        var u1 = await SeedUserSqlAsync(conn, "multi-1@example.test", t0, IdentityCategory.FoundingOwner);
+        // Legacy DB trigger fixture: represents a pre-ADR-024 Additional Owner membership row for multi-row rollback verification.
+        var u2 = await SeedUserSqlAsync(conn, "multi-2@example.test", t0, IdentityCategory.FoundingOwner);
+        var u3 = await SeedUserSqlAsync(conn, "multi-3@example.test", t0, IdentityCategory.FoundingOwner);
         var a1 = await SeedAccountSqlAsync(conn, "Multi 1", t0);
         var a2 = await SeedAccountSqlAsync(conn, "Multi 2", t0);
         var fo1 = await SeedMembershipSqlAsync(conn, a1, u1, MerchantAccountMembershipRole.Owner, MembershipStatus.Active, t0);
@@ -413,8 +414,8 @@ public sealed class FoundingOwnerGovernanceDatabaseTests
         await using (var conn = new SqlConnection(database.TargetConnectionString))
         {
             await conn.OpenAsync();
-            var u1 = await SeedUserSqlAsync(conn, "race-1@example.test", t0);
-            var u2 = await SeedUserSqlAsync(conn, "race-2@example.test", t0);
+            var u1 = await SeedUserSqlAsync(conn, "race-1@example.test", t0, IdentityCategory.FoundingOwner);
+            var u2 = await SeedUserSqlAsync(conn, "race-2@example.test", t0, IdentityCategory.FoundingOwner);
             accountId = await SeedAccountSqlAsync(conn, "Race Account", t0);
             m1Id = await SeedMembershipSqlAsync(conn, accountId, u1, MerchantAccountMembershipRole.Owner, MembershipStatus.Active, t0);
             m2Id = await SeedMembershipSqlAsync(conn, accountId, u2, MerchantAccountMembershipRole.Owner, MembershipStatus.Active, t0);

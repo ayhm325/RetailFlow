@@ -1,3 +1,4 @@
+using RetailFlow.Api.IntegrationTests.Helpers;
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
@@ -436,7 +437,7 @@ public sealed class WP04MigrationAndLifecycleTests : IClassFixture<CatalogSqlTes
             await using (var provisionScope = _fixture.CreateAsyncScope())
             {
                 var auth = provisionScope.ServiceProvider.GetRequiredService<IAuthService>();
-                await auth.CreateMerchantOwnerAsync(
+                await TestIdentityProvisioner.CreateMerchantOwnerAsync(provisionScope.ServiceProvider,
                     store.Id,
                     new CreateMerchantUserCommand(merchantEmail, "Merchant", "MerchPassphrase!1"),
                     CancellationToken.None);

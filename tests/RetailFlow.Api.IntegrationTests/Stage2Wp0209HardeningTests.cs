@@ -1,3 +1,4 @@
+using RetailFlow.Api.IntegrationTests.Helpers;
 using System.Net;
 using System.Net.Http.Json;
 
@@ -158,7 +159,7 @@ public sealed class Stage2Wp0209HardeningTests
         await using (var scope = factory.Services.CreateAsyncScope())
         {
             var auth = scope.ServiceProvider.GetRequiredService<IAuthService>();
-            var dto = await auth.CreateMerchantOwnerAsync(
+            var dto = await TestIdentityProvisioner.CreateMerchantOwnerAsync(scope.ServiceProvider,
                 storeA1,
                 new CreateMerchantUserCommand(email, "Multi Owner", password),
                 CancellationToken.None);
@@ -439,14 +440,14 @@ public sealed class Stage2Wp0209HardeningTests
         await using (var scope = factory.Services.CreateAsyncScope())
         {
             var auth = scope.ServiceProvider.GetRequiredService<IAuthService>();
-            var ownerA = await auth.CreateMerchantOwnerAsync(
+            var ownerA = await TestIdentityProvisioner.CreateMerchantOwnerAsync(scope.ServiceProvider,
                 storeA1,
                 new CreateMerchantUserCommand("ownera@wp0209.test", "Owner A", password),
                 CancellationToken.None);
             ownerAId = ownerA.UserId;
             await TestAuthRegistrationHelper.ConfirmEmailByAddressAsync(scope.ServiceProvider, storeA1, "ownera@wp0209.test");
 
-            await auth.CreateMerchantOwnerAsync(
+            await TestIdentityProvisioner.CreateMerchantOwnerAsync(scope.ServiceProvider,
                 storeB1,
                 new CreateMerchantUserCommand("ownerb@wp0209.test", "Owner B", password),
                 CancellationToken.None);

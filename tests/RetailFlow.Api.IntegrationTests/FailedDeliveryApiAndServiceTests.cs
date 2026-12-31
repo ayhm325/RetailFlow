@@ -1,3 +1,4 @@
+using RetailFlow.Api.IntegrationTests.Helpers;
 using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
@@ -67,6 +68,7 @@ public sealed class FailedDeliveryApiAndServiceTests : IClassFixture<CatalogSqlT
                 UserName = adminId.ToString("N"),
                 Email = adminEmail,
                 DisplayName = "Admin",
+                IdentityCategory = IdentityCategory.PlatformAdmin,
                 IsActive = true,
                 EmailConfirmed = true,
                 CreatedAtUtc = DateTimeOffset.UtcNow
@@ -95,7 +97,7 @@ public sealed class FailedDeliveryApiAndServiceTests : IClassFixture<CatalogSqlT
         await using (var provisionScope = _fixture.CreateAsyncScope())
         {
             var auth = provisionScope.ServiceProvider.GetRequiredService<IAuthService>();
-            await auth.CreateMerchantOwnerAsync(
+            await TestIdentityProvisioner.CreateMerchantOwnerAsync(provisionScope.ServiceProvider,
                 store.Id,
                 new CreateMerchantUserCommand(merchEmail, "Merchant FD", "MerchPassphrase!1"),
                 CancellationToken.None);

@@ -1,3 +1,4 @@
+using RetailFlow.Api.IntegrationTests.Helpers;
 using System.Net;
 using System.Net.Http.Json;
 
@@ -121,7 +122,7 @@ public sealed class MerchantCatalogConcurrencyTests : IClassFixture<CatalogSqlTe
         await using (var provisionScope = _fixture.CreateAsyncScope())
         {
             var auth = provisionScope.ServiceProvider.GetRequiredService<IAuthService>();
-            await auth.CreateMerchantOwnerAsync(
+            await TestIdentityProvisioner.CreateMerchantOwnerAsync(provisionScope.ServiceProvider,
                 store.Id,
                 new CreateMerchantUserCommand(merchantEmail, "Merchant Owner", "MerchPassphrase!1"),
                 CancellationToken.None);

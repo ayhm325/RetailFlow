@@ -1,3 +1,4 @@
+using RetailFlow.Api.IntegrationTests.Helpers;
 using System.Net;
 using System.Net.Http.Json;
 
@@ -205,7 +206,7 @@ public sealed class D03D04EmailConfirmationAndEnumerationTests : IClassFixture<C
             await using (var scope = _fixture.CreateAsyncScope())
             {
                 var authService = scope.ServiceProvider.GetRequiredService<IAuthService>();
-                var created = await authService.CreateMerchantOwnerAsync(
+                var created = await TestIdentityProvisioner.CreateMerchantOwnerAsync(scope.ServiceProvider,
                     store.Id,
                     new CreateMerchantUserCommand(email, "Merchant Pending", password),
                     CancellationToken.None);

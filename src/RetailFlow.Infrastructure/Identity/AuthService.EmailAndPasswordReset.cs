@@ -42,7 +42,43 @@ public sealed partial class AuthService
             return false;
         }
 
-        var user = await _userManager.FindByEmailAsync(command.Email.Trim());
+        var normalizedEmail = command.Email.Trim().ToUpperInvariant();
+        var scope = _scopeAccessor.Current;
+        var candidates = scope?.ScopeType == IdentityScopeType.Store
+            ? await _dbContext.Users
+                .Where(u => u.StoreId == scope.StoreId && u.NormalizedEmail == normalizedEmail && u.IsActive)
+                .OrderBy(u => u.IdentityCategory)
+                .ToListAsync(cancellationToken)
+            : await _userManager.FindByEmailAsync(command.Email.Trim()) is { } single && single.IsActive
+                ? new List<RetailFlowIdentityUser> { single }
+                : new List<RetailFlowIdentityUser>();
+
+        if (candidates.Count == 0)
+        {
+            return false;
+        }
+
+        RetailFlowIdentityUser? user = null;
+        if (candidates.Count == 1)
+        {
+            user = candidates[0];
+        }
+        else
+        {
+            foreach (var candidate in candidates)
+            {
+                if (await _userManager.VerifyUserTokenAsync(
+                        candidate,
+                        _userManager.Options.Tokens.PasswordResetTokenProvider,
+                        UserManager<RetailFlowIdentityUser>.ResetPasswordTokenPurpose,
+                        command.Token))
+                {
+                    user = candidate;
+                    break;
+                }
+            }
+        }
+
         if (user is null || !user.IsActive)
         {
             return false;
@@ -111,7 +147,16 @@ public sealed partial class AuthService
                 return;
             }
 
-            var user = await _userManager.FindByEmailAsync(email.Trim());
+            var normalizedEmail = email.Trim().ToUpperInvariant();
+            var scope = _scopeAccessor.Current;
+            var user = scope?.ScopeType == IdentityScopeType.Store
+                ? await _dbContext.Users
+                    .FirstOrDefaultAsync(u =>
+                        u.StoreId == scope.StoreId &&
+                        u.NormalizedEmail == normalizedEmail &&
+                        u.IdentityCategory == IdentityCategory.Customer,
+                        cancellationToken)
+                : await _userManager.FindByEmailAsync(email.Trim());
             if (user is null ||
                 !user.IsActive ||
                 string.IsNullOrWhiteSpace(user.NormalizedEmail) ||

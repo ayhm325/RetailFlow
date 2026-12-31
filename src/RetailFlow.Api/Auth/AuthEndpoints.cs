@@ -39,6 +39,7 @@ public static partial class AuthEndpoints
 
         var companyAuth = app.MapGroup("/api/companies/{companySlug}/auth")
             .WithTags("CompanyAuth")
+            .WithMetadata(new IdentityScopeMetadata(IdentityScopeType.Company))
             .WithSensitiveNoStoreCacheControl();
 
         companyAuth.MapPost("/login", LoginCompanyFoundingOwnerAsync)

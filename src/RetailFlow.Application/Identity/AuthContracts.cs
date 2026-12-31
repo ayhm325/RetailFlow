@@ -178,17 +178,6 @@ public interface IAuthService
         RegisterCustomerCommand command,
         CancellationToken cancellationToken);
 
-    Task<AuthenticatedUserDto> CreateMerchantOwnerAsync(
-        Guid storeId,
-        CreateMerchantUserCommand command,
-        CancellationToken cancellationToken);
-
-    Task<AuthenticatedUserDto> CreateMerchantOwnerAsync(
-        Guid storeId,
-        CreateMerchantUserCommand command,
-        RetailFlow.Application.Stores.PlatformAuditActor? actor,
-        CancellationToken cancellationToken);
-
     Task<AuthenticatedUserDto> AcceptMerchantInvitationAsync(
         Guid storeId,
         AcceptMerchantInvitationCommand command,

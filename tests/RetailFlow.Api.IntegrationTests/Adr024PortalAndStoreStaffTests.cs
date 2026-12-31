@@ -260,16 +260,16 @@ public sealed class Adr024PortalAndStoreStaffTests
             db.Stores.Add(store);
             db.StoreSettings.Add(settings);
 
-            // Seed FoundingOwner
+            // Seed FoundingOwner (Company scope, StoreId = null per ADR-024)
             founderUserId = Guid.NewGuid();
-            scopeAccessor.SetCurrent(IdentityLookupScope.ForStore(storeId));
+            scopeAccessor.SetCurrent(IdentityLookupScope.ForCompany(accountId));
             var founder = new RetailFlowIdentityUser
             {
                 Id = founderUserId,
                 UserName = founderUserId.ToString("N"),
                 Email = $"fo.{Guid.NewGuid():N}@example.test",
                 DisplayName = "Founder",
-                StoreId = storeId,
+                StoreId = null,
                 IdentityCategory = IdentityCategory.FoundingOwner,
                 IsActive = true,
                 EmailConfirmed = true,
@@ -280,7 +280,8 @@ public sealed class Adr024PortalAndStoreStaffTests
             var founderMam = MerchantAccountMembership.Create(Guid.NewGuid(), accountId, founderUserId, MerchantAccountMembershipRole.Owner, now);
             db.MerchantAccountMemberships.Add(founderMam);
 
-            // Seed StoreManager
+            // Seed StoreManager (Store scope)
+            scopeAccessor.SetCurrent(IdentityLookupScope.ForStore(storeId));
             managerUserId = Guid.NewGuid();
             var manager = new RetailFlowIdentityUser
             {

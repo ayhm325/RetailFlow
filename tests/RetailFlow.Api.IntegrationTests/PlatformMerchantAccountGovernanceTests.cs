@@ -253,9 +253,9 @@ public sealed class PlatformMerchantAccountGovernanceTests
         var adminActor = new PlatformAuditActor(adminId, "admin@emailfo.test", "corr-4", "127.0.0.1");
         var svc = CreateService(db, TestCurrentActorAccessor.ForPlatformAdmin(adminId), audit);
 
-        // 1. Existing user email -> creates membership + designates FO immediately.
+        // 1. Existing user assigned directly via FoundingOwnerUserId -> creates membership + designates FO immediately.
         var existingResult = await svc.CreateAsync(
-            new CreatePlatformMerchantAccountCommand(Name: null, FoundingOwnerUserId: null, Reason: "Existing email", FoundingOwnerEmail: "existing@emailfo.test"),
+            new CreatePlatformMerchantAccountCommand(Name: null, FoundingOwnerUserId: existingUserId, Reason: "Existing user id"),
             adminActor,
             CancellationToken.None);
         Assert.True(existingResult.Succeeded, existingResult.ErrorMessage);

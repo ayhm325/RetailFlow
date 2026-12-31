@@ -47,26 +47,21 @@ public sealed partial class AuthService
                 u.NormalizedEmail == normalizedEmail &&
                 u.IdentityCategory == IdentityCategory.Customer,
                 cancellationToken);
-        if (user is null)
-        {
-            // Fallback for legacy pre-ADR-024 merchant logins on the store route during transition.
-            user = await _userManager.FindByEmailAsync(command.Email.Trim());
-        }
-        if (user is null || !user.IsActive || user.StoreId != storeId)
+        if (user is null || !user.IsActive || user.StoreId != storeId || user.IdentityCategory != IdentityCategory.Customer)
         {
             VerifyDummyPassword(command.Password);
             return new AuthSignInResult(AuthSignInOutcome.Failed);
         }
 
-        var roles = await _userManager.GetRolesAsync(user);
-        var role = ResolveSingleStoreRole(roles);
-        if (role is null)
+        if (!await _userManager.IsInRoleAsync(user, IdentityRoleNames.Customer) ||
+            await _userManager.IsInRoleAsync(user, IdentityRoleNames.MerchantOwner) ||
+            await _userManager.IsInRoleAsync(user, IdentityRoleNames.PlatformAdmin))
         {
             VerifyDummyPassword(command.Password);
             return new AuthSignInResult(AuthSignInOutcome.Failed);
         }
 
-        return await VerifyPasswordAndSignInAsync(user, role.Value, command, cancellationToken);
+        return await VerifyPasswordAndSignInAsync(user, AppRole.Customer, command, cancellationToken);
     }
 
     public async Task<AuthSignInResult> SignInStoreTeamUserAsync(
@@ -129,7 +124,23 @@ public sealed partial class AuthService
 
         EnsureScopeMatches(IdentityLookupScope.ForCompany(merchantAccountId));
 
-        var user = await _userManager.FindByEmailAsync(command.Email.Trim());
+        var normalizedCompanyEmail = command.Email.Trim().ToUpperInvariant();
+        var user = await (
+            from u in _dbContext.Users
+            join mam in _dbContext.MerchantAccountMemberships.AsNoTracking() on u.Id equals mam.UserId
+            join ma in _dbContext.MerchantAccounts.AsNoTracking() on mam.MerchantAccountId equals ma.Id
+            where u.NormalizedEmail == normalizedCompanyEmail
+                  && u.StoreId == null
+                  && u.IdentityCategory == IdentityCategory.FoundingOwner
+                  && ma.Id == merchantAccountId
+                  && ma.Status == MerchantAccountStatus.Active
+                  && ma.FoundingOwnerMembershipId == mam.Id
+                  && mam.MerchantAccountId == merchantAccountId
+                  && mam.Role == MerchantAccountMembershipRole.Owner
+                  && mam.Status == MembershipStatus.Active
+            select u)
+            .SingleOrDefaultAsync(cancellationToken);
+
         if (user is null ||
             !user.IsActive ||
             !user.EmailConfirmed ||
@@ -142,26 +153,6 @@ public sealed partial class AuthService
 
         if (await _userManager.IsInRoleAsync(user, IdentityRoleNames.PlatformAdmin) ||
             !await _userManager.IsInRoleAsync(user, IdentityRoleNames.MerchantOwner))
-        {
-            VerifyDummyPassword(command.Password);
-            return new AuthSignInResult(AuthSignInOutcome.Failed);
-        }
-
-        var isDesignatedFounder = await (
-            from ma in _dbContext.MerchantAccounts.AsNoTracking()
-            join mam in _dbContext.MerchantAccountMemberships.AsNoTracking()
-                on ma.FoundingOwnerMembershipId equals (Guid?)mam.Id
-            where ma.Id == merchantAccountId
-                  && ma.Status == MerchantAccountStatus.Active
-                  && ma.FoundingOwnerMembershipId != null
-                  && mam.MerchantAccountId == merchantAccountId
-                  && mam.UserId == user.Id
-                  && mam.Role == MerchantAccountMembershipRole.Owner
-                  && mam.Status == MembershipStatus.Active
-            select mam.Id)
-            .AnyAsync(cancellationToken);
-
-        if (!isDesignatedFounder)
         {
             VerifyDummyPassword(command.Password);
             return new AuthSignInResult(AuthSignInOutcome.Failed);
@@ -185,7 +176,13 @@ public sealed partial class AuthService
 
         EnsureScopeMatches(IdentityLookupScope.ForPlatform());
 
-        var user = await _userManager.FindByEmailAsync(command.Email.Trim());
+        var normalizedPlatformEmail = command.Email.Trim().ToUpperInvariant();
+        var user = await _dbContext.Users
+            .SingleOrDefaultAsync(u =>
+                u.StoreId == null &&
+                u.IdentityCategory == IdentityCategory.PlatformAdmin &&
+                u.NormalizedEmail == normalizedPlatformEmail,
+                cancellationToken);
         if (user is null || !user.IsActive || user.StoreId is not null)
         {
             VerifyDummyPassword(command.Password);

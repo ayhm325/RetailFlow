@@ -44,6 +44,14 @@ public sealed partial class AuthService
             await using var tx = await _dbContext.Database.BeginTransactionAsync(IsolationLevel.ReadCommitted, cancellationToken);
             try
             {
+                // Canonical lock order: L0 IdentityEmail (Exclusive) -> PlatformBootstrap.
+                await AppLockResourceFactory.AcquireAsync(
+                    _dbContext,
+                    tx,
+                    AppLockResourceFactory.IdentityEmail(email),
+                    AppLockMode.Exclusive,
+                    cancellationToken);
+
                 await PlatformAppLockHelper.AcquireTransactionLockAsync(
                     _dbContext,
                     tx,
@@ -63,6 +71,18 @@ public sealed partial class AuthService
                 {
                     await tx.CommitAsync(cancellationToken);
                     return null;
+                }
+
+                // ADR-024 Two-way PlatformAdmin exclusivity (Direction 2: existing user -> PlatformAdmin).
+                var exclusivity = await IdentityExclusivityGuard.EnsureEmailAvailableForPlatformAdminAsync(
+                    _dbContext,
+                    email,
+                    excludingUserId: null,
+                    cancellationToken);
+                if (!exclusivity.Succeeded)
+                {
+                    await tx.RollbackAsync(CancellationToken.None);
+                    throw new InvalidOperationException(exclusivity.ErrorMessage ?? "PlatformAdmin email is not globally exclusive.");
                 }
 
                 var adminId = Guid.NewGuid();
@@ -713,47 +733,7 @@ public sealed partial class AuthService
                 .Select(s => (Guid?)s.MerchantAccountId)
                 .SingleOrDefaultAsync(cancellationToken);
 
-            // ADR-024 Single-Company Exclusivity (2026-12-31):
-            // - Allow same email across distinct categories inside THIS SAME company or as Customer anywhere.
-            // - Strictly block PlatformAdmin email reuse.
-            // - Strictly block any email belonging to a DIFFERENT MerchantAccount.
-            // - Strictly block StoreManager + StoreStaff dual role in the SAME store.
-            var hasConflict = await _dbContext.Users
-                .AsNoTracking()
-                .AnyAsync(u =>
-                    u.NormalizedEmail == invitation.NormalizedEmail &&
-                    (u.IdentityCategory == IdentityCategory.PlatformAdmin ||
-                     (u.StoreId == storeId &&
-                      (u.IdentityCategory == IdentityCategory.StoreManager ||
-                       u.IdentityCategory == IdentityCategory.StoreStaff))),
-                    cancellationToken);
-
-            if (hasConflict)
-            {
-                throw new IdentityOperationException(
-                    "This email already has a conflicting identity in this store or belongs to a PlatformAdmin account.",
-                    isConflict: true);
-            }
-
-            if (storeAccountId.HasValue)
-            {
-                var belongsToDifferentCompany = await (
-                    from mam in _dbContext.MerchantAccountMemberships.AsNoTracking()
-                    join u in _dbContext.Users.AsNoTracking() on mam.UserId equals u.Id
-                    where u.NormalizedEmail == invitation.NormalizedEmail
-                          && mam.MerchantAccountId != storeAccountId.Value
-                          && mam.Status != MembershipStatus.Revoked
-                    select mam.Id)
-                    .AnyAsync(cancellationToken);
-
-                if (belongsToDifferentCompany)
-                {
-                    throw new IdentityOperationException(
-                        "This email already belongs to another merchant company and cannot accept an invitation here.",
-                        isConflict: true);
-                }
-            }
-
+            var preReadNormalizedEmail = invitation.NormalizedEmail;
             var userId = Guid.NewGuid();
             var user = new RetailFlowIdentityUser
             {
@@ -772,24 +752,43 @@ public sealed partial class AuthService
             };
 
             await using var tx = await _dbContext.Database.BeginTransactionAsync(IsolationLevel.ReadCommitted, cancellationToken);
-            // Canonical lock order: L2 MerchantAccountOwnerSet -> L2b MerchantAccountUser -> L4 StoreLifecycle.
-            if (storeAccountId.HasValue)
+            try
             {
+                // Canonical lock order: L0 IdentityEmail (Exclusive) -> L2 -> L2b -> L4.
                 await AppLockResourceFactory.AcquireAsync(
                     _dbContext,
                     tx,
-                    AppLockResourceFactory.MerchantAccountOwnerSet(storeAccountId.Value),
+                    AppLockResourceFactory.IdentityEmail(preReadNormalizedEmail),
                     AppLockMode.Exclusive,
                     cancellationToken);
-                await AppLockResourceFactory.AcquireAsync(
-                    _dbContext,
-                    tx,
-                    AppLockResourceFactory.MerchantAccountUser(storeAccountId.Value, userId),
-                    AppLockMode.Exclusive,
-                    cancellationToken);
-            }
 
-            await StoreLifecycleLockHelper.AcquireTransactionLockAsync(_dbContext, tx, storeId, cancellationToken);
+                if (storeAccountId.HasValue)
+                {
+                    await AppLockResourceFactory.AcquireAsync(
+                        _dbContext,
+                        tx,
+                        AppLockResourceFactory.MerchantAccountOwnerSet(storeAccountId.Value),
+                        AppLockMode.Exclusive,
+                        cancellationToken);
+                    await AppLockResourceFactory.AcquireAsync(
+                        _dbContext,
+                        tx,
+                        AppLockResourceFactory.MerchantAccountUser(storeAccountId.Value, userId),
+                        AppLockMode.Exclusive,
+                        cancellationToken);
+                }
+
+                await StoreLifecycleLockHelper.AcquireTransactionLockAsync(_dbContext, tx, storeId, cancellationToken);
+            }
+            catch (AppLockAcquisitionException ex)
+            {
+                await tx.RollbackAsync(CancellationToken.None);
+                throw new IdentityOperationException(
+                    ex.IsTimeout
+                        ? "Could not acquire identity lock in time. Please retry."
+                        : "Concurrent identity update detected. Please retry.",
+                    isConflict: true);
+            }
 
             var lockedStore = await _dbContext.Stores
                 .AsNoTracking()
@@ -810,6 +809,12 @@ public sealed partial class AuthService
             {
                 await tx.RollbackAsync(CancellationToken.None);
                 throw new IdentityOperationException("Invalid or expired invitation token.");
+            }
+
+            if (!string.Equals(invitation.NormalizedEmail, preReadNormalizedEmail, StringComparison.Ordinal))
+            {
+                await tx.RollbackAsync(CancellationToken.None);
+                throw new IdentityOperationException("Invitation email changed concurrently. Please retry.", isConflict: true);
             }
 
             if (invitation.Status != MerchantInvitationStatus.Pending)
@@ -834,6 +839,26 @@ public sealed partial class AuthService
                 await tx.RollbackAsync(CancellationToken.None);
                 throw new IdentityOperationException(
                     "This invitation scope or role combination is disabled and cannot be accepted here.",
+                    isConflict: true);
+            }
+
+            // ADR-024 Single-Company Exclusivity re-check STRICTLY INSIDE transaction AFTER L0 lock.
+            var lockedTargetCategory = lockedIsStaff
+                ? IdentityCategory.StoreStaff
+                : IdentityCategory.StoreManager;
+            var exclusivity = await IdentityExclusivityGuard.EnsureEmailAvailableForMerchantRoleAsync(
+                _dbContext,
+                invitation.NormalizedEmail,
+                lockedStore.MerchantAccountId,
+                storeId,
+                lockedTargetCategory,
+                excludingUserId: null,
+                cancellationToken);
+            if (!exclusivity.Succeeded)
+            {
+                await tx.RollbackAsync(CancellationToken.None);
+                throw new IdentityOperationException(
+                    exclusivity.ErrorMessage ?? "This email cannot accept an invitation for this store.",
                     isConflict: true);
             }
 

@@ -1,3 +1,4 @@
+using RetailFlow.Api.IntegrationTests.Helpers;
 using System.Net;
 using System.Net.Http.Json;
 
@@ -147,7 +148,8 @@ public sealed class Stage2AuthzRemediationPhase1Tests
             new CreateMerchantAccountInvitationRequest("new@p1inv.test", MerchantInvitationScope.Store, MerchantAccountMembershipRole.Member, store2Id, StoreMembershipRole.StoreStaff),
             CancellationToken.None);
         Assert.False(staffDisabled.Succeeded);
-        Assert.Equal("StoreStaffInvitationDisabled", staffDisabled.ErrorCode);
+        // ADR-024: FoundingOwner cannot issue StoreStaff invitations (only active StoreManager may).
+        Assert.Equal("Forbidden", staffDisabled.ErrorCode);
 
         // 2. Self-invitation rejected.
         var selfInv = await invSvc.CreateAsync(
@@ -259,10 +261,10 @@ public sealed class Stage2AuthzRemediationPhase1Tests
             store1Slug = "p1-http-s1";
 
             var auth = scope.ServiceProvider.GetRequiredService<IAuthService>();
-            var ownerDto = await auth.CreateMerchantOwnerAsync(store1Id, new CreateMerchantUserCommand("owner@p1http.test", "Owner", password), CancellationToken.None);
-            var adminDto = await auth.CreateMerchantOwnerAsync(store1Id, new CreateMerchantUserCommand("admin@p1http.test", "Admin", password), CancellationToken.None);
-            var staffDto = await auth.CreateMerchantOwnerAsync(store1Id, new CreateMerchantUserCommand("staff@p1http.test", "Staff", password), CancellationToken.None);
-            var targetDto = await auth.CreateMerchantOwnerAsync(store1Id, new CreateMerchantUserCommand("target@p1http.test", "Target", password), CancellationToken.None);
+            var ownerDto = await TestIdentityProvisioner.CreateMerchantOwnerAsync(scope.ServiceProvider, store1Id, new CreateMerchantUserCommand("owner@p1http.test", "Owner", password), CancellationToken.None);
+            var adminDto = await TestIdentityProvisioner.CreateMerchantOwnerAsync(scope.ServiceProvider, store1Id, new CreateMerchantUserCommand("admin@p1http.test", "Admin", password), CancellationToken.None);
+            var staffDto = await TestIdentityProvisioner.CreateMerchantOwnerAsync(scope.ServiceProvider, store1Id, new CreateMerchantUserCommand("staff@p1http.test", "Staff", password), CancellationToken.None);
+            var targetDto = await TestIdentityProvisioner.CreateMerchantOwnerAsync(scope.ServiceProvider, store1Id, new CreateMerchantUserCommand("target@p1http.test", "Target", password), CancellationToken.None);
             adminId = adminDto.UserId;
             staffId = staffDto.UserId;
 

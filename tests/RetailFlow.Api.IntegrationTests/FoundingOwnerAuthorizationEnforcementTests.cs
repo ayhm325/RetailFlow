@@ -1,3 +1,4 @@
+using RetailFlow.Api.IntegrationTests.Helpers;
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
@@ -180,8 +181,8 @@ public sealed class FoundingOwnerAuthorizationEnforcementTests
         var auth = scope.ServiceProvider.GetRequiredService<IAuthService>();
 
         var (accountId, store1Id, _) = await SeedAccountAndTwoStoresAsync(dbCtx, "p23-leg");
-        var foDto = await auth.CreateMerchantOwnerAsync(store1Id, new CreateMerchantUserCommand("fo@p23leg.test", "FO", Password), CancellationToken.None);
-        var addDto = await auth.CreateMerchantOwnerAsync(store1Id, new CreateMerchantUserCommand("add@p23leg.test", "Add", Password), CancellationToken.None);
+        var foDto = await TestIdentityProvisioner.CreateMerchantOwnerAsync(scope.ServiceProvider, store1Id, new CreateMerchantUserCommand("fo@p23leg.test", "FO", Password), CancellationToken.None);
+        var addDto = await TestIdentityProvisioner.CreateMerchantOwnerAsync(scope.ServiceProvider, store1Id, new CreateMerchantUserCommand("add@p23leg.test", "Add", Password), CancellationToken.None);
 
         var foAm = await dbCtx.MerchantAccountMemberships.SingleAsync(m => m.UserId == foDto.UserId);
         await DesignateFoundingOwnerAsync(dbCtx, accountId, foAm.Id);
@@ -283,7 +284,8 @@ public sealed class FoundingOwnerAuthorizationEnforcementTests
             new CreateMerchantAccountInvitationRequest("other-staff@p23inv.test", MerchantInvitationScope.Store, MerchantAccountMembershipRole.Member, store2Id, StoreMembershipRole.StoreStaff),
             CancellationToken.None);
         Assert.False(staffDisabled.Succeeded);
-        Assert.Equal("StoreStaffInvitationDisabled", staffDisabled.ErrorCode);
+        // ADR-024: FoundingOwner cannot issue StoreStaff invitations (only active StoreManager may).
+        Assert.Equal("Forbidden", staffDisabled.ErrorCode);
 
         // 4. Additional Owner CANNOT issue StoreManager invite on store2 (founding_owner_required).
         var addCrossStore = await invSvc.CreateAsync(
@@ -372,10 +374,10 @@ public sealed class FoundingOwnerAuthorizationEnforcementTests
             store1Slug = "p23-http-s1";
 
             var auth = scope.ServiceProvider.GetRequiredService<IAuthService>();
-            var foDto = await auth.CreateMerchantOwnerAsync(store1Id, new CreateMerchantUserCommand("fo@p23http.test", "FO", Password), CancellationToken.None);
-            var addDto = await auth.CreateMerchantOwnerAsync(store1Id, new CreateMerchantUserCommand("add@p23http.test", "Add", Password), CancellationToken.None);
-            var targetOwnerDto = await auth.CreateMerchantOwnerAsync(store1Id, new CreateMerchantUserCommand("towner@p23http.test", "TOwner", Password), CancellationToken.None);
-            var targetMemberDto = await auth.CreateMerchantOwnerAsync(store1Id, new CreateMerchantUserCommand("tmember@p23http.test", "TMember", Password), CancellationToken.None);
+            var foDto = await TestIdentityProvisioner.CreateMerchantOwnerAsync(scope.ServiceProvider, store1Id, new CreateMerchantUserCommand("fo@p23http.test", "FO", Password), CancellationToken.None);
+            var addDto = await TestIdentityProvisioner.CreateMerchantOwnerAsync(scope.ServiceProvider, store1Id, new CreateMerchantUserCommand("add@p23http.test", "Add", Password), CancellationToken.None);
+            var targetOwnerDto = await TestIdentityProvisioner.CreateMerchantOwnerAsync(scope.ServiceProvider, store1Id, new CreateMerchantUserCommand("towner@p23http.test", "TOwner", Password), CancellationToken.None);
+            var targetMemberDto = await TestIdentityProvisioner.CreateMerchantOwnerAsync(scope.ServiceProvider, store1Id, new CreateMerchantUserCommand("tmember@p23http.test", "TMember", Password), CancellationToken.None);
             foId = foDto.UserId;
             addOwnerId = addDto.UserId;
 
@@ -628,8 +630,8 @@ public sealed class FoundingOwnerAuthorizationEnforcementTests
         var dp = scope.ServiceProvider.GetRequiredService<IDataProtectionProvider>();
 
         var (accountId, store1Id, _) = await SeedAccountAndTwoStoresAsync(dbCtx, "p23-legacc");
-        var foDto = await auth.CreateMerchantOwnerAsync(store1Id, new CreateMerchantUserCommand("fo@p23legacc.test", "FO", Password), CancellationToken.None);
-        var addDto = await auth.CreateMerchantOwnerAsync(store1Id, new CreateMerchantUserCommand("add@p23legacc.test", "Add", Password), CancellationToken.None);
+        var foDto = await TestIdentityProvisioner.CreateMerchantOwnerAsync(scope.ServiceProvider, store1Id, new CreateMerchantUserCommand("fo@p23legacc.test", "FO", Password), CancellationToken.None);
+        var addDto = await TestIdentityProvisioner.CreateMerchantOwnerAsync(scope.ServiceProvider, store1Id, new CreateMerchantUserCommand("add@p23legacc.test", "Add", Password), CancellationToken.None);
 
         var foAm = await dbCtx.MerchantAccountMemberships.SingleAsync(m => m.UserId == foDto.UserId);
         await DesignateFoundingOwnerAsync(dbCtx, accountId, foAm.Id);
@@ -692,9 +694,9 @@ public sealed class FoundingOwnerAuthorizationEnforcementTests
             storeXSlug = "p232-ax-s1";
 
             platformAdminId = (await auth.EnsurePlatformAdminAsync("padmin@p232.test", "Platform Admin", Password, CancellationToken.None))!.Value;
-            var foXDto = await auth.CreateMerchantOwnerAsync(storeXId, new CreateMerchantUserCommand("fox@p232.test", "FO X", Password), CancellationToken.None);
-            var foYDto = await auth.CreateMerchantOwnerAsync(storeYId, new CreateMerchantUserCommand("foy@p232.test", "FO Y", Password), CancellationToken.None);
-            var multiDto = await auth.CreateMerchantOwnerAsync(storeXId, new CreateMerchantUserCommand("multi@p232.test", "Multi", Password), CancellationToken.None);
+            var foXDto = await TestIdentityProvisioner.CreateMerchantOwnerAsync(scope.ServiceProvider, storeXId, new CreateMerchantUserCommand("fox@p232.test", "FO X", Password), CancellationToken.None);
+            var foYDto = await TestIdentityProvisioner.CreateMerchantOwnerAsync(scope.ServiceProvider, storeYId, new CreateMerchantUserCommand("foy@p232.test", "FO Y", Password), CancellationToken.None);
+            var multiDto = await TestIdentityProvisioner.CreateMerchantOwnerAsync(scope.ServiceProvider, storeXId, new CreateMerchantUserCommand("multi@p232.test", "Multi", Password), CancellationToken.None);
             foXUserId = foXDto.UserId;
             multiUserId = multiDto.UserId;
 

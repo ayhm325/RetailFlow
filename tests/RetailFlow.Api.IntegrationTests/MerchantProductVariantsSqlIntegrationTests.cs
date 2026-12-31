@@ -1,3 +1,4 @@
+using RetailFlow.Api.IntegrationTests.Helpers;
 using System.Data.Common;
 using System.Net;
 using System.Net.Http.Json;
@@ -93,8 +94,8 @@ public sealed class MerchantProductVariantsSqlIntegrationTests : IClassFixture<C
             await using (var seedScope = factory.Services.CreateAsyncScope())
             {
                 var auth = seedScope.ServiceProvider.GetRequiredService<IAuthService>();
-                await auth.CreateMerchantOwnerAsync(storeA.Id, new CreateMerchantUserCommand(ownerAEmail, "Alpha Owner", password), CancellationToken.None);
-                await auth.CreateMerchantOwnerAsync(storeB.Id, new CreateMerchantUserCommand(ownerBEmail, "Beta Owner", password), CancellationToken.None);
+                await TestIdentityProvisioner.CreateMerchantOwnerAsync(seedScope.ServiceProvider, storeA.Id, new CreateMerchantUserCommand(ownerAEmail, "Alpha Owner", password), CancellationToken.None);
+                await TestIdentityProvisioner.CreateMerchantOwnerAsync(seedScope.ServiceProvider, storeB.Id, new CreateMerchantUserCommand(ownerBEmail, "Beta Owner", password), CancellationToken.None);
                 await auth.RegisterCustomerAsync(storeA.Id, new RegisterCustomerCommand(cust1Email, "Buyer One", password), CancellationToken.None);
                 await auth.RegisterCustomerAsync(storeA.Id, new RegisterCustomerCommand(cust2Email, "Buyer Two", password), CancellationToken.None);
             }

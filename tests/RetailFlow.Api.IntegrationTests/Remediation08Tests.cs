@@ -1,3 +1,4 @@
+using RetailFlow.Api.IntegrationTests.Helpers;
 using System.Net;
 using System.Security.Claims;
 using System.Security.Cryptography;
@@ -234,7 +235,7 @@ END");
             {
                 var scopedAuthService = triggerScope2.ServiceProvider.GetRequiredService<IAuthService>();
                 await Assert.ThrowsAnyAsync<Exception>(() =>
-                    scopedAuthService.CreateMerchantOwnerAsync(
+                    TestIdentityProvisioner.CreateMerchantOwnerAsync(triggerScope2.ServiceProvider,
                         baseStore.Id,
                         new CreateMerchantUserCommand("rollback-owner@d04.test", "Rollback Owner", "ValidStrong!Password99"),
                         actor,
@@ -255,7 +256,8 @@ END");
 
         // 3. Success path: CreateMerchantOwner persists User + MerchantOwner role + exactly 1 audit row
         //    (also proves duplicate-slug rollback above left zero poisoned ChangeTracker entries!)
-        var createdOwner = await authService.CreateMerchantOwnerAsync(
+        var createdOwner = await TestIdentityProvisioner.CreateMerchantOwnerAsync(
+            scope.ServiceProvider,
             baseStore.Id,
             new CreateMerchantUserCommand("success-owner@d04.test", "Success Owner", "ValidStrong!Password99"),
             actor,

@@ -1,3 +1,4 @@
+using RetailFlow.Api.IntegrationTests.Helpers;
 using System.Net;
 using System.Net.Http.Json;
 
@@ -135,8 +136,8 @@ public sealed class F01b09DirectStaffApiTests
             await db.SaveChangesAsync();
 
             var auth = scope.ServiceProvider.GetRequiredService<IAuthService>();
-            var foDto = await auth.CreateMerchantOwnerAsync(storeAId, new CreateMerchantUserCommand("fo@api.test", "FO", password), CancellationToken.None);
-            var mgrDto = await auth.CreateMerchantOwnerAsync(storeAId, new CreateMerchantUserCommand("mgr@api.test", "Mgr", password), CancellationToken.None);
+            var foDto = await TestIdentityProvisioner.CreateMerchantOwnerAsync(scope.ServiceProvider, storeAId, new CreateMerchantUserCommand("fo@api.test", "FO", password), CancellationToken.None);
+            var mgrDto = await TestIdentityProvisioner.CreateMerchantOwnerAsync(scope.ServiceProvider, storeAId, new CreateMerchantUserCommand("mgr@api.test", "Mgr", password), CancellationToken.None);
             foUserId = foDto.UserId;
             mgrUserId = mgrDto.UserId;
 
@@ -280,7 +281,7 @@ public sealed class F01b09DirectStaffApiTests
             await db.SaveChangesAsync();
 
             var auth = scope.ServiceProvider.GetRequiredService<IAuthService>();
-            var mgrDto = await auth.CreateMerchantOwnerAsync(storeA1Id, new CreateMerchantUserCommand("mgr@mam-branch.test", "Mgr", password), CancellationToken.None);
+            var mgrDto = await TestIdentityProvisioner.CreateMerchantOwnerAsync(scope.ServiceProvider, storeA1Id, new CreateMerchantUserCommand("mgr@mam-branch.test", "Mgr", password), CancellationToken.None);
             await TestAuthRegistrationHelper.ConfirmEmailByAddressAsync(scope.ServiceProvider, storeA1Id, "mgr@mam-branch.test");
             var mgrAm = await db.MerchantAccountMemberships.SingleAsync(m => m.UserId == mgrDto.UserId);
             accountA.DesignateInitialFoundingOwner(mgrAm);
@@ -377,7 +378,7 @@ public sealed class F01b09DirectStaffApiTests
             await db.SaveChangesAsync();
 
             var auth = scope.ServiceProvider.GetRequiredService<IAuthService>();
-            var mgrDto = await auth.CreateMerchantOwnerAsync(storeId, new CreateMerchantUserCommand("mgr@lockrace.test", "Mgr", password), CancellationToken.None);
+            var mgrDto = await TestIdentityProvisioner.CreateMerchantOwnerAsync(scope.ServiceProvider, storeId, new CreateMerchantUserCommand("mgr@lockrace.test", "Mgr", password), CancellationToken.None);
             await TestAuthRegistrationHelper.ConfirmEmailByAddressAsync(scope.ServiceProvider, storeId, "mgr@lockrace.test");
             var mgrAm = await db.MerchantAccountMemberships.SingleAsync(m => m.UserId == mgrDto.UserId);
             account.DesignateInitialFoundingOwner(mgrAm);
@@ -499,7 +500,7 @@ public sealed class F01b09DirectStaffApiTests
             await db.SaveChangesAsync();
 
             var auth = scope.ServiceProvider.GetRequiredService<IAuthService>();
-            var foDto = await auth.CreateMerchantOwnerAsync(storeId, new CreateMerchantUserCommand("fo@disabled.test", "FO", password), CancellationToken.None);
+            var foDto = await TestIdentityProvisioner.CreateMerchantOwnerAsync(scope.ServiceProvider, storeId, new CreateMerchantUserCommand("fo@disabled.test", "FO", password), CancellationToken.None);
             foUserId = foDto.UserId;
             await TestAuthRegistrationHelper.ConfirmEmailByAddressAsync(scope.ServiceProvider, storeId, "fo@disabled.test");
             var foAm = await db.MerchantAccountMemberships.SingleAsync(m => m.UserId == foUserId);

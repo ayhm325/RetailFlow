@@ -6,6 +6,7 @@ using Microsoft.EntityFrameworkCore;
 using RetailFlow.Api.Hosting;
 using RetailFlow.Application.Identity;
 using RetailFlow.Domain.Identity;
+using RetailFlow.Infrastructure.Identity;
 using RetailFlow.Infrastructure.Persistence;
 
 namespace RetailFlow.Api.Merchant;
@@ -41,6 +42,7 @@ public static partial class MerchantAccountEndpoints
         var group = app.MapGroup("/api/merchant-accounts/{merchantAccountId:guid}")
             .WithTags("MerchantAccounts")
             .WithMetadata(new MerchantAccountEndpointMetadata())
+            .WithMetadata(new IdentityScopeMetadata(IdentityScopeType.Company))
             .RequireAuthorization("MerchantPortal")
             .WithSensitiveNoStoreCacheControl();
 
@@ -358,10 +360,10 @@ public static partial class MerchantAccountEndpoints
                 return TypedResults.Forbid();
             }
 
-            // Phase 2.3 Governance:
+            // Phase 2.3 / ADR-024 Governance:
             // - StoreStaff grants only (never StoreManager).
             // - Founding Owner may grant StoreStaff on any Store in their own MerchantAccount.
-            // - Additional Owner / Admin may grant StoreStaff ONLY on Stores where they hold active StoreManager access.
+            // - Active StoreManager may grant StoreStaff ONLY on their assigned Store (Additional Owner is retired).
             if (request.Role != StoreMembershipRole.StoreStaff)
             {
                 return TypedResults.Problem(

@@ -1,7 +1,10 @@
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
 
 using RetailFlow.Application.Stores;
+using RetailFlow.Domain.Stores;
 using RetailFlow.Infrastructure.Identity;
+using RetailFlow.Infrastructure.Persistence;
 
 namespace RetailFlow.Api.Auth;
 
@@ -23,7 +26,8 @@ public sealed class RetailFlowIdentityScopeMiddleware
         HttpContext context,
         IStoreDirectoryResolver storeDirectoryResolver,
         IStoreRequestContextAccessor storeContextAccessor,
-        IIdentityLookupScopeAccessor scopeAccessor)
+        IIdentityLookupScopeAccessor scopeAccessor,
+        RetailFlowDbContext dbContext)
     {
         var metadata = context.GetEndpoint()?.Metadata.GetMetadata<IdentityScopeMetadata>();
 
@@ -31,6 +35,44 @@ public sealed class RetailFlowIdentityScopeMiddleware
             (metadata is null && context.Request.Path.StartsWithSegments("/api/platform", StringComparison.OrdinalIgnoreCase)))
         {
             scopeAccessor.SetCurrent(IdentityLookupScope.ForPlatform());
+            await _next(context);
+            return;
+        }
+
+        if (metadata?.ScopeType == IdentityScopeType.Company ||
+            (metadata is null &&
+             (context.Request.Path.StartsWithSegments("/api/companies", StringComparison.OrdinalIgnoreCase) ||
+              context.Request.Path.StartsWithSegments("/api/merchant-accounts", StringComparison.OrdinalIgnoreCase))))
+        {
+            var companySlug = context.GetRouteValue("companySlug") as string;
+            var rawAccountId = context.GetRouteValue("merchantAccountId") as string;
+
+            Guid? resolvedAccountId = null;
+            if (!string.IsNullOrWhiteSpace(companySlug))
+            {
+                var normalizedSlug = companySlug.Trim().ToLowerInvariant();
+                resolvedAccountId = await dbContext.MerchantAccounts
+                    .AsNoTracking()
+                    .Where(a => a.Slug == normalizedSlug && a.Status == MerchantAccountStatus.Active)
+                    .Select(a => (Guid?)a.Id)
+                    .SingleOrDefaultAsync(context.RequestAborted);
+            }
+            else if (Guid.TryParse(rawAccountId, out var parsedAccountId) && parsedAccountId != Guid.Empty)
+            {
+                resolvedAccountId = await dbContext.MerchantAccounts
+                    .AsNoTracking()
+                    .Where(a => a.Id == parsedAccountId && a.Status == MerchantAccountStatus.Active)
+                    .Select(a => (Guid?)a.Id)
+                    .SingleOrDefaultAsync(context.RequestAborted);
+            }
+
+            if (!resolvedAccountId.HasValue)
+            {
+                await WriteCompanyNotFoundAsync(context);
+                return;
+            }
+
+            scopeAccessor.SetCurrent(IdentityLookupScope.ForCompany(resolvedAccountId.Value));
             await _next(context);
             return;
         }
@@ -92,6 +134,25 @@ public sealed class RetailFlowIdentityScopeMiddleware
         // Match /api/stores/{slug}/merchant or /api/stores/{slug}/merchant/...
         return value.Contains("/merchant/", StringComparison.OrdinalIgnoreCase) ||
                value.EndsWith("/merchant", StringComparison.OrdinalIgnoreCase);
+    }
+
+    private static async Task WriteCompanyNotFoundAsync(HttpContext context)
+    {
+        context.Response.StatusCode = StatusCodes.Status404NotFound;
+        var problemDetailsService = context.RequestServices.GetService<IProblemDetailsService>();
+        if (problemDetailsService is not null)
+        {
+            await problemDetailsService.WriteAsync(new ProblemDetailsContext
+            {
+                HttpContext = context,
+                ProblemDetails = new ProblemDetails
+                {
+                    Status = StatusCodes.Status404NotFound,
+                    Title = "Company not found",
+                    Detail = "The requested company was not found or is not active."
+                }
+            });
+        }
     }
 
     private static async Task WriteStoreNotFoundAsync(HttpContext context)

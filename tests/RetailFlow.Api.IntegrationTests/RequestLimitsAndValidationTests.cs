@@ -1,3 +1,4 @@
+using RetailFlow.Api.IntegrationTests.Helpers;
 using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
@@ -182,7 +183,7 @@ public sealed class RequestLimitsAndValidationTests : IClassFixture<CatalogSqlTe
             await using (var provisionScope = factory.Services.CreateAsyncScope())
             {
                 var auth = provisionScope.ServiceProvider.GetRequiredService<IAuthService>();
-                await auth.CreateMerchantOwnerAsync(
+                await TestIdentityProvisioner.CreateMerchantOwnerAsync(provisionScope.ServiceProvider,
                     store.Id,
                     new CreateMerchantUserCommand(merchantEmail, "Merchant", merchantPass),
                     CancellationToken.None);

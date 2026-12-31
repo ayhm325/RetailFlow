@@ -1,3 +1,4 @@
+using RetailFlow.Api.IntegrationTests.Helpers;
 using System.Collections.Concurrent;
 using System.Net;
 using System.Net.Http.Json;
@@ -118,7 +119,7 @@ public sealed class MerchantAuditLoggingTests : IClassFixture<CatalogSqlTestFixt
             await using (var seedScope = factory.Services.CreateAsyncScope())
             {
                 var authService = seedScope.ServiceProvider.GetRequiredService<IAuthService>();
-                var createdMerchant = await authService.CreateMerchantOwnerAsync(
+                var createdMerchant = await TestIdentityProvisioner.CreateMerchantOwnerAsync(seedScope.ServiceProvider,
                     store.Id,
                     new CreateMerchantUserCommand(merchantEmail, "Audit Merchant", merchantPass),
                     CancellationToken.None);

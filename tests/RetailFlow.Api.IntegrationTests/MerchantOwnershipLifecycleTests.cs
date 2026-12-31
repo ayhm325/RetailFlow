@@ -1,3 +1,4 @@
+using RetailFlow.Api.IntegrationTests.Helpers;
 using System.Net;
 using System.Security.Claims;
 using System.Security.Cryptography;
@@ -62,9 +63,9 @@ public sealed class MerchantOwnershipLifecycleTests
             storeId = store.Id;
             await storeService.ApproveStoreAsync(storeId, actor, CancellationToken.None);
 
-            owner1Id = (await authService.CreateMerchantOwnerAsync(
+            owner1Id = (await TestIdentityProvisioner.CreateMerchantOwnerAsync(setup.ServiceProvider,
                 storeId, new CreateMerchantUserCommand("owner1@rf11.test", "Owner 1", "ValidStrong!Password99"), actor, CancellationToken.None)).UserId;
-            owner2Id = (await authService.CreateMerchantOwnerAsync(
+            owner2Id = (await TestIdentityProvisioner.CreateMerchantOwnerAsync(setup.ServiceProvider,
                 storeId, new CreateMerchantUserCommand("owner2@rf11.test", "Owner 2", "ValidStrong!Password99"), actor, CancellationToken.None)).UserId;
         }
 
@@ -215,7 +216,7 @@ public sealed class MerchantOwnershipLifecycleTests
         var storeB = await storeService.CreateStoreAsync(
             new CreateStoreCommand("TOTP B", "rf11-totp-b", StoreType.OnlineOnly, "JOD", "UTC", true, false), actor, CancellationToken.None);
 
-        var owner = await authService.CreateMerchantOwnerAsync(
+        var owner = await TestIdentityProvisioner.CreateMerchantOwnerAsync(scope.ServiceProvider,
             storeA.Id, new CreateMerchantUserCommand("totp-owner@rf11.test", "TOTP Owner", "ValidStrong!Password99"), actor, CancellationToken.None);
 
         // 1. Not enrolled -> MfaNotEnrolled

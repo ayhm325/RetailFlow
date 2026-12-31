@@ -47,8 +47,8 @@ public sealed class Stage2WorkPackages05To08Tests
         await conn.OpenAsync();
         await using var cmd = conn.CreateCommand();
         cmd.CommandText = """
-            INSERT INTO dbo.MerchantAccounts (Id, Name, Status, CreatedAtUtc)
-            VALUES (@AccountId, @Name, @AccountStatus, @Now);
+            INSERT INTO dbo.MerchantAccounts (Id, Name, Slug, Status, CreatedAtUtc)
+            VALUES (@AccountId, @Name, @Slug, @AccountStatus, @Now);
             INSERT INTO dbo.Stores (Id, MerchantAccountId, Name, Slug, StoreType, Status, SuspensionKind, CreatedAtUtc)
             VALUES (@StoreId, @AccountId, @Name, @Slug, 1, @StoreStatus, 0, @Now);
             """;
@@ -118,16 +118,16 @@ public sealed class Stage2WorkPackages05To08Tests
         await db.Database.MigrateAsync();
 
         var (accountId, storeId) = await SeedAccountAndStoreAsync(db, "wp0205-store");
-        var ownerId = await SeedUserAsync(db, storeId, "owner@wp0205.test", IdentityCategory.StoreManager);
-        var existingOwnerId = await SeedUserAsync(db, storeId, "existing@wp0205.test", IdentityCategory.StoreManager);
+        // ADR-024: FoundingOwner is company-scoped (StoreId = null) and distinct from StoreManager.
+        var foUserId = await SeedUserAsync(db, null, "owner@wp0205.test", IdentityCategory.FoundingOwner);
         var now = DateTimeOffset.UtcNow;
 
-        var ownerMembership = MerchantAccountMembership.Create(Guid.NewGuid(), accountId, ownerId, MerchantAccountMembershipRole.Owner, now);
-        var ownerStoreMembership = StoreMembership.Create(Guid.NewGuid(), accountId, storeId, ownerMembership.Id, StoreMembershipRole.StoreManager, now);
-        var existingMembership = MerchantAccountMembership.Create(Guid.NewGuid(), accountId, existingOwnerId, MerchantAccountMembershipRole.Owner, now);
-        var existingStoreMembership = StoreMembership.Create(Guid.NewGuid(), accountId, storeId, existingMembership.Id, StoreMembershipRole.StoreManager, now);
-        db.MerchantAccountMemberships.AddRange(ownerMembership, existingMembership);
-        db.StoreMemberships.AddRange(ownerStoreMembership, existingStoreMembership);
+        var ownerMembership = MerchantAccountMembership.Create(Guid.NewGuid(), accountId, foUserId, MerchantAccountMembershipRole.Owner, now);
+        db.MerchantAccountMemberships.Add(ownerMembership);
+        await db.SaveChangesAsync();
+
+        var wpAcct = await db.MerchantAccounts.SingleAsync(a => a.Id == accountId);
+        wpAcct.DesignateInitialFoundingOwner(ownerMembership);
         await db.SaveChangesAsync();
 
         var dp = DataProtectionProvider.Create("RetailFlow.Tests");
@@ -136,7 +136,7 @@ public sealed class Stage2WorkPackages05To08Tests
         // Runtime creation of legacy (Owner, StoreManager) MUST be rejected (H23).
         var forbidden = await svc.CreateAsync(
             accountId,
-            ownerId,
+            foUserId,
             new CreateMerchantAccountInvitationRequest(
                 "legacy@wp0205.test",
                 MerchantInvitationScope.Store,
@@ -147,16 +147,13 @@ public sealed class Stage2WorkPackages05To08Tests
         Assert.False(forbidden.Succeeded);
         Assert.Equal("ForbiddenLegacyCombination", forbidden.ErrorCode);
 
-        // F01B-09: Designate owner as Founding Owner; StoreStaff invitations are disabled -> migrate non-downgrading test to StoreScoped (Member, StoreManager).
-        var wpAcct = await db.MerchantAccounts.SingleAsync(a => a.Id == accountId);
-        wpAcct.DesignateInitialFoundingOwner(ownerMembership);
-        await db.SaveChangesAsync();
-
+        // ADR-024 onboarding sequence: create StoreManager invitation BEFORE candidate StoreManager identity exists.
+        const string candidateEmail = "candidate-mgr@wp0205.test";
         var created = await svc.CreateAsync(
             accountId,
-            ownerId,
+            foUserId,
             new CreateMerchantAccountInvitationRequest(
-                "existing@wp0205.test",
+                candidateEmail,
                 MerchantInvitationScope.Store,
                 MerchantAccountMembershipRole.Member,
                 storeId,
@@ -164,19 +161,22 @@ public sealed class Stage2WorkPackages05To08Tests
             CancellationToken.None);
         Assert.True(created.Succeeded, created.ErrorMessage);
 
-        // Accept MUST preserve Owner and StoreManager (non-downgrading).
+        // Create candidate StoreManager identity during onboarding before accepting.
+        var candidateUserId = await SeedUserAsync(db, storeId, candidateEmail, IdentityCategory.StoreManager);
+
+        // Accept creates Member (company) + StoreManager (store).
         var accepted = await svc.AcceptForExistingUserAsync(
             created.Value!.RawToken,
-            existingOwnerId,
+            candidateUserId,
             CancellationToken.None);
-        Assert.True(accepted.Succeeded);
-        Assert.Equal(MerchantAccountMembershipRole.Owner, accepted.Value!.MerchantAccountMembership.Role);
+        Assert.True(accepted.Succeeded, accepted.ErrorMessage);
+        Assert.Equal(MerchantAccountMembershipRole.Member, accepted.Value!.MerchantAccountMembership.Role);
         Assert.Equal(StoreMembershipRole.StoreManager, accepted.Value.StoreMembership!.Role);
 
         // Double-accept MUST fail with ConcurrencyConflict (409).
         var doubleAccept = await svc.AcceptForExistingUserAsync(
             created.Value.RawToken,
-            existingOwnerId,
+            candidateUserId,
             CancellationToken.None);
         Assert.False(doubleAccept.Succeeded);
         Assert.Equal("ConcurrencyConflict", doubleAccept.ErrorCode);

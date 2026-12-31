@@ -128,9 +128,8 @@ public sealed class F01b09InvitationAndTeamModelTests
         db.StoreMemberships.Add(oldMgrSm);
         await db.SaveChangesAsync();
 
-        // Seed new candidate verified user
+        // Candidate email for onboarding (created AFTER invitation is issued per ADR-024 ConflictingStoreIdentity guard).
         var newMgrEmail = "new-mgr@retailflow.test";
-        var newMgrUserId = await SeedVerifiedUserAsync(db, storeId, newMgrEmail, IdentityCategory.StoreManager);
 
         var dp = DataProtectionProvider.Create("RetailFlow.F01b09Tests");
         var svc = new MerchantAccountInvitationService(db, dp, TimeProvider.System);
@@ -183,7 +182,8 @@ public sealed class F01b09InvitationAndTeamModelTests
         // 4. Old StoreManager is still active before acceptance.
         Assert.Equal(MembershipStatus.Active, (await db.StoreMemberships.AsNoTracking().SingleAsync(s => s.Id == oldMgrSm.Id)).Status);
 
-        // 5. Accept invitation -> Atomic Replacement: old StoreManager Revoked (NOT StoreStaff), new StoreManager Active + Member!
+        // 5. Onboarding creates candidate StoreManager identity, then accept performs atomic replacement.
+        var newMgrUserId = await SeedVerifiedUserAsync(db, storeId, newMgrEmail, IdentityCategory.StoreManager);
         var acceptResult = await svc.AcceptForExistingUserAsync(
             inviteResult.Value!.RawToken,
             newMgrUserId,
@@ -240,9 +240,6 @@ public sealed class F01b09InvitationAndTeamModelTests
         db.StoreMemberships.Add(StoreMembership.Create(Guid.NewGuid(), accountId, storeId, mgrMam.Id, StoreMembershipRole.StoreManager, now));
         await db.SaveChangesAsync();
 
-        var unverifiedUserId = await SeedVerifiedUserAsync(db, storeId, "unverified@retailflow.test", IdentityCategory.StoreManager, emailConfirmed: false);
-        var verifiedInviteeId = await SeedVerifiedUserAsync(db, storeId, "verified-new@retailflow.test", IdentityCategory.StoreManager, emailConfirmed: true);
-
         var dp = DataProtectionProvider.Create("RetailFlow.F01b09Tests");
         var svc = new MerchantAccountInvitationService(db, dp, TimeProvider.System);
 
@@ -289,11 +286,13 @@ public sealed class F01b09InvitationAndTeamModelTests
         Assert.Equal(outboxBefore + 1, outboxAfter);
 
         // IA-06: Unverified invitee CANNOT accept invitation.
+        var unverifiedUserId = await SeedVerifiedUserAsync(db, storeId, "unverified@retailflow.test", IdentityCategory.StoreManager, emailConfirmed: false);
         var unverifiedAccept = await svc.AcceptForExistingUserAsync(foResend.Value!.RawToken, unverifiedUserId, CancellationToken.None);
         Assert.False(unverifiedAccept.Succeeded);
         Assert.Equal("EmailNotVerified", unverifiedAccept.ErrorCode);
 
         // IA-07: Accepting while Store is Suspended MUST fail closed.
+        var verifiedInviteeId = await SeedVerifiedUserAsync(db, storeId, "verified-new@retailflow.test", IdentityCategory.StoreManager, emailConfirmed: true);
         await db.Stores.Where(s => s.Id == storeId).ExecuteUpdateAsync(s => s.SetProperty(x => x.Status, StoreStatus.Suspended));
         var suspendedAccept = await svc.AcceptForExistingUserAsync(foResend.Value.RawToken, verifiedInviteeId, CancellationToken.None);
         Assert.False(suspendedAccept.Succeeded);
@@ -628,7 +627,6 @@ public sealed class F01b09InvitationAndTeamModelTests
         await db.Database.MigrateAsync();
 
         var (accountId, storeId, foUserId, _) = await SeedCompanyWithFoundingOwnerAsync(db, "ia12");
-        var inviteeId = await SeedVerifiedUserAsync(db, storeId, "ia12-invitee@retailflow.test", IdentityCategory.StoreManager);
         var dp = DataProtectionProvider.Create("RetailFlow.F01b09Ia12");
         var svc = new MerchantAccountInvitationService(db, dp, TimeProvider.System);
 
@@ -674,6 +672,7 @@ public sealed class F01b09InvitationAndTeamModelTests
         Assert.Equal("Forbidden", revokeWhileInactive.ErrorCode);
 
         // 4. Inactive FO cannot authorize acceptance -> auto-revoked with IssuerAuthorityLost.
+        var inviteeId = await SeedVerifiedUserAsync(db, storeId, "ia12-invitee@retailflow.test", IdentityCategory.StoreManager);
         var acceptWhileInactive = await svc.AcceptForExistingUserAsync(created.Value.RawToken, inviteeId, CancellationToken.None);
         Assert.False(acceptWhileInactive.Succeeded);
         Assert.Equal("IssuerAuthorityLost", acceptWhileInactive.ErrorCode);
@@ -733,6 +732,103 @@ public sealed class F01b09InvitationAndTeamModelTests
         // Also check 2 matching users inside the same account (Store A has 1, Store A2 is checked via MAM).
         _ = accountA;
         _ = now;
+    }
+
+    [Fact]
+    public async Task StoreStaffInvitation_RevokeAsync_EnforcesActiveStoreManagerOfExactStore()
+    {
+        await using var testDb = await DisposableSqlTestDatabase.CreateAsync();
+        await using var db = CreateDbContext(testDb.TargetConnectionString);
+        await db.Database.MigrateAsync();
+
+        var (accountA, storeA, foA, _) = await SeedCompanyWithFoundingOwnerAsync(db, "rev-a");
+        var (accountB, storeB, _, _) = await SeedCompanyWithFoundingOwnerAsync(db, "rev-b");
+        var now = DateTimeOffset.UtcNow;
+
+        var mgrAUserId = await SeedVerifiedUserAsync(db, storeA, "mgr-a@rev.test", IdentityCategory.StoreManager);
+        var staffAUserId = await SeedVerifiedUserAsync(db, storeA, "staff-a@rev.test", IdentityCategory.StoreStaff);
+        var mgrBUserId = await SeedVerifiedUserAsync(db, storeB, "mgr-b@rev.test", IdentityCategory.StoreManager);
+
+        var mgrAMam = MerchantAccountMembership.Create(Guid.NewGuid(), accountA, mgrAUserId, MerchantAccountMembershipRole.Member, now);
+        var staffAMam = MerchantAccountMembership.Create(Guid.NewGuid(), accountA, staffAUserId, MerchantAccountMembershipRole.Member, now);
+        var mgrBMam = MerchantAccountMembership.Create(Guid.NewGuid(), accountB, mgrBUserId, MerchantAccountMembershipRole.Member, now);
+        db.MerchantAccountMemberships.AddRange(mgrAMam, staffAMam, mgrBMam);
+        await db.SaveChangesAsync();
+
+        var mgrASm = StoreMembership.Create(Guid.NewGuid(), accountA, storeA, mgrAMam.Id, StoreMembershipRole.StoreManager, now);
+        var staffASm = StoreMembership.Create(Guid.NewGuid(), accountA, storeA, staffAMam.Id, StoreMembershipRole.StoreStaff, now);
+        var mgrBSm = StoreMembership.Create(Guid.NewGuid(), accountB, storeB, mgrBMam.Id, StoreMembershipRole.StoreManager, now);
+        db.StoreMemberships.AddRange(mgrASm, staffASm, mgrBSm);
+        await db.SaveChangesAsync();
+
+        var dp = DataProtectionProvider.Create("RetailFlow.F01b09Revoke");
+        var svc = new MerchantAccountInvitationService(db, dp, TimeProvider.System);
+
+        var staffInvite = await svc.CreateAsync(
+            accountA,
+            mgrAUserId,
+            new CreateMerchantAccountInvitationRequest(
+                "new-staff-a@rev.test",
+                MerchantInvitationScope.Store,
+                MerchantAccountMembershipRole.Member,
+                storeA,
+                StoreMembershipRole.StoreStaff),
+            CancellationToken.None);
+        Assert.True(staffInvite.Succeeded, staffInvite.ErrorMessage);
+        var invId = staffInvite.Value!.Invitation.Id;
+
+        // 1. FoundingOwner without StoreManager membership -> Forbidden.
+        var foRevoke = await svc.RevokeAsync(accountA, invId, foA, CancellationToken.None);
+        Assert.False(foRevoke.Succeeded);
+        Assert.Equal("Forbidden", foRevoke.ErrorCode);
+
+        // 2. StoreStaff -> Forbidden.
+        var staffRevoke = await svc.RevokeAsync(accountA, invId, staffAUserId, CancellationToken.None);
+        Assert.False(staffRevoke.Succeeded);
+        Assert.Equal("Forbidden", staffRevoke.ErrorCode);
+
+        // 3. StoreManager of another store/account -> Forbidden.
+        var otherStoreRevoke = await svc.RevokeAsync(accountA, invId, mgrBUserId, CancellationToken.None);
+        Assert.False(otherStoreRevoke.Succeeded);
+        Assert.Equal("Forbidden", otherStoreRevoke.ErrorCode);
+
+        // 4. Revoke across wrong MerchantAccountId -> NotFound or Forbidden.
+        var wrongAccountRevoke = await svc.RevokeAsync(accountB, invId, mgrAUserId, CancellationToken.None);
+        Assert.False(wrongAccountRevoke.Succeeded);
+        Assert.Contains(wrongAccountRevoke.ErrorCode, new[] { "NotFound", "Forbidden" });
+
+        // Invitation remains Pending after all unauthorized attempts.
+        Assert.Equal(
+            MerchantInvitationStatus.Pending,
+            (await db.MerchantInvitations.AsNoTracking().SingleAsync(i => i.Id == invId)).Status);
+
+        // 5. Active StoreManager of exact Store A -> Succeeded.
+        var okRevoke = await svc.RevokeAsync(accountA, invId, mgrAUserId, CancellationToken.None);
+        Assert.True(okRevoke.Succeeded, okRevoke.ErrorMessage);
+        Assert.Equal(MerchantInvitationStatus.Revoked, okRevoke.Value!.Status);
+
+        // 6. Non-Pending invitation -> InvalidStatus.
+        var repeatRevoke = await svc.RevokeAsync(accountA, invId, mgrAUserId, CancellationToken.None);
+        Assert.False(repeatRevoke.Succeeded);
+        Assert.Equal("InvalidStatus", repeatRevoke.ErrorCode);
+
+        // 7. Revoked StoreManager cannot revoke a new invitation.
+        var staffInvite2 = await svc.CreateAsync(
+            accountA,
+            mgrAUserId,
+            new CreateMerchantAccountInvitationRequest(
+                "new-staff-a2@rev.test",
+                MerchantInvitationScope.Store,
+                MerchantAccountMembershipRole.Member,
+                storeA,
+                StoreMembershipRole.StoreStaff),
+            CancellationToken.None);
+        Assert.True(staffInvite2.Succeeded, staffInvite2.ErrorMessage);
+
+        await db.StoreMemberships.Where(sm => sm.Id == mgrASm.Id).ExecuteUpdateAsync(s => s.SetProperty(x => x.Status, MembershipStatus.Revoked));
+        var revokedMgrAttempt = await svc.RevokeAsync(accountA, staffInvite2.Value!.Invitation.Id, mgrAUserId, CancellationToken.None);
+        Assert.False(revokedMgrAttempt.Succeeded);
+        Assert.Equal("Forbidden", revokedMgrAttempt.ErrorCode);
     }
 
     private sealed class CapturingEmailSender(List<(string To, string Link)> sent) : IRetailFlowEmailSender
