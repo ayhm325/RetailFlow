@@ -97,6 +97,18 @@ function setupCommonRoutes(
     if (url.endsWith(`/api/stores/${options.storeSlug}`) && method === 'GET') {
       return route.fulfill({ json: makeStoreSummary(options.storeSlug, options.storeSlug.toUpperCase()) });
     }
+    if (url.endsWith(`/api/stores/${options.storeSlug}/catalog/categories`) && method === 'GET') {
+      return route.fulfill({
+        json: {
+          storeName: options.storeSlug.toUpperCase(),
+          storeSlug: options.storeSlug,
+          categories: [],
+        },
+      });
+    }
+    if (url.endsWith(`/api/stores/${options.storeSlug}/catalog/brands`) && method === 'GET') {
+      return route.fulfill({ json: [] });
+    }
     if (url.endsWith(`/api/stores/${options.storeSlug}/auth/me`) && method === 'GET') {
       return route.fulfill({ json: makeUser(options.storeSlug, options.viewerUserId) });
     }
