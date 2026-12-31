@@ -108,7 +108,8 @@ public sealed class Stage2AuthzRemediationPhase1Tests
         IMerchantMembershipSystemProvisioning prov = new MerchantMembershipService(db, TimeProvider.System);
         var storeSvc = new StoreMembershipService(db, TimeProvider.System);
 
-        var am = await prov.CreateForSystemProvisioningAsync(accountId, ownerId, MerchantAccountMembershipRole.Owner, ownerId, "Seed", CancellationToken.None);
+        var am = MembershipOperationResult<MerchantAccountMembership>.Success(
+            await TestMembershipSeedHelper.SeedFoundingOwnerMembershipOnlyAsync(db, accountId, ownerId));
         Assert.True(am.Succeeded);
 
         var result = await storeSvc.SelfGrantOwnerStoreManagerAsync(accountId, store2Id, ownerId, CancellationToken.None);
@@ -204,7 +205,7 @@ public sealed class Stage2AuthzRemediationPhase1Tests
         var storeSvc = new StoreMembershipService(db, TimeProvider.System, TestCurrentActorAccessor.ForUser(ownerId));
         var invSvc = new MerchantAccountInvitationService(db, new EphemeralDataProtectionProvider(), TimeProvider.System, storeSvc);
 
-        var ownerAm = (await acctProv.CreateForSystemProvisioningAsync(accountId, ownerId, MerchantAccountMembershipRole.Owner, ownerId, "Seed", CancellationToken.None)).Value!;
+        var ownerAm = await TestMembershipSeedHelper.SeedFoundingOwnerMembershipOnlyAsync(db, accountId, ownerId);
         var acct = await db.MerchantAccounts.SingleAsync(a => a.Id == accountId);
         acct.DesignateInitialFoundingOwner(ownerAm);
         await db.SaveChangesAsync();
@@ -449,7 +450,14 @@ public sealed class Stage2AuthzRemediationPhase1Tests
             CancellationToken.None);
         Assert.True(pLostInv.Succeeded, pLostInv.ErrorMessage);
         var edgeAcct = await db.MerchantAccounts.SingleAsync(a => a.Id == account1Id);
-        edgeAcct.ReplaceFoundingOwner(owner1Am.Id, ownerNoStoreAm);
+        var prevEdgeFo = await db.MerchantAccountMemberships.SingleAsync(m => m.Id == owner1Am.Id);
+        var nextEdgeFo = await db.MerchantAccountMemberships.SingleAsync(m => m.Id == ownerNoStoreAm.Id);
+        var replaceNow = DateTimeOffset.UtcNow;
+        edgeAcct.ClearFoundingOwnerDesignationForReplacement(prevEdgeFo.Id, prevEdgeFo);
+        await db.SaveChangesAsync();
+        edgeAcct.RevokePreviousFoundingOwnerForReplacement(prevEdgeFo, replaceNow, "ReplacedInTest");
+        await db.SaveChangesAsync();
+        edgeAcct.CompleteFoundingOwnerDesignationForReplacement(prevEdgeFo, nextEdgeFo);
         await db.SaveChangesAsync();
         Assert.True((await acctSvc.SuspendAsync(owner1Am.Id, ownerNoStoreId, "ParentSuspendedForTest", CancellationToken.None)).Succeeded);
         Assert.Equal(MerchantInvitationStatus.Revoked, (await db.MerchantInvitations.AsNoTracking().SingleAsync(i => i.Id == pLostInv.Value!.Invitation.Id)).Status);
@@ -483,7 +491,7 @@ public sealed class Stage2AuthzRemediationPhase1Tests
         IStoreMembershipSystemProvisioning storeProv = storeSvc;
         var dp = new EphemeralDataProtectionProvider();
 
-        var ownerAm = (await acctProv.CreateForSystemProvisioningAsync(accountId, ownerId, MerchantAccountMembershipRole.Owner, ownerId, "Setup", CancellationToken.None)).Value!;
+        var ownerAm = await TestMembershipSeedHelper.SeedFoundingOwnerMembershipOnlyAsync(db, accountId, ownerId);
         var lockAcct = await db.MerchantAccounts.SingleAsync(a => a.Id == accountId);
         lockAcct.DesignateInitialFoundingOwner(ownerAm);
         await db.SaveChangesAsync();
@@ -581,7 +589,7 @@ public sealed class Stage2AuthzRemediationPhase1Tests
         IStoreMembershipSystemProvisioning storeProv = storeSvc;
         var dp = new EphemeralDataProtectionProvider();
 
-        var ownerAm = (await acctProv.CreateForSystemProvisioningAsync(accountId, ownerId, MerchantAccountMembershipRole.Owner, ownerId, "Setup", CancellationToken.None)).Value!;
+        var ownerAm = await TestMembershipSeedHelper.SeedFoundingOwnerMembershipOnlyAsync(db, accountId, ownerId);
         var memberAm = (await acctProv.CreateForSystemProvisioningAsync(accountId, memberId, MerchantAccountMembershipRole.Member, ownerId, "Setup", CancellationToken.None)).Value!;
         var contractAcct = await db.MerchantAccounts.SingleAsync(a => a.Id == accountId);
         contractAcct.DesignateInitialFoundingOwner(ownerAm);
@@ -706,7 +714,7 @@ public sealed class Stage2AuthzRemediationPhase1Tests
         IStoreMembershipSystemProvisioning storeProv = storeSvc;
         var dp = new EphemeralDataProtectionProvider();
 
-        var ownerAm = (await acctProv.CreateForSystemProvisioningAsync(accountId, ownerId, MerchantAccountMembershipRole.Owner, ownerId, "Setup", CancellationToken.None)).Value!;
+        var ownerAm = await TestMembershipSeedHelper.SeedFoundingOwnerMembershipOnlyAsync(db, accountId, ownerId);
         var l5Acct = await db.MerchantAccounts.SingleAsync(a => a.Id == accountId);
         l5Acct.DesignateInitialFoundingOwner(ownerAm);
         await db.SaveChangesAsync();

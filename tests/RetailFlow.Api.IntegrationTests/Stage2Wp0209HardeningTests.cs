@@ -99,12 +99,18 @@ public sealed class Stage2Wp0209HardeningTests
         params (Guid StoreId, StoreMembershipRole Role)[] stores)
     {
         var now = DateTimeOffset.UtcNow;
-        var acctMembership = MerchantAccountMembership.Create(
-            Guid.NewGuid(),
-            accountId,
-            userId,
-            accountRole,
-            now);
+        var acctMembership = accountRole == MerchantAccountMembershipRole.Owner
+            ? MerchantAccountMembership.CreateInitialFoundingOwner(
+                Guid.NewGuid(),
+                accountId,
+                userId,
+                now)
+            : MerchantAccountMembership.Create(
+                Guid.NewGuid(),
+                accountId,
+                userId,
+                accountRole,
+                now);
         db.MerchantAccountMemberships.Add(acctMembership);
 
         Guid? firstStoreMembershipId = null;
@@ -413,12 +419,16 @@ public sealed class Stage2Wp0209HardeningTests
 
         var results = await Task.WhenAll(promoteTask, demoteTask);
 
-        // Regardless of lock winner order, invariant holds: at least 1 active Owner remains and no deadlock occurs.
+        // Under the single-FoundingOwner invariant (v8), both interactive promotion to Owner
+        // and demotion from Owner are rejected with AdditionalOwnerDisabled, leaving exactly 1 active Owner.
         await using var dbVerify = CreateDbContext(database.TargetConnectionString);
         var activeOwners = await dbVerify.MerchantAccountMemberships
             .CountAsync(m => m.MerchantAccountId == accountId && m.Role == MerchantAccountMembershipRole.Owner && m.Status == MembershipStatus.Active);
-        Assert.True(activeOwners >= 1, $"Expected at least 1 active Owner after concurrent role changes, found {activeOwners}.");
-        Assert.True(results[0].Succeeded, $"Admin promotion should succeed, got {results[0].ErrorCode}: {results[0].ErrorMessage}");
+        Assert.Equal(1, activeOwners);
+        Assert.False(results[0].Succeeded);
+        Assert.Equal("AdditionalOwnerDisabled", results[0].ErrorCode);
+        Assert.False(results[1].Succeeded);
+        Assert.Equal("AdditionalOwnerDisabled", results[1].ErrorCode);
     }
 
     [Fact]

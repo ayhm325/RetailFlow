@@ -342,7 +342,13 @@ public sealed class FoundingOwnerAuthorizationEnforcementTests
         Assert.True(newMgrInvite.Succeeded, newMgrInvite.ErrorMessage);
 
         var account = await db.MerchantAccounts.SingleAsync(a => a.Id == accountId);
-        account.ReplaceFoundingOwner(foAm.Id, addAm);
+        var replaceNow = DateTimeOffset.UtcNow;
+        account.ClearFoundingOwnerDesignationForReplacement(foAm.Id, foAm);
+        await db.SaveChangesAsync();
+        account.RevokePreviousFoundingOwnerForReplacement(foAm, replaceNow, "ReplacedInTest");
+        await db.SaveChangesAsync();
+        var trackedAddAm = await db.MerchantAccountMemberships.SingleAsync(m => m.Id == addAm.Id);
+        account.CompleteFoundingOwnerDesignationForReplacement(foAm, trackedAddAm);
         await db.SaveChangesAsync();
 
         var replaceCandId = await SeedUserAsync(db, store2Id, "replace-cand@p23inv.test", IdentityCategory.StoreManager);
@@ -578,8 +584,14 @@ public sealed class FoundingOwnerAuthorizationEnforcementTests
             await using var tx = await db1.Database.BeginTransactionAsync();
             await AppLockResourceFactory.AcquireAsync(db1, tx, AppLockResourceFactory.MerchantAccountOwnerSet(accountId), AppLockMode.Exclusive, CancellationToken.None);
             var acct = await db1.MerchantAccounts.SingleAsync(a => a.Id == accountId);
+            var prevFo = await db1.MerchantAccountMemberships.SingleAsync(m => m.Id == foAm.Id);
             var newFo = await db1.MerchantAccountMemberships.SingleAsync(m => m.Id == addAm.Id);
-            acct.ReplaceFoundingOwner(foAm.Id, newFo);
+            var replaceNow = DateTimeOffset.UtcNow;
+            acct.ClearFoundingOwnerDesignationForReplacement(prevFo.Id, prevFo);
+            await db1.SaveChangesAsync();
+            acct.RevokePreviousFoundingOwnerForReplacement(prevFo, replaceNow, "ReplacedInTest");
+            await db1.SaveChangesAsync();
+            acct.CompleteFoundingOwnerDesignationForReplacement(prevFo, newFo);
             await db1.SaveChangesAsync();
             await tx.CommitAsync();
         });

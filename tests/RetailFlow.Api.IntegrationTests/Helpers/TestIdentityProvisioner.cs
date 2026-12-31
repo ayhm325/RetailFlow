@@ -152,24 +152,16 @@ internal static class TestIdentityProvisioner
                     string.Join("; ", roleResult.Errors.Select(e => e.Description)));
             }
 
-            var accountMembershipResult = await merchantMembershipProvisioning.CreateForSystemProvisioningAsync(
+            var accountMembership = await TestMembershipSeedHelper.SeedFoundingOwnerMembershipOnlyAsync(
+                dbContext,
                 merchantAccountId,
                 user.Id,
-                MerchantAccountMembershipRole.Owner,
-                actor?.UserId,
-                reason: null,
                 cancellationToken);
-            if (!accountMembershipResult.Succeeded)
-            {
-                await tx.RollbackAsync(CancellationToken.None);
-                throw new InvalidOperationException(
-                    $"Failed to provision MerchantAccountMembership ({accountMembershipResult.ErrorCode}): {accountMembershipResult.ErrorMessage}");
-            }
 
             var storeMembershipResult = await storeMembershipProvisioning.AssignForSystemProvisioningAsync(
                 merchantAccountId,
                 storeId,
-                accountMembershipResult.Value!.Id,
+                accountMembership.Id,
                 StoreMembershipRole.StoreManager,
                 actor?.UserId,
                 reason: null,

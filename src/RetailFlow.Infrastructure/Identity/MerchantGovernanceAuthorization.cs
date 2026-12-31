@@ -331,6 +331,16 @@ internal static class MerchantGovernanceAuthorization
                 errorMessage = "The specified membership is not eligible to be designated as Founding Owner.";
                 return true;
             }
+
+            if (sqlEx.Number is 2601 or 2627 &&
+                sqlEx.Message.Contains(
+                    "UX_MerchantAccountMemberships_MerchantAccountId_ActiveOwner",
+                    StringComparison.OrdinalIgnoreCase))
+            {
+                errorCode = "AdditionalOwnerDisabled";
+                errorMessage = "Only one active Founding Owner membership is permitted per merchant account.";
+                return true;
+            }
         }
 
         errorCode = string.Empty;

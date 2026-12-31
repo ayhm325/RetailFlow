@@ -26,6 +26,23 @@ internal interface IMerchantMembershipSystemProvisioning
         Guid? candidateHumanActorUserId,
         string? reason,
         CancellationToken cancellationToken);
+
+    Task<MembershipOperationResult<MerchantAccountMembership>> ProvisionInitialFoundingOwnerWithinLockedTransactionAsync(
+        Guid transactionId,
+        Guid merchantAccountId,
+        Guid userId,
+        Guid? candidateHumanActorUserId,
+        string? reason,
+        CancellationToken cancellationToken);
+
+    Task RevokeDependentStateWithinLockedTransactionAsync(
+        Guid transactionId,
+        Guid merchantAccountId,
+        Guid merchantAccountMembershipId,
+        Guid memberUserId,
+        Guid actorUserId,
+        DateTimeOffset nowUtc,
+        CancellationToken cancellationToken);
 }
 
 public sealed class MerchantMembershipService : IMerchantMembershipService, IMerchantMembershipSystemProvisioning
@@ -52,6 +69,13 @@ public sealed class MerchantMembershipService : IMerchantMembershipService, IMer
         string? reason,
         CancellationToken cancellationToken)
     {
+        if (role == MerchantAccountMembershipRole.Owner)
+        {
+            return Task.FromResult(MembershipOperationResult<MerchantAccountMembership>.Failure(
+                "AdditionalOwnerDisabled",
+                "Additional Owner memberships cannot be created. Use the Founding Owner governance workflow."));
+        }
+
         var (resolvedActorId, actorError) = MerchantGovernanceAuthorization.ResolveInteractiveActor(
             _currentActorAccessor,
             actorUserId);
@@ -81,6 +105,13 @@ public sealed class MerchantMembershipService : IMerchantMembershipService, IMer
         string? reason,
         CancellationToken cancellationToken)
     {
+        if (role == MerchantAccountMembershipRole.Owner)
+        {
+            return MembershipOperationResult<MerchantAccountMembership>.Failure(
+                "AdditionalOwnerDisabled",
+                "Additional Owner memberships cannot be created via generic system provisioning. Use ProvisionInitialFoundingOwnerWithinLockedTransactionAsync.");
+        }
+
         var nowUtc = _timeProvider.GetUtcNow();
         var (auditActorId, attributionReason) = await SystemProvisioningActor.ResolveAuditActorAsync(
             _dbContext,
@@ -108,6 +139,13 @@ public sealed class MerchantMembershipService : IMerchantMembershipService, IMer
         string? reason,
         CancellationToken cancellationToken)
     {
+        if (role == MerchantAccountMembershipRole.Owner)
+        {
+            return MembershipOperationResult<MerchantAccountMembership>.Failure(
+                "AdditionalOwnerDisabled",
+                "Additional Owner memberships cannot be created via generic system provisioning. Use ProvisionInitialFoundingOwnerWithinLockedTransactionAsync.");
+        }
+
         var currentTx = _dbContext.Database.CurrentTransaction
             ?? throw new InvalidOperationException(
                 "CreateForSystemProvisioningWithinLockedTransactionAsync requires an active caller-owned transaction holding canonical locks.");
@@ -179,6 +217,291 @@ public sealed class MerchantMembershipService : IMerchantMembershipService, IMer
             acquireLocks: false,
             enforceInteractiveActor: false,
             cancellationToken);
+    }
+
+    async Task<MembershipOperationResult<MerchantAccountMembership>> IMerchantMembershipSystemProvisioning.ProvisionInitialFoundingOwnerWithinLockedTransactionAsync(
+        Guid transactionId,
+        Guid merchantAccountId,
+        Guid userId,
+        Guid? candidateHumanActorUserId,
+        string? reason,
+        CancellationToken cancellationToken)
+    {
+        var currentTx = _dbContext.Database.CurrentTransaction
+            ?? throw new InvalidOperationException(
+                "ProvisionInitialFoundingOwnerWithinLockedTransactionAsync requires an active caller-owned transaction holding canonical locks.");
+
+        if (currentTx.TransactionId != transactionId)
+        {
+            throw new InvalidOperationException(
+                "ProvisionInitialFoundingOwnerWithinLockedTransactionAsync requires a transaction ID matching the active transaction.");
+        }
+
+        // B-13: Self-contained validation inside the provisioning method (never trust caller alone).
+        var targetUser = await _dbContext.Users
+            .AsNoTracking()
+            .Where(u => u.Id == userId)
+            .Select(u => new
+            {
+                u.Id,
+                u.IsActive,
+                u.StoreId,
+                u.EmailConfirmed,
+                u.NormalizedEmail,
+                u.IdentityCategory
+            })
+            .SingleOrDefaultAsync(cancellationToken);
+
+        if (targetUser is null ||
+            !targetUser.IsActive ||
+            targetUser.StoreId.HasValue ||
+            !targetUser.EmailConfirmed ||
+            targetUser.IdentityCategory != IdentityCategory.FoundingOwner ||
+            string.IsNullOrWhiteSpace(targetUser.NormalizedEmail))
+        {
+            return MembershipOperationResult<MerchantAccountMembership>.Failure(
+                "IneligibleFoundingOwner",
+                "Target user must be an active, email-confirmed, platform-free FoundingOwner identity.");
+        }
+
+        if (_dbContext.Database.IsSqlServer())
+        {
+            TransactionLockCoordinator.EnsureIdentityEmailLocked(currentTx.GetDbTransaction(), targetUser.NormalizedEmail);
+            if (!await AppLockResourceFactory.IsTransactionLockHeldAsync(
+                    _dbContext,
+                    currentTx,
+                    AppLockResourceFactory.IdentityEmail(targetUser.NormalizedEmail),
+                    requireExclusive: true,
+                    cancellationToken))
+            {
+                throw new InvalidOperationException(
+                    "ProvisionInitialFoundingOwnerWithinLockedTransactionAsync requires an Exclusive L0 IdentityEmail app lock for the target user's email.");
+            }
+        }
+
+        if (!await IsAppLockHeldAsync(
+                currentTx,
+                AppLockResourceFactory.MerchantAccountOwnerSet(merchantAccountId),
+                requireExclusive: true,
+                cancellationToken))
+        {
+            throw new InvalidOperationException(
+                "ProvisionInitialFoundingOwnerWithinLockedTransactionAsync requires an Exclusive L2 MerchantAccountOwnerSet app lock.");
+        }
+
+        if (!await IsAppLockHeldAsync(
+                currentTx,
+                AppLockResourceFactory.MerchantAccountUser(merchantAccountId, userId),
+                requireExclusive: true,
+                cancellationToken))
+        {
+            throw new InvalidOperationException(
+                "ProvisionInitialFoundingOwnerWithinLockedTransactionAsync requires an Exclusive L2b MerchantAccountUser app lock.");
+        }
+
+        // Re-read email after lock check to guarantee stability under L0.
+        var lockedNormalizedEmail = await _dbContext.Users
+            .AsNoTracking()
+            .Where(u => u.Id == userId)
+            .Select(u => u.NormalizedEmail)
+            .SingleOrDefaultAsync(cancellationToken);
+
+        if (!string.Equals(lockedNormalizedEmail, targetUser.NormalizedEmail, StringComparison.Ordinal))
+        {
+            return MembershipOperationResult<MerchantAccountMembership>.Failure(
+                "ConcurrencyConflict",
+                "Target user's email changed concurrently. Retry the operation.");
+        }
+
+        var exclusivity = await IdentityExclusivityGuard.EnsureExistingUserMatchesMerchantMembershipAsync(
+            _dbContext,
+            userId,
+            merchantAccountId,
+            lockedNormalizedEmail: lockedNormalizedEmail,
+            expectedCategory: IdentityCategory.FoundingOwner,
+            requireNullStoreId: true,
+            requireEmailConfirmed: true,
+            cancellationToken);
+
+        if (!exclusivity.Succeeded)
+        {
+            return MembershipOperationResult<MerchantAccountMembership>.Failure(
+                exclusivity.ErrorCode ?? "CrossCompanyIdentityConflict",
+                exclusivity.ErrorMessage ?? "Target user is not eligible for a Founding Owner membership in this merchant account.");
+        }
+
+        var account = await _dbContext.MerchantAccounts
+            .SingleOrDefaultAsync(a => a.Id == merchantAccountId, cancellationToken);
+        if (account is null)
+        {
+            return MembershipOperationResult<MerchantAccountMembership>.Failure(
+                "NotFound",
+                "Merchant account was not found.");
+        }
+
+        if (account.FoundingOwnerMembershipId.HasValue)
+        {
+            return MembershipOperationResult<MerchantAccountMembership>.Failure(
+                "AdditionalOwnerDisabled",
+                "A Founding Owner is already designated for this merchant account.");
+        }
+
+        var existingForUser = await _dbContext.MerchantAccountMemberships
+            .AsNoTracking()
+            .AnyAsync(m => m.MerchantAccountId == merchantAccountId && m.UserId == userId, cancellationToken);
+        if (existingForUser)
+        {
+            return MembershipOperationResult<MerchantAccountMembership>.Failure(
+                "Conflict",
+                "User already has a membership in this merchant account. Explicit governance reconciliation is required.");
+        }
+
+        var hasActiveOwner = await _dbContext.MerchantAccountMemberships
+            .AsNoTracking()
+            .AnyAsync(
+                m => m.MerchantAccountId == merchantAccountId &&
+                     m.Role == MerchantAccountMembershipRole.Owner &&
+                     m.Status == MembershipStatus.Active,
+                cancellationToken);
+        if (hasActiveOwner)
+        {
+            return MembershipOperationResult<MerchantAccountMembership>.Failure(
+                "AdditionalOwnerDisabled",
+                "An active Owner membership already exists for this merchant account.");
+        }
+
+        var nowUtc = _timeProvider.GetUtcNow();
+        var (auditActorId, attributionReason) = await SystemProvisioningActor.ResolveAuditActorAsync(
+            _dbContext,
+            candidateHumanActorUserId,
+            nowUtc,
+            cancellationToken);
+
+        var membership = MerchantAccountMembership.CreateInitialFoundingOwner(
+            Guid.NewGuid(),
+            merchantAccountId,
+            userId,
+            nowUtc);
+
+        _dbContext.MerchantAccountMemberships.Add(membership);
+        _dbContext.MembershipAuditLogs.Add(MembershipAuditLog.Create(
+            Guid.NewGuid(),
+            merchantAccountId,
+            storeId: null,
+            merchantAccountMembershipId: membership.Id,
+            storeMembershipId: null,
+            actorUserId: auditActorId,
+            action: "InitialFoundingOwnerProvisioned",
+            previousRole: null,
+            newRole: (short)MerchantAccountMembershipRole.Owner,
+            previousStatus: null,
+            newStatus: membership.Status,
+            reason: reason ?? attributionReason,
+            createdAtUtc: nowUtc));
+
+        try
+        {
+            // Persist membership first so Trigger 52120 sees the active Owner row, then designate in the same tx.
+            await _dbContext.SaveChangesAsync(cancellationToken);
+
+            account.DesignateInitialFoundingOwner(membership);
+            _dbContext.MembershipAuditLogs.Add(MembershipAuditLog.Create(
+                Guid.NewGuid(),
+                merchantAccountId,
+                storeId: null,
+                merchantAccountMembershipId: membership.Id,
+                storeMembershipId: null,
+                actorUserId: auditActorId,
+                action: "InitialFoundingOwnerDesignated",
+                previousRole: null,
+                newRole: (short)MerchantAccountMembershipRole.Owner,
+                previousStatus: null,
+                newStatus: membership.Status,
+                reason: reason ?? attributionReason,
+                createdAtUtc: nowUtc));
+
+            await _dbContext.SaveChangesAsync(cancellationToken);
+            return MembershipOperationResult<MerchantAccountMembership>.Success(membership);
+        }
+        catch (DbUpdateException ex) when (MerchantGovernanceAuthorization.TryMapGovernanceSqlError(ex, out var code, out var message))
+        {
+            return MembershipOperationResult<MerchantAccountMembership>.Failure(code, message);
+        }
+    }
+
+    async Task IMerchantMembershipSystemProvisioning.RevokeDependentStateWithinLockedTransactionAsync(
+        Guid transactionId,
+        Guid merchantAccountId,
+        Guid merchantAccountMembershipId,
+        Guid memberUserId,
+        Guid actorUserId,
+        DateTimeOffset nowUtc,
+        CancellationToken cancellationToken)
+    {
+        var currentTx = _dbContext.Database.CurrentTransaction
+            ?? throw new InvalidOperationException(
+                "RevokeDependentStateWithinLockedTransactionAsync requires an active caller-owned transaction.");
+
+        if (currentTx.TransactionId != transactionId)
+        {
+            throw new InvalidOperationException(
+                "RevokeDependentStateWithinLockedTransactionAsync requires a transaction ID matching the active transaction.");
+        }
+
+        await AutoRevokeIssuedInvitationsAsync(
+            merchantAccountId,
+            merchantAccountMembershipId,
+            memberUserId,
+            actorUserId,
+            newRole: null,
+            nowUtc,
+            cancellationToken);
+
+        var childIds = await _dbContext.StoreMemberships
+            .AsNoTracking()
+            .Where(sm =>
+                sm.MerchantAccountMembershipId == merchantAccountMembershipId &&
+                sm.Status != MembershipStatus.Revoked)
+            .OrderBy(sm => sm.Id)
+            .Select(sm => sm.Id)
+            .ToListAsync(cancellationToken);
+
+        foreach (var childId in childIds)
+        {
+            await AppLockResourceFactory.AcquireAsync(
+                _dbContext,
+                currentTx,
+                AppLockResourceFactory.StoreMembership(childId),
+                AppLockMode.Exclusive,
+                cancellationToken);
+
+            // Re-read child status under L5 Exclusive before revoking.
+            var child = await _dbContext.StoreMemberships
+                .SingleOrDefaultAsync(sm => sm.Id == childId, cancellationToken);
+            if (child is null || child.Status == MembershipStatus.Revoked)
+            {
+                continue;
+            }
+
+            var childPrevStatus = child.Status;
+            if (child.RevokeByParent(nowUtc))
+            {
+                _dbContext.MembershipAuditLogs.Add(MembershipAuditLog.Create(
+                    Guid.NewGuid(),
+                    child.MerchantAccountId,
+                    storeId: child.StoreId,
+                    merchantAccountMembershipId: merchantAccountMembershipId,
+                    storeMembershipId: child.Id,
+                    actorUserId: actorUserId,
+                    action: "StoreMembershipRevokedByParent",
+                    previousRole: (short)child.Role,
+                    newRole: (short)child.Role,
+                    previousStatus: childPrevStatus,
+                    newStatus: child.Status,
+                    reason: StoreMembership.ParentMembershipRevokedReason,
+                    createdAtUtc: nowUtc));
+            }
+        }
     }
 
     private async Task<MembershipOperationResult<MerchantAccountMembership>> CreateCoreAsync(
@@ -403,6 +726,13 @@ public sealed class MerchantMembershipService : IMerchantMembershipService, IMer
         string? reason,
         CancellationToken cancellationToken)
     {
+        if (newRole == MerchantAccountMembershipRole.Owner)
+        {
+            return MembershipOperationResult<MerchantAccountMembership>.Failure(
+                "AdditionalOwnerDisabled",
+                "Promoting a membership to Owner is disabled. Use the Founding Owner replacement workflow.");
+        }
+
         var (resolvedActorId, actorError) = MerchantGovernanceAuthorization.ResolveInteractiveActor(
             _currentActorAccessor,
             actorUserId);
@@ -429,6 +759,13 @@ public sealed class MerchantMembershipService : IMerchantMembershipService, IMer
                 return MembershipOperationResult<MerchantAccountMembership>.Failure(
                     "NotFound",
                     "Merchant account membership was not found.");
+            }
+
+            if (meta.Role == MerchantAccountMembershipRole.Owner)
+            {
+                return MembershipOperationResult<MerchantAccountMembership>.Failure(
+                    "AdditionalOwnerDisabled",
+                    "Changing the role of an Owner membership is disabled outside the Founding Owner replacement workflow.");
             }
 
             var actorMembershipId = await _dbContext.MerchantAccountMemberships
@@ -724,6 +1061,13 @@ public sealed class MerchantMembershipService : IMerchantMembershipService, IMer
                 return MembershipOperationResult<MerchantAccountMembership>.Failure(
                     "NotFound",
                     "Merchant account membership was not found.");
+            }
+
+            if (targetStatus == MembershipStatus.Active && meta.Role == MerchantAccountMembershipRole.Owner)
+            {
+                return MembershipOperationResult<MerchantAccountMembership>.Failure(
+                    "AdditionalOwnerDisabled",
+                    "Owner memberships cannot be reactivated outside the Founding Owner governance workflow.");
             }
 
             var preReadTargetEmail = await _dbContext.Users

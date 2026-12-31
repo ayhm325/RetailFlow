@@ -63,7 +63,7 @@ public sealed class CompanyManagementGovernanceTests
         await db.SaveChangesAsync();
 
         IMerchantMembershipSystemProvisioning prov = new MerchantMembershipService(db, TimeProvider.System);
-        var foAm = (await prov.CreateForSystemProvisioningAsync(account.Id, foUserId, MerchantAccountMembershipRole.Owner, foUserId, "Seed", CancellationToken.None)).Value!;
+        var foAm = await TestMembershipSeedHelper.SeedFoundingOwnerMembershipOnlyAsync(db, account.Id, foUserId);
 
         account.DesignateInitialFoundingOwner(foAm);
         await db.SaveChangesAsync();

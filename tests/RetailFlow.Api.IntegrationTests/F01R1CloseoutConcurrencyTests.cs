@@ -239,10 +239,8 @@ public sealed class F01R1CloseoutConcurrencyTests
         IMerchantMembershipSystemProvisioning acctProv = new MerchantMembershipService(db, TimeProvider.System);
         IStoreMembershipSystemProvisioning storeProv = new StoreMembershipService(db, TimeProvider.System);
 
-        var parent1Am = (await acctProv.CreateForSystemProvisioningAsync(
-            account1Id, owner1UserId, MerchantAccountMembershipRole.Owner, owner1UserId, "Seed", CancellationToken.None)).Value!;
-        var parent2Am = (await acctProv.CreateForSystemProvisioningAsync(
-            account2Id, owner2UserId, MerchantAccountMembershipRole.Owner, owner2UserId, "Seed", CancellationToken.None)).Value!;
+        var parent1Am = await TestMembershipSeedHelper.SeedFoundingOwnerMembershipOnlyAsync(db, account1Id, owner1UserId);
+        var parent2Am = await TestMembershipSeedHelper.SeedFoundingOwnerMembershipOnlyAsync(db, account2Id, owner2UserId);
         var missingCandidateActorId = Guid.NewGuid();
         var auditCountBefore = await db.MembershipAuditLogs.AsNoTracking().CountAsync();
 
@@ -505,8 +503,7 @@ public sealed class F01R1CloseoutConcurrencyTests
         var foUserId = await SeedUserAsync(seedDb, store1Id, "fo@h02auth.test", IdentityCategory.StoreManager);
 
         IMerchantMembershipSystemProvisioning acctProv = new MerchantMembershipService(seedDb, TimeProvider.System);
-        var foAm = (await acctProv.CreateForSystemProvisioningAsync(
-            accountId, foUserId, MerchantAccountMembershipRole.Owner, foUserId, "Seed", CancellationToken.None)).Value!;
+        var foAm = await TestMembershipSeedHelper.SeedFoundingOwnerMembershipOnlyAsync(seedDb, accountId, foUserId);
         var account = await seedDb.MerchantAccounts.SingleAsync(a => a.Id == accountId);
         account.DesignateInitialFoundingOwner(foAm);
         await seedDb.SaveChangesAsync();
@@ -610,7 +607,7 @@ public sealed class F01R1CloseoutConcurrencyTests
         var adminBUserId = await SeedUserAsync(setupDb, store1Id, "adminB@l3mm.test", IdentityCategory.StoreManager);
 
         IMerchantMembershipSystemProvisioning acctProv = new MerchantMembershipService(setupDb, TimeProvider.System);
-        var foAm = (await acctProv.CreateForSystemProvisioningAsync(accountId, foUserId, MerchantAccountMembershipRole.Owner, foUserId, "Seed", CancellationToken.None)).Value!;
+        var foAm = await TestMembershipSeedHelper.SeedFoundingOwnerMembershipOnlyAsync(setupDb, accountId, foUserId);
         var adminAAm = (await acctProv.CreateForSystemProvisioningAsync(accountId, adminAUserId, MerchantAccountMembershipRole.Admin, foUserId, "Seed", CancellationToken.None)).Value!;
         var adminBAm = (await acctProv.CreateForSystemProvisioningAsync(accountId, adminBUserId, MerchantAccountMembershipRole.Admin, foUserId, "Seed", CancellationToken.None)).Value!;
 
@@ -736,7 +733,7 @@ public sealed class F01R1CloseoutConcurrencyTests
         IMerchantMembershipSystemProvisioning acctProv = new MerchantMembershipService(setupDb, TimeProvider.System);
         IStoreMembershipSystemProvisioning storeProv = new StoreMembershipService(setupDb, TimeProvider.System);
 
-        var foAm = (await acctProv.CreateForSystemProvisioningAsync(accountId, foUserId, MerchantAccountMembershipRole.Owner, foUserId, "Seed", CancellationToken.None)).Value!;
+        var foAm = await TestMembershipSeedHelper.SeedFoundingOwnerMembershipOnlyAsync(setupDb, accountId, foUserId);
         var mgrAm = (await acctProv.CreateForSystemProvisioningAsync(accountId, mgrUserId, MerchantAccountMembershipRole.Admin, foUserId, "Seed", CancellationToken.None)).Value!;
         var staffAm = (await acctProv.CreateForSystemProvisioningAsync(accountId, staffUserId, MerchantAccountMembershipRole.Member, foUserId, "Seed", CancellationToken.None)).Value!;
 

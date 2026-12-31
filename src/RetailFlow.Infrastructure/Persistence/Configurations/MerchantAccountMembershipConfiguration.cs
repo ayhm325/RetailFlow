@@ -65,6 +65,14 @@ internal sealed class MerchantAccountMembershipConfiguration : IEntityTypeConfig
         builder.HasIndex(x => new { x.UserId, x.Status })
             .HasDatabaseName("IX_MerchantAccountMemberships_UserId_Status");
 
+        // Enforces at most one active Owner membership (Role = 1 AND Status = 1) per MerchantAccount.
+        // Note (DB-01): Does not by itself guarantee equality with MerchantAccounts.FoundingOwnerMembershipId
+        // or block a single orphaned active Owner when FoundingOwnerMembershipId IS NULL via direct SQL.
+        builder.HasIndex(x => x.MerchantAccountId)
+            .IsUnique()
+            .HasFilter("[Role] = 1 AND [Status] = 1")
+            .HasDatabaseName("UX_MerchantAccountMemberships_MerchantAccountId_ActiveOwner");
+
         builder.HasOne<MerchantAccount>()
             .WithMany()
             .HasForeignKey(x => x.MerchantAccountId)

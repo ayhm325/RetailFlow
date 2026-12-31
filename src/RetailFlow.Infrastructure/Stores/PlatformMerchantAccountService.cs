@@ -26,6 +26,7 @@ public sealed class PlatformMerchantAccountService : IPlatformMerchantAccountSer
     private readonly TimeProvider _timeProvider;
     private readonly ICurrentActorAccessor? _currentActorAccessor;
     private readonly IDataProtectionProvider? _dataProtectionProvider;
+    private readonly IAuthService? _authService;
 
     public PlatformMerchantAccountService(
         RetailFlowDbContext dbContext,
@@ -33,7 +34,8 @@ public sealed class PlatformMerchantAccountService : IPlatformMerchantAccountSer
         IMerchantMembershipService merchantMembershipService,
         TimeProvider timeProvider,
         ICurrentActorAccessor? currentActorAccessor = null,
-        IDataProtectionProvider? dataProtectionProvider = null)
+        IDataProtectionProvider? dataProtectionProvider = null,
+        IAuthService? authService = null)
     {
         _dbContext = dbContext;
         _auditLogService = auditLogService;
@@ -42,6 +44,45 @@ public sealed class PlatformMerchantAccountService : IPlatformMerchantAccountSer
         _timeProvider = timeProvider;
         _currentActorAccessor = currentActorAccessor;
         _dataProtectionProvider = dataProtectionProvider;
+        _authService = authService;
+    }
+
+    private async Task<PlatformMerchantAccountOperationResult<PlatformMerchantAccountDetailDto>?> EnsureFreshPlatformMfaAsync(
+        Guid actorUserId,
+        string? twoFactorCode,
+        CancellationToken cancellationToken)
+    {
+        if (_authService is null)
+        {
+            return PlatformMerchantAccountOperationResult<PlatformMerchantAccountDetailDto>.Failure(
+                "MfaVerificationUnavailable",
+                "Platform step-up MFA verification service is not configured.");
+        }
+
+        var status = await _authService.VerifyFreshTotpForPlatformOperationAsync(
+            actorUserId,
+            twoFactorCode,
+            cancellationToken);
+
+        return status switch
+        {
+            FreshTotpVerificationStatus.Succeeded => null,
+            FreshTotpVerificationStatus.MfaNotEnrolled => PlatformMerchantAccountOperationResult<PlatformMerchantAccountDetailDto>.Failure(
+                "MfaNotEnrolled",
+                "PlatformAdmin MFA enrollment is required for this governance operation."),
+            FreshTotpVerificationStatus.LockedOut => PlatformMerchantAccountOperationResult<PlatformMerchantAccountDetailDto>.Failure(
+                "TotpLockedOut",
+                "Too many invalid verification attempts. Please try again later."),
+            FreshTotpVerificationStatus.Replayed => PlatformMerchantAccountOperationResult<PlatformMerchantAccountDetailDto>.Failure(
+                "TotpReplayed",
+                "This verification code was already used. Wait for the next code and try again."),
+            FreshTotpVerificationStatus.InvalidCode => PlatformMerchantAccountOperationResult<PlatformMerchantAccountDetailDto>.Failure(
+                "InvalidTotpCode",
+                "A valid fresh verification code is required for this governance operation."),
+            _ => PlatformMerchantAccountOperationResult<PlatformMerchantAccountDetailDto>.Failure(
+                "Forbidden",
+                "Actor is not authorized to perform this governance operation.")
+        };
     }
 
     public async Task<IReadOnlyList<PlatformMerchantAccountSummaryDto>> ListAsync(
@@ -239,6 +280,20 @@ public sealed class PlatformMerchantAccountService : IPlatformMerchantAccountSer
             ? null
             : command.FoundingOwnerEmail.Trim().ToUpperInvariant();
 
+        // B-03 / B-07: Enforce PlatformAdmin Fresh MFA before opening the transaction
+        // whenever a Founding Owner is assigned directly or invited by email.
+        if (targetFoundingOwnerUserId.HasValue || normalizedEmail is not null)
+        {
+            var mfaFailure = await EnsureFreshPlatformMfaAsync(
+                resolvedActorId.Value,
+                command.TwoFactorCode,
+                cancellationToken);
+            if (mfaFailure is not null)
+            {
+                return mfaFailure;
+            }
+        }
+
         // Pre-read email ONLY to determine L0 lock resource key before beginning the transaction.
         // All identity checks and values are re-read inside the transaction AFTER acquiring L0.
         string? preReadLockEmail = normalizedEmail;
@@ -381,11 +436,12 @@ public sealed class PlatformMerchantAccountService : IPlatformMerchantAccountSer
         Guid? pendingInvitationId = null;
         if (targetFoundingOwnerUserId.HasValue)
         {
-            var membershipResult = await _membershipProvisioning.CreateForSystemProvisioningWithinLockedTransactionAsync(
+            // B-02 / B-08: Always route through atomic ProvisionInitialFoundingOwnerWithinLockedTransactionAsync
+            // regardless of whether targetFoundingOwnerUserId came from FoundingOwnerUserId or FoundingOwnerEmail.
+            var membershipResult = await _membershipProvisioning.ProvisionInitialFoundingOwnerWithinLockedTransactionAsync(
                 tx.TransactionId,
                 accountId,
                 targetFoundingOwnerUserId.Value,
-                MerchantAccountMembershipRole.Owner,
                 resolvedActorId.Value,
                 command.Reason ?? "InitialFoundingOwnerAssignedByPlatformAdmin",
                 cancellationToken);
@@ -395,21 +451,10 @@ public sealed class PlatformMerchantAccountService : IPlatformMerchantAccountSer
                 await tx.RollbackAsync(CancellationToken.None);
                 return PlatformMerchantAccountOperationResult<PlatformMerchantAccountDetailDto>.Failure(
                     membershipResult.ErrorCode ?? "MembershipProvisioningFailed",
-                    membershipResult.ErrorMessage ?? "Failed to create initial Founding Owner membership.");
+                    membershipResult.ErrorMessage ?? "Failed to provision initial Founding Owner membership.");
             }
 
-            account.DesignateInitialFoundingOwner(membershipResult.Value!);
             designatedMembershipId = membershipResult.Value!.Id;
-
-            try
-            {
-                await _dbContext.SaveChangesAsync(cancellationToken);
-            }
-            catch (DbUpdateException ex) when (MerchantGovernanceAuthorization.TryMapGovernanceSqlError(ex, out var code, out var message))
-            {
-                await tx.RollbackAsync(CancellationToken.None);
-                return PlatformMerchantAccountOperationResult<PlatformMerchantAccountDetailDto>.Failure(code, message);
-            }
         }
         else if (normalizedEmail is not null)
         {
@@ -484,7 +529,8 @@ public sealed class PlatformMerchantAccountService : IPlatformMerchantAccountSer
         Guid membershipId,
         string reason,
         PlatformAuditActor? actor,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        string? twoFactorCode = null)
     {
         if (merchantAccountId == Guid.Empty || membershipId == Guid.Empty)
         {
@@ -503,20 +549,57 @@ public sealed class PlatformMerchantAccountService : IPlatformMerchantAccountSer
                 actorError?.ErrorMessage ?? "An authenticated PlatformAdmin actor is required.");
         }
 
+        var mfaFailure = await EnsureFreshPlatformMfaAsync(
+            resolvedActorId.Value,
+            twoFactorCode,
+            cancellationToken);
+        if (mfaFailure is not null)
+        {
+            return mfaFailure;
+        }
+
+        // Pre-read email ONLY to determine L0 lock resource key. Re-read after acquiring L0.
+        var preReadTarget = await (
+            from m in _dbContext.MerchantAccountMemberships.AsNoTracking()
+            join u in _dbContext.Users.AsNoTracking() on m.UserId equals u.Id
+            where m.Id == membershipId && m.MerchantAccountId == merchantAccountId
+            select new { m.UserId, u.NormalizedEmail })
+            .SingleOrDefaultAsync(cancellationToken);
+
         await using var tx = await _dbContext.Database.BeginTransactionAsync(IsolationLevel.ReadCommitted, cancellationToken);
-        // Canonical lock order: L2 Exclusive -> L3 Shared.
-        await AppLockResourceFactory.AcquireAsync(
-            _dbContext,
-            tx,
-            AppLockResourceFactory.MerchantAccountOwnerSet(merchantAccountId),
-            AppLockMode.Exclusive,
-            cancellationToken);
-        await AppLockResourceFactory.AcquireAsync(
-            _dbContext,
-            tx,
-            AppLockResourceFactory.MerchantAccountMembership(membershipId),
-            AppLockMode.Shared,
-            cancellationToken);
+        try
+        {
+            // Canonical lock order: L0 Exclusive -> L2 Exclusive -> L3 Shared.
+            if (!string.IsNullOrWhiteSpace(preReadTarget?.NormalizedEmail))
+            {
+                await AppLockResourceFactory.AcquireOrderedIdentityEmailsAsync(
+                    _dbContext,
+                    tx,
+                    [preReadTarget.NormalizedEmail],
+                    AppLockMode.Exclusive,
+                    cancellationToken);
+            }
+
+            await AppLockResourceFactory.AcquireAsync(
+                _dbContext,
+                tx,
+                AppLockResourceFactory.MerchantAccountOwnerSet(merchantAccountId),
+                AppLockMode.Exclusive,
+                cancellationToken);
+            await AppLockResourceFactory.AcquireAsync(
+                _dbContext,
+                tx,
+                AppLockResourceFactory.MerchantAccountMembership(membershipId),
+                AppLockMode.Shared,
+                cancellationToken);
+        }
+        catch (AppLockAcquisitionException ex)
+        {
+            await tx.RollbackAsync(CancellationToken.None);
+            return PlatformMerchantAccountOperationResult<PlatformMerchantAccountDetailDto>.Failure(
+                ex.IsTimeout ? "IdentityLockTimeout" : "ConcurrencyConflict",
+                "Could not acquire governance locks. Please retry.");
+        }
 
         if (!await MerchantGovernanceAuthorization.IsActivePlatformAdminAsync(_dbContext, resolvedActorId.Value, cancellationToken))
         {
@@ -545,6 +628,70 @@ public sealed class PlatformMerchantAccountService : IPlatformMerchantAccountSer
             return PlatformMerchantAccountOperationResult<PlatformMerchantAccountDetailDto>.Failure(
                 MerchantGovernanceErrors.InvalidFoundingOwnerDesignation,
                 "The specified membership does not belong to this merchant account.");
+        }
+
+        // OWN-01 verification under L0 -> L2 -> L3.
+        var targetUser = await _dbContext.Users
+            .AsNoTracking()
+            .Where(u => u.Id == membership.UserId)
+            .Select(u => new
+            {
+                u.Id,
+                u.IsActive,
+                u.StoreId,
+                u.EmailConfirmed,
+                u.NormalizedEmail,
+                u.IdentityCategory
+            })
+            .SingleOrDefaultAsync(cancellationToken);
+
+        if (targetUser is null ||
+            !targetUser.IsActive ||
+            targetUser.StoreId.HasValue ||
+            !targetUser.EmailConfirmed ||
+            targetUser.IdentityCategory != IdentityCategory.FoundingOwner ||
+            string.IsNullOrWhiteSpace(targetUser.NormalizedEmail) ||
+            !string.Equals(targetUser.NormalizedEmail, preReadTarget?.NormalizedEmail, StringComparison.Ordinal))
+        {
+            await tx.RollbackAsync(CancellationToken.None);
+            return PlatformMerchantAccountOperationResult<PlatformMerchantAccountDetailDto>.Failure(
+                MerchantGovernanceErrors.InvalidFoundingOwnerDesignation,
+                "The target user does not meet Founding Owner identity eligibility requirements.");
+        }
+
+        var exclusivity = await IdentityExclusivityGuard.EnsureExistingUserMatchesMerchantMembershipAsync(
+            _dbContext,
+            targetUser.Id,
+            merchantAccountId,
+            lockedNormalizedEmail: targetUser.NormalizedEmail,
+            expectedCategory: IdentityCategory.FoundingOwner,
+            requireNullStoreId: true,
+            requireEmailConfirmed: true,
+            cancellationToken);
+        if (!exclusivity.Succeeded)
+        {
+            await tx.RollbackAsync(CancellationToken.None);
+            return PlatformMerchantAccountOperationResult<PlatformMerchantAccountDetailDto>.Failure(
+                exclusivity.ErrorCode ?? "CrossCompanyIdentityConflict",
+                exclusivity.ErrorMessage ?? "Target user violates identity exclusivity rules.");
+        }
+
+        // B-04: Must have EXACTLY ONE active Owner membership and it must be membershipId (zero auto-revoke).
+        var activeOwnerIds = await _dbContext.MerchantAccountMemberships
+            .AsNoTracking()
+            .Where(m =>
+                m.MerchantAccountId == merchantAccountId &&
+                m.Role == MerchantAccountMembershipRole.Owner &&
+                m.Status == MembershipStatus.Active)
+            .Select(m => m.Id)
+            .ToListAsync(cancellationToken);
+
+        if (activeOwnerIds.Count != 1 || activeOwnerIds[0] != membershipId)
+        {
+            await tx.RollbackAsync(CancellationToken.None);
+            return PlatformMerchantAccountOperationResult<PlatformMerchantAccountDetailDto>.Failure(
+                "Conflict",
+                "Exactly one active Owner membership matching the target membershipId must exist. Manual reconciliation is required.");
         }
 
         try
@@ -598,7 +745,8 @@ public sealed class PlatformMerchantAccountService : IPlatformMerchantAccountSer
         Guid newMembershipId,
         string reason,
         PlatformAuditActor? actor,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        string? twoFactorCode = null)
     {
         if (merchantAccountId == Guid.Empty || expectedPreviousMembershipId == Guid.Empty || newMembershipId == Guid.Empty)
         {
@@ -617,31 +765,76 @@ public sealed class PlatformMerchantAccountService : IPlatformMerchantAccountSer
                 actorError?.ErrorMessage ?? "An authenticated PlatformAdmin actor is required.");
         }
 
-        await using var tx = await _dbContext.Database.BeginTransactionAsync(IsolationLevel.ReadCommitted, cancellationToken);
-        // Canonical lock order: L2 Exclusive -> GUID-ordered L3 Shared.
-        await AppLockResourceFactory.AcquireAsync(
-            _dbContext,
-            tx,
-            AppLockResourceFactory.MerchantAccountOwnerSet(merchantAccountId),
-            AppLockMode.Exclusive,
+        var mfaFailure = await EnsureFreshPlatformMfaAsync(
+            resolvedActorId.Value,
+            twoFactorCode,
             cancellationToken);
-
-        var firstL3 = expectedPreviousMembershipId.CompareTo(newMembershipId) < 0 ? expectedPreviousMembershipId : newMembershipId;
-        var secondL3 = firstL3 == expectedPreviousMembershipId ? newMembershipId : expectedPreviousMembershipId;
-        await AppLockResourceFactory.AcquireAsync(
-            _dbContext,
-            tx,
-            AppLockResourceFactory.MerchantAccountMembership(firstL3),
-            AppLockMode.Shared,
-            cancellationToken);
-        if (secondL3 != firstL3)
+        if (mfaFailure is not null)
         {
+            return mfaFailure;
+        }
+
+        // Pre-read emails ONLY to compute deterministic L0 lock keys. Re-read after acquiring L0.
+        var preReadPairs = await (
+            from m in _dbContext.MerchantAccountMemberships.AsNoTracking()
+            join u in _dbContext.Users.AsNoTracking() on m.UserId equals u.Id
+            where m.MerchantAccountId == merchantAccountId &&
+                  (m.Id == expectedPreviousMembershipId || m.Id == newMembershipId)
+            select new { m.Id, m.UserId, u.NormalizedEmail })
+            .ToListAsync(cancellationToken);
+
+        var prePrev = preReadPairs.SingleOrDefault(p => p.Id == expectedPreviousMembershipId);
+        var preNew = preReadPairs.SingleOrDefault(p => p.Id == newMembershipId);
+
+        await using var tx = await _dbContext.Database.BeginTransactionAsync(IsolationLevel.ReadCommitted, cancellationToken);
+        try
+        {
+            // Canonical lock order: L0 Exclusive (sorted) -> L2 Exclusive -> GUID-sorted L3 Exclusive.
+            var emailsToLock = new[] { prePrev?.NormalizedEmail, preNew?.NormalizedEmail }
+                .Where(e => !string.IsNullOrWhiteSpace(e))
+                .Select(e => e!)
+                .ToArray();
+            if (emailsToLock.Length > 0)
+            {
+                await AppLockResourceFactory.AcquireOrderedIdentityEmailsAsync(
+                    _dbContext,
+                    tx,
+                    emailsToLock,
+                    AppLockMode.Exclusive,
+                    cancellationToken);
+            }
+
             await AppLockResourceFactory.AcquireAsync(
                 _dbContext,
                 tx,
-                AppLockResourceFactory.MerchantAccountMembership(secondL3),
-                AppLockMode.Shared,
+                AppLockResourceFactory.MerchantAccountOwnerSet(merchantAccountId),
+                AppLockMode.Exclusive,
                 cancellationToken);
+
+            var firstL3 = expectedPreviousMembershipId.CompareTo(newMembershipId) < 0 ? expectedPreviousMembershipId : newMembershipId;
+            var secondL3 = firstL3 == expectedPreviousMembershipId ? newMembershipId : expectedPreviousMembershipId;
+            await AppLockResourceFactory.AcquireAsync(
+                _dbContext,
+                tx,
+                AppLockResourceFactory.MerchantAccountMembership(firstL3),
+                AppLockMode.Exclusive,
+                cancellationToken);
+            if (secondL3 != firstL3)
+            {
+                await AppLockResourceFactory.AcquireAsync(
+                    _dbContext,
+                    tx,
+                    AppLockResourceFactory.MerchantAccountMembership(secondL3),
+                    AppLockMode.Exclusive,
+                    cancellationToken);
+            }
+        }
+        catch (AppLockAcquisitionException ex)
+        {
+            await tx.RollbackAsync(CancellationToken.None);
+            return PlatformMerchantAccountOperationResult<PlatformMerchantAccountDetailDto>.Failure(
+                ex.IsTimeout ? "IdentityLockTimeout" : "ConcurrencyConflict",
+                "Could not acquire governance locks. Please retry.");
         }
 
         if (!await MerchantGovernanceAuthorization.IsActivePlatformAdminAsync(_dbContext, resolvedActorId.Value, cancellationToken))
@@ -652,6 +845,7 @@ public sealed class PlatformMerchantAccountService : IPlatformMerchantAccountSer
                 "Actor must be an active PlatformAdmin.");
         }
 
+        // B-05: Load account, previousMembership, and newMembership TRACKED (no AsNoTracking()).
         var account = await _dbContext.MerchantAccounts
             .SingleOrDefaultAsync(a => a.Id == merchantAccountId, cancellationToken);
         if (account is null)
@@ -662,21 +856,142 @@ public sealed class PlatformMerchantAccountService : IPlatformMerchantAccountSer
                 "Merchant account was not found.");
         }
 
+        var previousMembership = await _dbContext.MerchantAccountMemberships
+            .SingleOrDefaultAsync(m => m.Id == expectedPreviousMembershipId && m.MerchantAccountId == merchantAccountId, cancellationToken);
         var newMembership = await _dbContext.MerchantAccountMemberships
-            .AsNoTracking()
             .SingleOrDefaultAsync(m => m.Id == newMembershipId && m.MerchantAccountId == merchantAccountId, cancellationToken);
-        if (newMembership is null)
+
+        if (previousMembership is null || newMembership is null)
         {
             await tx.RollbackAsync(CancellationToken.None);
             return PlatformMerchantAccountOperationResult<PlatformMerchantAccountDetailDto>.Failure(
                 MerchantGovernanceErrors.InvalidFoundingOwnerDesignation,
-                "The replacement membership does not belong to this merchant account.");
+                "The specified memberships must belong to this merchant account.");
         }
 
+        // Re-read both emails after L0 and verify OWN-01 (all 10 criteria).
+        var lockedUsers = await _dbContext.Users
+            .AsNoTracking()
+            .Where(u => u.Id == previousMembership.UserId || u.Id == newMembership.UserId)
+            .Select(u => new
+            {
+                u.Id,
+                u.IsActive,
+                u.StoreId,
+                u.EmailConfirmed,
+                u.NormalizedEmail,
+                u.IdentityCategory
+            })
+            .ToListAsync(cancellationToken);
+
+        var prevUser = lockedUsers.SingleOrDefault(u => u.Id == previousMembership.UserId);
+        var newUser = lockedUsers.SingleOrDefault(u => u.Id == newMembership.UserId);
+
+        if (prevUser is null ||
+            string.IsNullOrWhiteSpace(prevUser.NormalizedEmail) ||
+            !string.Equals(prevUser.NormalizedEmail, prePrev?.NormalizedEmail, StringComparison.Ordinal))
+        {
+            await tx.RollbackAsync(CancellationToken.None);
+            return PlatformMerchantAccountOperationResult<PlatformMerchantAccountDetailDto>.Failure(
+                "ConcurrencyConflict",
+                "Previous Founding Owner email changed concurrently. Retry the operation.");
+        }
+
+        if (newUser is null ||
+            !newUser.IsActive ||
+            newUser.StoreId.HasValue ||
+            !newUser.EmailConfirmed ||
+            newUser.IdentityCategory != IdentityCategory.FoundingOwner ||
+            string.IsNullOrWhiteSpace(newUser.NormalizedEmail) ||
+            !string.Equals(newUser.NormalizedEmail, preNew?.NormalizedEmail, StringComparison.Ordinal))
+        {
+            await tx.RollbackAsync(CancellationToken.None);
+            return PlatformMerchantAccountOperationResult<PlatformMerchantAccountDetailDto>.Failure(
+                MerchantGovernanceErrors.InvalidFoundingOwnerDesignation,
+                "The replacement candidate user does not meet Founding Owner identity eligibility requirements.");
+        }
+
+        var exclusivity = await IdentityExclusivityGuard.EnsureExistingUserMatchesMerchantMembershipAsync(
+            _dbContext,
+            newUser.Id,
+            merchantAccountId,
+            lockedNormalizedEmail: newUser.NormalizedEmail,
+            expectedCategory: IdentityCategory.FoundingOwner,
+            requireNullStoreId: true,
+            requireEmailConfirmed: true,
+            cancellationToken);
+        if (!exclusivity.Succeeded)
+        {
+            await tx.RollbackAsync(CancellationToken.None);
+            return PlatformMerchantAccountOperationResult<PlatformMerchantAccountDetailDto>.Failure(
+                exclusivity.ErrorCode ?? "CrossCompanyIdentityConflict",
+                exclusivity.ErrorMessage ?? "Replacement candidate violates identity exclusivity rules.");
+        }
+
+        var nowUtc = _timeProvider.GetUtcNow();
+        var prevCandidateRole = newMembership.Role;
         try
         {
-            account.ReplaceFoundingOwner(expectedPreviousMembershipId, newMembership);
+            // Boundary 1: Clear previous FoundingOwnerMembershipId (unblocks Trigger 52121).
+            account.ClearFoundingOwnerDesignationForReplacement(expectedPreviousMembershipId, previousMembership);
             await _dbContext.SaveChangesAsync(cancellationToken);
+
+            // Boundary 2: Revoke previous Owner + auto-revoke invitations + cascade non-revoked StoreMemberships under L5.
+            account.RevokePreviousFoundingOwnerForReplacement(previousMembership, nowUtc, reason);
+            _dbContext.MembershipAuditLogs.Add(MembershipAuditLog.Create(
+                Guid.NewGuid(),
+                merchantAccountId,
+                storeId: null,
+                merchantAccountMembershipId: previousMembership.Id,
+                storeMembershipId: null,
+                actorUserId: resolvedActorId.Value,
+                action: "MerchantMembershipRevokedByFounderReplacement",
+                previousRole: (short)MerchantAccountMembershipRole.Owner,
+                newRole: (short)MerchantAccountMembershipRole.Owner,
+                previousStatus: MembershipStatus.Active,
+                newStatus: MembershipStatus.Revoked,
+                reason: reason,
+                createdAtUtc: nowUtc));
+
+            await _membershipProvisioning.RevokeDependentStateWithinLockedTransactionAsync(
+                tx.TransactionId,
+                merchantAccountId,
+                previousMembership.Id,
+                previousMembership.UserId,
+                resolvedActorId.Value,
+                nowUtc,
+                cancellationToken);
+            await _dbContext.SaveChangesAsync(cancellationToken);
+
+            // Boundary 3: Promote candidate membership to Owner (creates active Owner row & holds index slot).
+            account.PromoteCandidateForFoundingOwnerReplacement(previousMembership, newMembership, nowUtc, reason);
+            await _dbContext.SaveChangesAsync(cancellationToken);
+
+            // Boundary 4: Complete FoundingOwnerMembershipId designation + Phase B audit logs (Triggers 52120/52121).
+            account.CompleteFoundingOwnerDesignationForReplacement(previousMembership, newMembership);
+            _dbContext.MembershipAuditLogs.Add(MembershipAuditLog.Create(
+                Guid.NewGuid(),
+                merchantAccountId,
+                storeId: null,
+                merchantAccountMembershipId: newMembership.Id,
+                storeMembershipId: null,
+                actorUserId: resolvedActorId.Value,
+                action: "FoundingOwnerReplaced",
+                previousRole: (short)prevCandidateRole,
+                newRole: (short)MerchantAccountMembershipRole.Owner,
+                previousStatus: MembershipStatus.Active,
+                newStatus: newMembership.Status,
+                reason: reason,
+                createdAtUtc: nowUtc));
+
+            await _dbContext.SaveChangesAsync(cancellationToken);
+        }
+        catch (AppLockAcquisitionException ex)
+        {
+            await tx.RollbackAsync(CancellationToken.None);
+            return PlatformMerchantAccountOperationResult<PlatformMerchantAccountDetailDto>.Failure(
+                ex.IsTimeout ? "IdentityLockTimeout" : "ConcurrencyConflict",
+                "Could not acquire store membership locks during replacement. Please retry.");
         }
         catch (InvalidOperationException ex)
         {

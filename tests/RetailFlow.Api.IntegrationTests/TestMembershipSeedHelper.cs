@@ -15,6 +15,31 @@ namespace RetailFlow.Api.IntegrationTests;
 /// </summary>
 internal static class TestMembershipSeedHelper
 {
+    public static async Task<MerchantAccountMembership> SeedFoundingOwnerMembershipOnlyAsync(
+        RetailFlowDbContext db,
+        Guid merchantAccountId,
+        Guid userId,
+        CancellationToken cancellationToken = default)
+    {
+        var existing = await db.MerchantAccountMemberships
+            .SingleOrDefaultAsync(
+                m => m.MerchantAccountId == merchantAccountId && m.UserId == userId,
+                cancellationToken);
+        if (existing is not null)
+        {
+            return existing;
+        }
+
+        var membership = MerchantAccountMembership.CreateInitialFoundingOwner(
+            Guid.NewGuid(),
+            merchantAccountId,
+            userId,
+            DateTimeOffset.UtcNow);
+        db.MerchantAccountMemberships.Add(membership);
+        await db.SaveChangesAsync(cancellationToken);
+        return membership;
+    }
+
     public static async Task EnsureOwnerMembershipAsync(
         RetailFlowDbContext db,
         Guid storeId,
@@ -138,25 +163,13 @@ internal static class TestMembershipSeedHelper
 
         if (accountMembership is null)
         {
-            var acctResult = await accountService.CreateForSystemProvisioningAsync(
+            accountMembership = MerchantAccountMembership.CreateInitialFoundingOwner(
+                Guid.NewGuid(),
                 merchantAccountId,
                 userId,
-                MerchantAccountMembershipRole.Owner,
-                candidateHumanActorUserId: null,
-                reason: null,
-                cancellationToken);
-            if (!acctResult.Succeeded)
-            {
-                if (ownsTx)
-                {
-                    await tx!.RollbackAsync(cancellationToken);
-                }
-
-                throw new InvalidOperationException(
-                    $"Test seeder failed to create MerchantAccountMembership ({acctResult.ErrorCode}): {acctResult.ErrorMessage}");
-            }
-
-            accountMembership = acctResult.Value!;
+                DateTimeOffset.UtcNow);
+            db.MerchantAccountMemberships.Add(accountMembership);
+            await db.SaveChangesAsync(cancellationToken);
         }
 
         if (storeMembership is null)

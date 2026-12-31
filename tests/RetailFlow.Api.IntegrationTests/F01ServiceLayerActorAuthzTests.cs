@@ -79,8 +79,8 @@ public sealed class F01ServiceLayerActorAuthzTests
         var otherUserId = await SeedUserAsync(db, store1Id, "other@f01.test");
 
         IMerchantMembershipSystemProvisioning prov = new MerchantMembershipService(db, TimeProvider.System);
-        var foAm = (await prov.CreateForSystemProvisioningAsync(accountId, foUserId, MerchantAccountMembershipRole.Owner, foUserId, "Seed", CancellationToken.None)).Value!;
-        var addAm = (await prov.CreateForSystemProvisioningAsync(accountId, addUserId, MerchantAccountMembershipRole.Owner, foUserId, "Seed", CancellationToken.None)).Value!;
+        var foAm = await TestMembershipSeedHelper.SeedFoundingOwnerMembershipOnlyAsync(db, accountId, foUserId);
+        var addAm = (await prov.CreateForSystemProvisioningAsync(accountId, addUserId, MerchantAccountMembershipRole.Admin, foUserId, "Seed", CancellationToken.None)).Value!;
         var memAm = (await prov.CreateForSystemProvisioningAsync(accountId, memberUserId, MerchantAccountMembershipRole.Member, foUserId, "Seed", CancellationToken.None)).Value!;
 
         // 1. Anonymous (no ICurrentActorAccessor) fails closed even if caller passes foUserId!
@@ -92,9 +92,9 @@ public sealed class F01ServiceLayerActorAuthzTests
         var addSvc = new MerchantMembershipService(db, TimeProvider.System, TestCurrentActorAccessor.ForUser(addUserId));
         Assert.Equal("Forbidden", (await addSvc.RevokeAsync(memAm.Id, foUserId, "SpoofFo", CancellationToken.None)).ErrorCode);
 
-        // 3. NULL FoundingOwnerMembershipId fails closed with 409 designation missing on Owner mutations!
+        // 3. Additional Owner creation fails fast with AdditionalOwnerDisabled even when FoundingOwnerMembershipId is NULL.
         var foSvc = new MerchantMembershipService(db, TimeProvider.System, TestCurrentActorAccessor.ForUser(foUserId));
-        Assert.Equal(MerchantGovernanceErrors.FoundingOwnerDesignationMissing,
+        Assert.Equal("AdditionalOwnerDisabled",
             (await foSvc.CreateAsync(accountId, otherUserId, MerchantAccountMembershipRole.Owner, foUserId, "NoFo", CancellationToken.None)).ErrorCode);
 
         var account = await db.MerchantAccounts.SingleAsync(a => a.Id == accountId);
@@ -119,10 +119,10 @@ public sealed class F01ServiceLayerActorAuthzTests
         account.DesignateInitialFoundingOwner(foAm);
         await db.SaveChangesAsync();
 
-        // 4. Additional Owner CANNOT revoke/suspend/demote/reactivate another Owner or create Owner.
-        Assert.Equal(MerchantGovernanceErrors.FoundingOwnerRequired,
+        // 4. Non-FoundingOwner Admin CANNOT create Owner (AdditionalOwnerDisabled) or revoke Founding Owner (Forbidden).
+        Assert.Equal("AdditionalOwnerDisabled",
             (await addSvc.CreateAsync(accountId, otherUserId, MerchantAccountMembershipRole.Owner, addUserId, "TryAddOwner", CancellationToken.None)).ErrorCode);
-        Assert.Equal(MerchantGovernanceErrors.FoundingOwnerRequired,
+        Assert.Equal("Forbidden",
             (await addSvc.RevokeAsync(foAm.Id, addUserId, "TryRevokeFo", CancellationToken.None)).ErrorCode);
 
         // 5. PlatformAdmin kind is rejected by merchant-only MerchantMembershipService (ADR-022).
@@ -163,7 +163,7 @@ public sealed class F01ServiceLayerActorAuthzTests
         IMerchantMembershipSystemProvisioning acctProv = new MerchantMembershipService(db, TimeProvider.System);
         IStoreMembershipSystemProvisioning storeProv = new StoreMembershipService(db, TimeProvider.System);
 
-        var foAm = (await acctProv.CreateForSystemProvisioningAsync(accountId, foUserId, MerchantAccountMembershipRole.Owner, foUserId, "Seed", CancellationToken.None)).Value!;
+        var foAm = await TestMembershipSeedHelper.SeedFoundingOwnerMembershipOnlyAsync(db, accountId, foUserId);
         var mgrAm = (await acctProv.CreateForSystemProvisioningAsync(accountId, mgrUserId, MerchantAccountMembershipRole.Admin, foUserId, "Seed", CancellationToken.None)).Value!;
         var targetAm = (await acctProv.CreateForSystemProvisioningAsync(accountId, targetUserId, MerchantAccountMembershipRole.Member, foUserId, "Seed", CancellationToken.None)).Value!;
 
@@ -223,7 +223,7 @@ public sealed class F01ServiceLayerActorAuthzTests
         IMerchantMembershipSystemProvisioning acctProv = new MerchantMembershipService(db, TimeProvider.System);
         IStoreMembershipSystemProvisioning storeProv = new StoreMembershipService(db, TimeProvider.System);
 
-        var foAm = (await acctProv.CreateForSystemProvisioningAsync(accountId, foUserId, MerchantAccountMembershipRole.Owner, foUserId, "Seed", CancellationToken.None)).Value!;
+        var foAm = await TestMembershipSeedHelper.SeedFoundingOwnerMembershipOnlyAsync(db, accountId, foUserId);
         var mgr1Am = (await acctProv.CreateForSystemProvisioningAsync(accountId, mgr1UserId, MerchantAccountMembershipRole.Admin, foUserId, "Seed", CancellationToken.None)).Value!;
         var mgr2Am = (await acctProv.CreateForSystemProvisioningAsync(accountId, mgr2UserId, MerchantAccountMembershipRole.Admin, foUserId, "Seed", CancellationToken.None)).Value!;
         var staffAm = (await acctProv.CreateForSystemProvisioningAsync(accountId, staffUserId, MerchantAccountMembershipRole.Member, foUserId, "Seed", CancellationToken.None)).Value!;
@@ -290,13 +290,13 @@ public sealed class F01ServiceLayerActorAuthzTests
         // Without active transaction -> fails closed.
         await Assert.ThrowsAsync<InvalidOperationException>(() =>
             acctProv.CreateForSystemProvisioningWithinLockedTransactionAsync(
-                Guid.NewGuid(), accountId, userId, MerchantAccountMembershipRole.Owner, null, "NoTx", CancellationToken.None));
+                Guid.NewGuid(), accountId, userId, MerchantAccountMembershipRole.Member, null, "NoTx", CancellationToken.None));
 
-        // With active transaction but WITHOUT L2 Excl / L2b Excl -> fails closed.
+        // With active transaction but WITHOUT L2b Excl -> fails closed.
         await using var tx = await db.Database.BeginTransactionAsync();
         await Assert.ThrowsAsync<InvalidOperationException>(() =>
             acctProv.CreateForSystemProvisioningWithinLockedTransactionAsync(
-                tx.TransactionId, accountId, userId, MerchantAccountMembershipRole.Owner, null, "NoLocks", CancellationToken.None));
+                tx.TransactionId, accountId, userId, MerchantAccountMembershipRole.Member, null, "NoLocks", CancellationToken.None));
 
         // Acquire canonical L0 Excl -> L2 Excl -> L2b Excl -> L4 Excl (strictly no L3 under L4!).
         var userNormalizedEmail = await db.Users.AsNoTracking().Where(u => u.Id == userId).Select(u => u.NormalizedEmail).SingleAsync();
@@ -306,7 +306,7 @@ public sealed class F01ServiceLayerActorAuthzTests
         await AppLockResourceFactory.AcquireAsync(db, tx, AppLockResourceFactory.StoreLifecycle(store1Id), AppLockMode.Exclusive, CancellationToken.None);
 
         var am = await acctProv.CreateForSystemProvisioningWithinLockedTransactionAsync(
-            tx.TransactionId, accountId, userId, MerchantAccountMembershipRole.Owner, null, "LockedOk", CancellationToken.None);
+            tx.TransactionId, accountId, userId, MerchantAccountMembershipRole.Member, null, "LockedOk", CancellationToken.None);
         Assert.True(am.Succeeded, am.ErrorMessage);
 
         var scope = new LockedStoreMembershipScope(am.Value!.Id, store1Id, null, tx.TransactionId);
@@ -334,7 +334,7 @@ public sealed class F01ServiceLayerActorAuthzTests
         IMerchantMembershipSystemProvisioning acctProv = new MerchantMembershipService(dbSetup, TimeProvider.System);
         IStoreMembershipSystemProvisioning storeProv = new StoreMembershipService(dbSetup, TimeProvider.System);
 
-        var foAm = (await acctProv.CreateForSystemProvisioningAsync(accountId, foUserId, MerchantAccountMembershipRole.Owner, foUserId, "Seed", CancellationToken.None)).Value!;
+        var foAm = await TestMembershipSeedHelper.SeedFoundingOwnerMembershipOnlyAsync(dbSetup, accountId, foUserId);
         var mgrAm = (await acctProv.CreateForSystemProvisioningAsync(accountId, mgrUserId, MerchantAccountMembershipRole.Admin, foUserId, "Seed", CancellationToken.None)).Value!;
         var staffAm = (await acctProv.CreateForSystemProvisioningAsync(accountId, staffUserId, MerchantAccountMembershipRole.Member, foUserId, "Seed", CancellationToken.None)).Value!;
 

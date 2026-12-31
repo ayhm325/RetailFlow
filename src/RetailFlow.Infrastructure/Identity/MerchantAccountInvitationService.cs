@@ -22,6 +22,7 @@ public sealed class MerchantAccountInvitationService : IMerchantAccountInvitatio
     private readonly IDataProtectionProvider _dataProtectionProvider;
     private readonly TimeProvider _timeProvider;
     private readonly IStoreMembershipLockedOperations _lockedStoreMembershipService;
+    private readonly IMerchantMembershipSystemProvisioning _merchantMembershipProvisioning;
 
     public MerchantAccountInvitationService(
         RetailFlowDbContext dbContext,
@@ -36,27 +37,37 @@ public sealed class MerchantAccountInvitationService : IMerchantAccountInvitatio
         _lockedStoreMembershipService = resolved as IStoreMembershipLockedOperations
             ?? throw new InvalidOperationException(
                 $"'{resolved.GetType().FullName}' must implement {nameof(IStoreMembershipLockedOperations)} to participate in locked invitation acceptance transactions.");
+        _merchantMembershipProvisioning = new MerchantMembershipService(dbContext, timeProvider);
     }
 
     private MerchantAccountInvitationService(
         RetailFlowDbContext dbContext,
         IDataProtectionProvider dataProtectionProvider,
         TimeProvider timeProvider,
-        IStoreMembershipLockedOperations lockedStoreMembershipService)
+        IStoreMembershipLockedOperations lockedStoreMembershipService,
+        IMerchantMembershipSystemProvisioning merchantMembershipProvisioning)
     {
         ArgumentNullException.ThrowIfNull(lockedStoreMembershipService);
+        ArgumentNullException.ThrowIfNull(merchantMembershipProvisioning);
         _dbContext = dbContext;
         _dataProtectionProvider = dataProtectionProvider;
         _timeProvider = timeProvider;
         _lockedStoreMembershipService = lockedStoreMembershipService;
+        _merchantMembershipProvisioning = merchantMembershipProvisioning;
     }
 
     internal static MerchantAccountInvitationService CreateWithLockedOperations(
         RetailFlowDbContext dbContext,
         IDataProtectionProvider dataProtectionProvider,
         TimeProvider timeProvider,
-        IStoreMembershipLockedOperations lockedStoreMembershipService) =>
-        new(dbContext, dataProtectionProvider, timeProvider, lockedStoreMembershipService);
+        IStoreMembershipLockedOperations lockedStoreMembershipService,
+        IMerchantMembershipSystemProvisioning? merchantMembershipProvisioning = null) =>
+        new(
+            dbContext,
+            dataProtectionProvider,
+            timeProvider,
+            lockedStoreMembershipService,
+            merchantMembershipProvisioning ?? new MerchantMembershipService(dbContext, timeProvider));
 
     public async Task<MembershipOperationResult<CreatedMerchantAccountInvitation>> CreateAsync(
         Guid merchantAccountId,
@@ -1348,68 +1359,76 @@ public sealed class MerchantAccountInvitationService : IMerchantAccountInvitatio
                     "This invitation was revoked because the issuer no longer has authority.");
             }
 
-            // Non-downgrading account membership upsert (Owner=1 < Admin=2 < Member=3).
-            var accountMembership = await _dbContext.MerchantAccountMemberships
-                .SingleOrDefaultAsync(
-                    m => m.MerchantAccountId == merchantAccountId && m.UserId == inviteeUserId,
-                    cancellationToken);
-
-            // If a concurrent tx created MerchantAccountMembership after our pre-query, rollback and
-            // re-acquire L3 (and L5 if applicable) in canonical order rather than proceeding unlocked.
-            if (accountMembership is not null && existingInviteeMembershipId != accountMembership.Id)
+            // B-12: Branch initial Founding Owner invitation BEFORE generic membership upsert.
+            MerchantAccountMembership? accountMembership;
+            if (invitation.InvitationScope == MerchantInvitationScope.Account &&
+                invitedAccountRole == MerchantAccountMembershipRole.Owner)
             {
-                await tx.RollbackAsync(CancellationToken.None);
-                _dbContext.ChangeTracker.Clear();
-                continue;
-            }
-
-            if (accountMembership is null)
-            {
-                accountMembership = MerchantAccountMembership.Create(
-                    Guid.NewGuid(),
-                    merchantAccountId,
-                    inviteeUserId,
-                    invitedAccountRole,
-                    nowUtc);
-                _dbContext.MerchantAccountMemberships.Add(accountMembership);
-                _dbContext.MembershipAuditLogs.Add(MembershipAuditLog.Create(
-                    Guid.NewGuid(),
-                    merchantAccountId,
-                    storeId: null,
-                    merchantAccountMembershipId: accountMembership.Id,
-                    storeMembershipId: null,
-                    actorUserId: inviteeUserId,
-                    action: "MerchantMembershipCreatedByInvitation",
-                    previousRole: null,
-                    newRole: (short)invitedAccountRole,
-                    previousStatus: null,
-                    newStatus: MembershipStatus.Active,
-                    reason: null,
-                    createdAtUtc: nowUtc));
-            }
-            else
-            {
-                // Phase 2.3 Governance: Accepting an invitation MUST NOT silently reactivate
-                // a Revoked or Suspended MerchantAccountMembership.
-                if (accountMembership.Status != MembershipStatus.Active)
+                if (!await MerchantGovernanceAuthorization.IsActivePlatformAdminAsync(_dbContext, invitation.InvitedByUserId, cancellationToken))
                 {
                     await tx.RollbackAsync(CancellationToken.None);
                     return MembershipOperationResult<MerchantInvitationAcceptanceResult>.Failure(
-                        "MerchantMembershipRevoked",
-                        "A revoked or suspended merchant account membership cannot be reactivated automatically by accepting an invitation.");
+                        "IssuerAuthorityLost",
+                        "This Founding Owner invitation is no longer valid because the issuer is not an active PlatformAdmin.");
                 }
 
-                var prevStatus = accountMembership.Status;
-                var prevRole = accountMembership.Role;
-
-                // Never downgrade: only upgrade when invited role has higher privilege (smaller numeric value).
-                if (invitedAccountRole < accountMembership.Role)
+                var preExisting = await _dbContext.MerchantAccountMemberships
+                    .AsNoTracking()
+                    .AnyAsync(
+                        m => m.MerchantAccountId == merchantAccountId && m.UserId == inviteeUserId,
+                        cancellationToken);
+                if (preExisting)
                 {
-                    accountMembership.ChangeRole(invitedAccountRole, nowUtc, "InvitationAccepted");
+                    await tx.RollbackAsync(CancellationToken.None);
+                    return MembershipOperationResult<MerchantInvitationAcceptanceResult>.Failure(
+                        "Conflict",
+                        "Invitee already has a membership in this merchant account. Explicit governance reconciliation is required.");
                 }
 
-                if (prevStatus != accountMembership.Status || prevRole != accountMembership.Role)
+                var provisioned = await _merchantMembershipProvisioning
+                    .ProvisionInitialFoundingOwnerWithinLockedTransactionAsync(
+                        tx.TransactionId,
+                        merchantAccountId,
+                        inviteeUserId,
+                        invitation.InvitedByUserId,
+                        reason: "PlatformAdminAccountInvitationAccepted",
+                        cancellationToken);
+                if (!provisioned.Succeeded)
                 {
+                    await tx.RollbackAsync(CancellationToken.None);
+                    return MembershipOperationResult<MerchantInvitationAcceptanceResult>.Failure(
+                        provisioned.ErrorCode ?? "Conflict",
+                        provisioned.ErrorMessage ?? "Failed to provision initial Founding Owner membership.");
+                }
+
+                accountMembership = provisioned.Value!;
+            }
+            else
+            {
+                // Non-downgrading account membership upsert (Admin=2 < Member=3).
+                accountMembership = await _dbContext.MerchantAccountMemberships
+                    .SingleOrDefaultAsync(
+                        m => m.MerchantAccountId == merchantAccountId && m.UserId == inviteeUserId,
+                        cancellationToken);
+
+                // If a concurrent tx created MerchantAccountMembership after our pre-query, rollback and
+                // re-acquire L3 (and L5 if applicable) in canonical order rather than proceeding unlocked.
+                if (accountMembership is not null && existingInviteeMembershipId != accountMembership.Id)
+                {
+                    await tx.RollbackAsync(CancellationToken.None);
+                    _dbContext.ChangeTracker.Clear();
+                    continue;
+                }
+
+                if (accountMembership is null)
+                {
+                    accountMembership = MerchantAccountMembership.Create(
+                        Guid.NewGuid(),
+                        merchantAccountId,
+                        inviteeUserId,
+                        invitedAccountRole,
+                        nowUtc);
+                    _dbContext.MerchantAccountMemberships.Add(accountMembership);
                     _dbContext.MembershipAuditLogs.Add(MembershipAuditLog.Create(
                         Guid.NewGuid(),
                         merchantAccountId,
@@ -1417,43 +1436,52 @@ public sealed class MerchantAccountInvitationService : IMerchantAccountInvitatio
                         merchantAccountMembershipId: accountMembership.Id,
                         storeMembershipId: null,
                         actorUserId: inviteeUserId,
-                        action: "MerchantMembershipUpgradedByInvitation",
-                        previousRole: (short)prevRole,
-                        newRole: (short)accountMembership.Role,
-                        previousStatus: prevStatus,
-                        newStatus: accountMembership.Status,
-                        reason: "InvitationAccepted",
+                        action: "MerchantMembershipCreatedByInvitation",
+                        previousRole: null,
+                        newRole: (short)invitedAccountRole,
+                        previousStatus: null,
+                        newStatus: MembershipStatus.Active,
+                        reason: null,
                         createdAtUtc: nowUtc));
                 }
-            }
-
-            // If a PlatformAdmin-issued account-scoped Owner invitation is accepted for a company
-            // that has no Founding Owner yet, designate the accepted Owner membership atomically.
-            if (invitation.InvitationScope == MerchantInvitationScope.Account &&
-                invitedAccountRole == MerchantAccountMembershipRole.Owner &&
-                accountMembership.Status == MembershipStatus.Active &&
-                await MerchantGovernanceAuthorization.IsActivePlatformAdminAsync(_dbContext, invitation.InvitedByUserId, cancellationToken))
-            {
-                var trackedAccount = await _dbContext.MerchantAccounts
-                    .SingleOrDefaultAsync(a => a.Id == merchantAccountId, cancellationToken);
-                if (trackedAccount is not null && !trackedAccount.FoundingOwnerMembershipId.HasValue)
+                else
                 {
-                    await _dbContext.SaveChangesAsync(cancellationToken);
-                    trackedAccount.DesignateInitialFoundingOwner(accountMembership);
-                    _dbContext.MembershipAuditLogs.Add(MembershipAuditLog.Create(
-                        Guid.NewGuid(),
-                        merchantAccountId,
-                        storeId: null,
-                        merchantAccountMembershipId: accountMembership.Id,
-                        storeMembershipId: null,
-                        actorUserId: invitation.InvitedByUserId,
-                        action: "InitialFoundingOwnerDesignatedByInvitation",
-                        previousRole: null,
-                        newRole: (short)MerchantAccountMembershipRole.Owner,
-                        previousStatus: null,
-                        newStatus: accountMembership.Status,
-                        reason: "PlatformAdminAccountInvitationAccepted",
-                        createdAtUtc: nowUtc));
+                    // Phase 2.3 Governance: Accepting an invitation MUST NOT silently reactivate
+                    // a Revoked or Suspended MerchantAccountMembership.
+                    if (accountMembership.Status != MembershipStatus.Active)
+                    {
+                        await tx.RollbackAsync(CancellationToken.None);
+                        return MembershipOperationResult<MerchantInvitationAcceptanceResult>.Failure(
+                            "MerchantMembershipRevoked",
+                            "A revoked or suspended merchant account membership cannot be reactivated automatically by accepting an invitation.");
+                    }
+
+                    var prevStatus = accountMembership.Status;
+                    var prevRole = accountMembership.Role;
+
+                    // Never downgrade: only upgrade when invited role has higher privilege (smaller numeric value).
+                    if (invitedAccountRole < accountMembership.Role)
+                    {
+                        accountMembership.ChangeRole(invitedAccountRole, nowUtc, "InvitationAccepted");
+                    }
+
+                    if (prevStatus != accountMembership.Status || prevRole != accountMembership.Role)
+                    {
+                        _dbContext.MembershipAuditLogs.Add(MembershipAuditLog.Create(
+                            Guid.NewGuid(),
+                            merchantAccountId,
+                            storeId: null,
+                            merchantAccountMembershipId: accountMembership.Id,
+                            storeMembershipId: null,
+                            actorUserId: inviteeUserId,
+                            action: "MerchantMembershipUpgradedByInvitation",
+                            previousRole: (short)prevRole,
+                            newRole: (short)accountMembership.Role,
+                            previousStatus: prevStatus,
+                            newStatus: accountMembership.Status,
+                            reason: "InvitationAccepted",
+                            createdAtUtc: nowUtc));
+                    }
                 }
             }
 

@@ -172,8 +172,8 @@ public sealed class FoundingOwnerGovernanceDatabaseTests
         Assert.NotEmpty(initialRowVersion);
         Assert.Null(account.FoundingOwnerMembershipId);
 
-        var m1 = MerchantAccountMembership.Create(Guid.NewGuid(), account.Id, user1, MerchantAccountMembershipRole.Owner, t0);
-        var m2 = MerchantAccountMembership.Create(Guid.NewGuid(), account.Id, user2, MerchantAccountMembershipRole.Owner, t0);
+        var m1 = MerchantAccountMembership.CreateInitialFoundingOwner(Guid.NewGuid(), account.Id, user1, t0);
+        var m2 = MerchantAccountMembership.Create(Guid.NewGuid(), account.Id, user2, MerchantAccountMembershipRole.Admin, t0);
         db.MerchantAccountMemberships.AddRange(m1, m2);
         await db.SaveChangesAsync();
 
@@ -183,7 +183,13 @@ public sealed class FoundingOwnerGovernanceDatabaseTests
         Assert.NotEqual(initialRowVersion, account.RowVersion);
 
         var secondRowVersion = account.RowVersion.ToArray();
-        account.ReplaceFoundingOwner(m1.Id, m2);
+        account.ClearFoundingOwnerDesignationForReplacement(m1.Id, m1);
+        await db.SaveChangesAsync();
+        account.RevokePreviousFoundingOwnerForReplacement(m1, t0.AddMinutes(1), "ReplacedInTest");
+        await db.SaveChangesAsync();
+        account.PromoteCandidateForFoundingOwnerReplacement(m1, m2, t0.AddMinutes(2), "PromotedInTest");
+        await db.SaveChangesAsync();
+        account.CompleteFoundingOwnerDesignationForReplacement(m1, m2);
         await db.SaveChangesAsync();
         Assert.Equal(m2.Id, account.FoundingOwnerMembershipId);
         Assert.NotEqual(secondRowVersion, account.RowVersion);
@@ -348,7 +354,7 @@ public sealed class FoundingOwnerGovernanceDatabaseTests
         var a1 = await SeedAccountSqlAsync(conn, "Multi 1", t0);
         var a2 = await SeedAccountSqlAsync(conn, "Multi 2", t0);
         var fo1 = await SeedMembershipSqlAsync(conn, a1, u1, MerchantAccountMembershipRole.Owner, MembershipStatus.Active, t0);
-        var additionalOwner1 = await SeedMembershipSqlAsync(conn, a1, u2, MerchantAccountMembershipRole.Owner, MembershipStatus.Active, t0);
+        var member1 = await SeedMembershipSqlAsync(conn, a1, u2, MerchantAccountMembershipRole.Admin, MembershipStatus.Active, t0);
         var admin2 = await SeedMembershipSqlAsync(conn, a2, u3, MerchantAccountMembershipRole.Admin, MembershipStatus.Active, t0);
 
         // Multi-row MerchantAccount update: 1 valid + 1 invalid (Admin) -> full rollback
@@ -389,7 +395,7 @@ public sealed class FoundingOwnerGovernanceDatabaseTests
         await using (var multiMem = conn.CreateCommand())
         {
             multiMem.CommandText = "UPDATE dbo.MerchantAccountMemberships SET Status = 3 WHERE Id IN (@M1, @M2);";
-            multiMem.Parameters.AddWithValue("@M1", additionalOwner1);
+            multiMem.Parameters.AddWithValue("@M1", member1);
             multiMem.Parameters.AddWithValue("@M2", fo1);
             var ex = await Assert.ThrowsAsync<SqlException>(() => multiMem.ExecuteNonQueryAsync());
             Assert.Equal(52121, ex.Number);
@@ -398,7 +404,7 @@ public sealed class FoundingOwnerGovernanceDatabaseTests
         await using (var checkStatuses = conn.CreateCommand())
         {
             checkStatuses.CommandText = "SELECT COUNT(*) FROM dbo.MerchantAccountMemberships WHERE Id IN (@M1, @M2) AND Status = 1;";
-            checkStatuses.Parameters.AddWithValue("@M1", additionalOwner1);
+            checkStatuses.Parameters.AddWithValue("@M1", member1);
             checkStatuses.Parameters.AddWithValue("@M2", fo1);
             Assert.Equal(2, (int)(await checkStatuses.ExecuteScalarAsync())!);
         }
@@ -418,7 +424,7 @@ public sealed class FoundingOwnerGovernanceDatabaseTests
             var u2 = await SeedUserSqlAsync(conn, "race-2@example.test", t0, IdentityCategory.FoundingOwner);
             accountId = await SeedAccountSqlAsync(conn, "Race Account", t0);
             m1Id = await SeedMembershipSqlAsync(conn, accountId, u1, MerchantAccountMembershipRole.Owner, MembershipStatus.Active, t0);
-            m2Id = await SeedMembershipSqlAsync(conn, accountId, u2, MerchantAccountMembershipRole.Owner, MembershipStatus.Active, t0);
+            m2Id = await SeedMembershipSqlAsync(conn, accountId, u2, MerchantAccountMembershipRole.Admin, MembershipStatus.Active, t0);
 
             await using var setInitial = conn.CreateCommand();
             setInitial.CommandText = "UPDATE dbo.MerchantAccounts SET FoundingOwnerMembershipId = @M1 WHERE Id = @A;";
@@ -439,8 +445,16 @@ public sealed class FoundingOwnerGovernanceDatabaseTests
             await Task.Delay(150);
 
             var acc = await db.MerchantAccounts.SingleAsync(x => x.Id == accountId);
-            var m2 = await db.MerchantAccountMemberships.AsNoTracking().SingleAsync(x => x.Id == m2Id);
-            acc.ReplaceFoundingOwner(m1Id, m2);
+            var m1 = await db.MerchantAccountMemberships.SingleAsync(x => x.Id == m1Id);
+            var m2 = await db.MerchantAccountMemberships.SingleAsync(x => x.Id == m2Id);
+            var replaceNow = DateTimeOffset.UtcNow;
+            acc.ClearFoundingOwnerDesignationForReplacement(m1.Id, m1);
+            await db.SaveChangesAsync();
+            acc.RevokePreviousFoundingOwnerForReplacement(m1, replaceNow, "ReplacedInTest");
+            await db.SaveChangesAsync();
+            acc.PromoteCandidateForFoundingOwnerReplacement(m1, m2, replaceNow, "PromotedInTest");
+            await db.SaveChangesAsync();
+            acc.CompleteFoundingOwnerDesignationForReplacement(m1, m2);
             await db.SaveChangesAsync();
             await tx.CommitAsync();
         });

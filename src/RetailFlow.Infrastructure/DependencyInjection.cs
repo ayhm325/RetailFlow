@@ -227,7 +227,8 @@ public static class DependencyInjection
                 sp.GetRequiredService<RetailFlowDbContext>(),
                 sp.GetRequiredService<Microsoft.AspNetCore.DataProtection.IDataProtectionProvider>(),
                 sp.GetRequiredService<TimeProvider>(),
-                sp.GetRequiredService<IStoreMembershipLockedOperations>()));
+                sp.GetRequiredService<IStoreMembershipLockedOperations>(),
+                sp.GetRequiredService<IMerchantMembershipSystemProvisioning>()));
 
         return services;
     }
