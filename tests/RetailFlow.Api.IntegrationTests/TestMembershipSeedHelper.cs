@@ -66,10 +66,10 @@ internal static class TestMembershipSeedHelper
                     $"Test seeder refused to use non-active MerchantAccountMembership '{accountMembership.Id}' (Status={accountMembership.Status}) for user '{userId}'.");
             }
 
-            if (accountMembership.Role != MerchantAccountMembershipRole.Owner)
+            if (accountMembership.Role != MerchantAccountMembershipRole.Member)
             {
                 throw new InvalidOperationException(
-                    $"Test seeder refused to use MerchantAccountMembership '{accountMembership.Id}' with unexpected role '{accountMembership.Role}' (expected Owner).");
+                    $"Test seeder refused to reuse MerchantAccountMembership '{accountMembership.Id}' with role '{accountMembership.Role}' as a StoreManager parent (expected Member; never reuse Owner).");
             }
         }
 
@@ -163,13 +163,27 @@ internal static class TestMembershipSeedHelper
 
         if (accountMembership is null)
         {
-            accountMembership = MerchantAccountMembership.CreateInitialFoundingOwner(
-                Guid.NewGuid(),
+            // StoreManager parent membership MUST be Member (never Owner) and provisioned via
+            // CreateForSystemProvisioningAsync so MembershipAuditLog attribution is preserved.
+            var acctResult = await accountService.CreateForSystemProvisioningAsync(
                 merchantAccountId,
                 userId,
-                DateTimeOffset.UtcNow);
-            db.MerchantAccountMemberships.Add(accountMembership);
-            await db.SaveChangesAsync(cancellationToken);
+                MerchantAccountMembershipRole.Member,
+                candidateHumanActorUserId: null,
+                reason: null,
+                cancellationToken);
+            if (!acctResult.Succeeded)
+            {
+                if (ownsTx)
+                {
+                    await tx!.RollbackAsync(cancellationToken);
+                }
+
+                throw new InvalidOperationException(
+                    $"Test seeder failed to create Member MerchantAccountMembership ({acctResult.ErrorCode}): {acctResult.ErrorMessage}");
+            }
+
+            accountMembership = acctResult.Value!;
         }
 
         if (storeMembership is null)

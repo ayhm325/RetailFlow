@@ -491,6 +491,14 @@ static async Task EnsureFoundingOwnerAsync(
 
     if (accountMembership is null)
     {
+        // Canonical lock order: L0 -> L2 (acquired earlier) -> L2b Exclusive.
+        await AppLockResourceFactory.AcquireAsync(
+            db,
+            tx,
+            AppLockResourceFactory.MerchantAccountUser(merchantAccountId, user.Id),
+            AppLockMode.Exclusive,
+            CancellationToken.None);
+
         var acctResult = await accountService.ProvisionInitialFoundingOwnerWithinLockedTransactionAsync(
             tx.TransactionId,
             merchantAccountId,

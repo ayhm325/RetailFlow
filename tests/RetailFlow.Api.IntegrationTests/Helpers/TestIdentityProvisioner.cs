@@ -152,16 +152,26 @@ internal static class TestIdentityProvisioner
                     string.Join("; ", roleResult.Errors.Select(e => e.Description)));
             }
 
-            var accountMembership = await TestMembershipSeedHelper.SeedFoundingOwnerMembershipOnlyAsync(
-                dbContext,
+            // StoreManager identity receives Member parent membership (never FoundingOwner Owner role),
+            // preserving MembershipAuditLog attribution via CreateForSystemProvisioningAsync.
+            var accountMembershipResult = await merchantMembershipProvisioning.CreateForSystemProvisioningAsync(
                 merchantAccountId,
                 user.Id,
+                MerchantAccountMembershipRole.Member,
+                actor?.UserId,
+                reason: null,
                 cancellationToken);
+            if (!accountMembershipResult.Succeeded)
+            {
+                await tx.RollbackAsync(CancellationToken.None);
+                throw new InvalidOperationException(
+                    $"Failed to provision MerchantAccountMembership ({accountMembershipResult.ErrorCode}): {accountMembershipResult.ErrorMessage}");
+            }
 
             var storeMembershipResult = await storeMembershipProvisioning.AssignForSystemProvisioningAsync(
                 merchantAccountId,
                 storeId,
-                accountMembership.Id,
+                accountMembershipResult.Value!.Id,
                 StoreMembershipRole.StoreManager,
                 actor?.UserId,
                 reason: null,
@@ -274,11 +284,16 @@ internal static class TestIdentityProvisioner
             RoleId = roleId
         });
 
-        var mam = MerchantAccountMembership.Create(
+        if (account.FoundingOwnerMembershipId.HasValue)
+        {
+            throw new InvalidOperationException(
+                $"Cannot seed a second FoundingOwner on MerchantAccount '{account.Id}': FoundingOwnerMembershipId is already '{account.FoundingOwnerMembershipId.Value}'.");
+        }
+
+        var mam = MerchantAccountMembership.CreateInitialFoundingOwner(
             Guid.NewGuid(),
             account.Id,
             userId,
-            MerchantAccountMembershipRole.Owner,
             now);
         db.MerchantAccountMemberships.Add(mam);
         await db.SaveChangesAsync(cancellationToken);

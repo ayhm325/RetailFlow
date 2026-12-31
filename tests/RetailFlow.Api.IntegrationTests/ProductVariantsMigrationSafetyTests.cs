@@ -4,35 +4,42 @@ using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Migrations;
 using RetailFlow.Domain.Catalog;
 using RetailFlow.Domain.Stores;
+using RetailFlow.Infrastructure.Persistence;
 using Xunit;
 using Xunit.Abstractions;
 
 namespace RetailFlow.Api.IntegrationTests;
 
-public sealed class ProductVariantsMigrationSafetyTests : IClassFixture<CatalogSqlTestFixture>
+public sealed class ProductVariantsMigrationSafetyTests
 {
     private const string MigrationBeforeVariants = "20261214224634_AddInventoryLedgerAndLowStockThreshold";
-    private readonly CatalogSqlTestFixture _fixture;
+    private const string MigrationBeforeForwardOnlyOwnerIndex = "20261230234943_BackfillUserIdentityCategories";
     private readonly ITestOutputHelper _output;
 
-    public ProductVariantsMigrationSafetyTests(CatalogSqlTestFixture fixture, ITestOutputHelper output)
+    public ProductVariantsMigrationSafetyTests(ITestOutputHelper output)
     {
-        _fixture = fixture;
         _output = output;
     }
 
     [Fact]
     public async Task Down_RefusesOrphanedVariantOptionsBeforeDdl_AndAllowsRollbackAfterCleanup()
     {
-        await using var db = _fixture.CreateDbContext();
-        await using (var connection = new SqlConnection(_fixture.ConnectionString))
+        await using var database = await DisposableSqlTestDatabase.CreateAsync();
+        await using var db = new RetailFlowDbContext(
+            new DbContextOptionsBuilder<RetailFlowDbContext>()
+                .UseSqlServer(database.TargetConnectionString)
+                .Options);
+        var migrator = db.GetService<IMigrator>();
+        await migrator.MigrateAsync(MigrationBeforeForwardOnlyOwnerIndex);
+
+        await using (var connection = new SqlConnection(database.TargetConnectionString))
         {
             await connection.OpenAsync();
             await using var command = connection.CreateCommand();
             command.CommandText = "SELECT CONVERT(nvarchar(128), SERVERPROPERTY('ProductVersion')), DB_NAME();";
             await using var reader = await command.ExecuteReaderAsync();
             Assert.True(await reader.ReadAsync());
-            _output.WriteLine($"SQL Server {reader.GetString(0)}; database {_fixture.DatabaseName}");
+            _output.WriteLine($"SQL Server {reader.GetString(0)}; database {reader.GetString(1)}");
         }
 
         var store = Store.Create(Guid.NewGuid(), "Variant Migration", $"variant-migration-{Guid.NewGuid():N}"[..24], StoreType.Physical, StoreStatus.Active, DateTimeOffset.UtcNow);
@@ -48,7 +55,6 @@ public sealed class ProductVariantsMigrationSafetyTests : IClassFixture<CatalogS
         db.ProductOptions.Add(ProductOption.Create(Guid.NewGuid(), store.Id, product.Id, "Color"));
         await db.SaveChangesAsync();
 
-        var migrator = db.GetService<IMigrator>();
         var downFailure = await Record.ExceptionAsync(() => migrator.MigrateAsync(MigrationBeforeVariants));
         Assert.IsType<SqlException>(downFailure);
 

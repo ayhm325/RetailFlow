@@ -248,7 +248,9 @@ public sealed class Adr024ExclusivityRemediationTests
             auditSvc,
             membershipSvc,
             TimeProvider.System,
-            TestCurrentActorAccessor.ForPlatformAdmin(adminId));
+            TestCurrentActorAccessor.ForPlatformAdmin(adminId),
+            dataProtectionProvider: null,
+            authService: Helpers.TestPlatformAuthServiceStub.CreateForActor(adminId));
         var actor = new PlatformAuditActor(adminId, adminEmail);
 
         // 1. Existing FoundingOwner from Company 1 MUST be rejected for Company 2.
@@ -258,7 +260,8 @@ public sealed class Adr024ExclusivityRemediationTests
                 FoundingOwnerUserId: fo1Id,
                 FoundingOwnerEmail: null,
                 Reason: "Test cross-company block",
-                Slug: $"blk-{Guid.NewGuid():N}"[..16]),
+                Slug: $"blk-{Guid.NewGuid():N}"[..16],
+                TwoFactorCode: Helpers.TestPlatformAuthServiceStub.AcceptedCode),
             actor,
             CancellationToken.None);
         Assert.False(crossCompany.Succeeded);
@@ -271,7 +274,8 @@ public sealed class Adr024ExclusivityRemediationTests
                 FoundingOwnerUserId: fo1Id,
                 FoundingOwnerEmail: "different@example.test",
                 Reason: "Test mismatch",
-                Slug: $"msm-{Guid.NewGuid():N}"[..16]),
+                Slug: $"msm-{Guid.NewGuid():N}"[..16],
+                TwoFactorCode: Helpers.TestPlatformAuthServiceStub.AcceptedCode),
             actor,
             CancellationToken.None);
         Assert.False(mismatch.Succeeded);
