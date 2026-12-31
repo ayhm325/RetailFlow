@@ -107,7 +107,7 @@ public sealed class FailedDeliveryApiAndServiceTests : IClassFixture<CatalogSqlT
         var merchantClient = _fixture.CreateHttpsClient();
         merchantClient.DefaultRequestHeaders.Add("X-CSRF", "1");
         using var merchLogin = await merchantClient.PostAsJsonAsync(
-            $"/api/stores/{slug}/auth/login",
+            $"/api/stores/{slug}/merchant/auth/login",
             new LoginCommand(merchEmail, "MerchPassphrase!1"));
         Assert.Equal(HttpStatusCode.OK, merchLogin.StatusCode);
 
@@ -1358,6 +1358,7 @@ public sealed class FailedDeliveryApiAndServiceTests : IClassFixture<CatalogSqlT
                 Email = merchEmail,
                 DisplayName = "Merchant FD",
                 StoreId = storeId,
+                IdentityCategory = IdentityCategory.StoreManager,
                 IsActive = true,
                 EmailConfirmed = true,
                 CreatedAtUtc = DateTimeOffset.UtcNow
@@ -1371,7 +1372,7 @@ public sealed class FailedDeliveryApiAndServiceTests : IClassFixture<CatalogSqlT
         var merch = _fixture.CreateHttpsClient();
         merch.DefaultRequestHeaders.Add("X-CSRF", "1");
         using var merchLogin = await merch.PostAsJsonAsync(
-            $"/api/stores/{slug}/auth/login",
+            $"/api/stores/{slug}/merchant/auth/login",
             new LoginCommand(merchEmail, "MerchPassphrase!1"));
         Assert.Equal(HttpStatusCode.OK, merchLogin.StatusCode);
 

@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { ApiError } from '@/api/client';
 import { getUserFacingErrorMessage } from '@/api/error-messages';
 import { AppRole, type AuthenticatedUserDto, type MfaChallengeType } from '@/api/contracts';
-import { storeAuthApi } from '@/api/endpoints';
+import { storeAuthApi, storeTeamAuthApi } from '@/api/endpoints';
 import { ApiErrorBanner } from '@/components/shared/ApiErrorBanner';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -50,6 +50,7 @@ export function Login({
   const { isAr } = useAppPreferences();
   usePlatformConsoleTheme();
   const [mode, setMode] = useState<'login' | 'register'>('login');
+  const [accountType, setAccountType] = useState<'customer' | 'team'>('customer');
   const [loginEmail, setLoginEmail] = useState('');
   const [loginPassword, setLoginPassword] = useState('');
   const [twoFactorCode, setTwoFactorCode] = useState('');
@@ -140,7 +141,8 @@ export function Login({
     setFeedbackKey(null);
 
     try {
-      const result = await storeAuthApi.login(slug, {
+      const loginFn = accountType === 'team' ? storeTeamAuthApi.login : storeAuthApi.login;
+      const result = await loginFn(slug, {
         email: loginEmail.trim(),
         password: loginPassword,
         twoFactorCode: mfaMethod === 'totp' ? twoFactorCode.trim() || undefined : undefined,
@@ -343,6 +345,39 @@ export function Login({
             <p className="text-xs text-muted-foreground">
               {isAr ? 'استخدم بريدك الإلكتروني وكلمة المرور' : 'Enter your credentials to continue'}
             </p>
+          </div>
+
+          <div
+            role="group"
+            aria-label={isAr ? 'نوع الحساب' : 'Account type'}
+            className="grid grid-cols-2 gap-1 rounded-[var(--radius-control)] border border-border bg-muted/40 p-1"
+          >
+            <Button
+              type="button"
+              size="sm"
+              variant={accountType === 'customer' ? 'default' : 'ghost'}
+              aria-pressed={accountType === 'customer'}
+              data-testid="login-account-type-customer"
+              onClick={() => {
+                setAccountType('customer');
+                setError(null);
+              }}
+            >
+              {isAr ? 'عميل' : 'Customer'}
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              variant={accountType === 'team' ? 'default' : 'ghost'}
+              aria-pressed={accountType === 'team'}
+              data-testid="login-account-type-team"
+              onClick={() => {
+                setAccountType('team');
+                setError(null);
+              }}
+            >
+              {isAr ? 'فريق المتجر' : 'Store Team'}
+            </Button>
           </div>
 
           {!isRegister && error instanceof ApiError && error.status === 409 ? (

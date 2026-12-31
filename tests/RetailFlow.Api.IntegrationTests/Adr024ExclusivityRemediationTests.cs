@@ -106,34 +106,12 @@ public sealed class Adr024ExclusivityRemediationTests
         db.Stores.Add(store);
         await db.SaveChangesAsync();
 
-        var foId = Guid.NewGuid();
-        scopeAccessor.SetCurrent(IdentityLookupScope.ForCompany(account.Id));
-        var foUser = new RetailFlowIdentityUser
-        {
-            Id = foId,
-            UserName = foId.ToString("N"),
-            Email = $"fo.{prefix}.{Guid.NewGuid():N}@example.test",
-            DisplayName = $"{prefix} Founder",
-            StoreId = null,
-            IdentityCategory = IdentityCategory.FoundingOwner,
-            IsActive = true,
-            EmailConfirmed = true,
-            CreatedAtUtc = now
-        };
-        Assert.True((await userManager.CreateAsync(foUser, StrongPassword)).Succeeded);
-        Assert.True((await userManager.AddToRoleAsync(foUser, IdentityRoleNames.MerchantOwner)).Succeeded);
-
-        var mam = MerchantAccountMembership.Create(
-            Guid.NewGuid(),
-            account.Id,
-            foId,
-            MerchantAccountMembershipRole.Owner,
-            now);
-        db.MerchantAccountMemberships.Add(mam);
-        await db.SaveChangesAsync();
-
-        account.DesignateInitialFoundingOwner(mam);
-        await db.SaveChangesAsync();
+        var (foId, _) = await TestIdentityProvisioner.SeedDesignatedFoundingOwnerAsync(
+            sp,
+            account,
+            $"fo.{prefix}.{Guid.NewGuid():N}@example.test",
+            $"{prefix} Founder",
+            StrongPassword);
         scopeAccessor.Clear();
 
         return (account, store, foId);
@@ -463,5 +441,246 @@ public sealed class Adr024ExclusivityRemediationTests
         // 3. Store 1 manager revoking with exact store1.Id MUST succeed.
         var ok = await invSvc.RevokeStoreInvitationAsync(company.Id, store1.Id, staffInvId, mgr.UserId, CancellationToken.None);
         Assert.True(ok.Succeeded, ok.ErrorMessage);
+    }
+
+    [Fact]
+    public async Task TransactionLockCoordinator_RejectsL0AfterL2OnSameTransaction()
+    {
+        await using var dbHandle = await DisposableSqlTestDatabase.CreateAsync();
+        await using var factory = CreateFactory(dbHandle.TargetConnectionString);
+        using (var mig = factory.Services.CreateScope())
+        {
+            await mig.ServiceProvider.GetRequiredService<RetailFlowDbContext>().Database.MigrateAsync();
+        }
+
+        using var scope = factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<RetailFlowDbContext>();
+        var (company, _, _) = await SeedActiveCompanyWithStoreAsync(scope.ServiceProvider, "lockord");
+
+        await using var tx = await db.Database.BeginTransactionAsync();
+        await AppLockResourceFactory.AcquireAsync(
+            db,
+            tx,
+            AppLockResourceFactory.MerchantAccountOwnerSet(company.Id),
+            AppLockMode.Exclusive,
+            CancellationToken.None);
+
+        var ex = await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            AppLockResourceFactory.AcquireAsync(
+                db,
+                tx,
+                AppLockResourceFactory.IdentityEmail("violation@example.test"),
+                AppLockMode.Exclusive,
+                CancellationToken.None));
+        Assert.Contains("AppLock hierarchy violation", ex.Message, StringComparison.Ordinal);
+        await tx.RollbackAsync();
+    }
+
+    [Fact]
+    public async Task ScopedUserStore_FindByEmailAsync_ThrowsAmbiguous_WhileCategoryAwareLookupSucceeds()
+    {
+        await using var dbHandle = await DisposableSqlTestDatabase.CreateAsync();
+        await using var factory = CreateFactory(dbHandle.TargetConnectionString);
+        using (var mig = factory.Services.CreateScope())
+        {
+            await mig.ServiceProvider.GetRequiredService<RetailFlowDbContext>().Database.MigrateAsync();
+        }
+
+        using var scope = factory.Services.CreateScope();
+        var (_, store, _) = await SeedActiveCompanyWithStoreAsync(scope.ServiceProvider, "ambig");
+        var sharedEmail = $"dual.{Guid.NewGuid():N}@example.test";
+
+        var mgrDto = await TestIdentityProvisioner.CreateMerchantOwnerAsync(
+            scope.ServiceProvider,
+            store.Id,
+            new CreateMerchantUserCommand(sharedEmail, "Store Mgr", StrongPassword),
+            CancellationToken.None);
+
+        var scopeAccessor = scope.ServiceProvider.GetRequiredService<IIdentityLookupScopeAccessor>();
+        scopeAccessor.SetCurrent(IdentityLookupScope.ForStore(store.Id));
+
+        var userManager = scope.ServiceProvider.GetRequiredService<UserManager<RetailFlowIdentityUser>>();
+        var custId = Guid.NewGuid();
+        var custUser = new RetailFlowIdentityUser
+        {
+            Id = custId,
+            UserName = custId.ToString("N"),
+            Email = sharedEmail,
+            DisplayName = "Store Customer",
+            StoreId = store.Id,
+            IdentityCategory = IdentityCategory.Customer,
+            IsActive = true,
+            EmailConfirmed = true,
+            CreatedAtUtc = DateTimeOffset.UtcNow
+        };
+        var custCreate = await userManager.CreateAsync(custUser, StrongPassword);
+        Assert.True(custCreate.Succeeded, string.Join("; ", custCreate.Errors.Select(e => $"{e.Code}: {e.Description}")));
+        var custRole = await userManager.AddToRoleAsync(custUser, IdentityRoleNames.Customer);
+        Assert.True(custRole.Succeeded, string.Join("; ", custRole.Errors.Select(e => $"{e.Code}: {e.Description}")));
+
+        await Assert.ThrowsAsync<AmbiguousIdentityLookupException>(() =>
+            userManager.FindByEmailAsync(sharedEmail));
+
+        var categoryLookup = scope.ServiceProvider.GetRequiredService<IUserStore<RetailFlowIdentityUser>>() as ICategoryAwareUserLookup;
+        Assert.NotNull(categoryLookup);
+
+        var resolvedCust = await categoryLookup!.FindByEmailAndCategoryAsync(
+            IdentityLookupScope.ForStore(store.Id),
+            sharedEmail,
+            IdentityCategory.Customer,
+            CancellationToken.None);
+        var resolvedMgr = await categoryLookup.FindByEmailAndCategoryAsync(
+            IdentityLookupScope.ForStore(store.Id),
+            sharedEmail,
+            IdentityCategory.StoreManager,
+            CancellationToken.None);
+
+        Assert.Equal(custId, resolvedCust!.Id);
+        Assert.Equal(mgrDto.UserId, resolvedMgr!.Id);
+    }
+
+    [Fact]
+    public async Task ScopedUserStore_UpdateAsync_BlocksDetachedEmailChangeToPlatformAdmin()
+    {
+        await using var dbHandle = await DisposableSqlTestDatabase.CreateAsync();
+        await using var factory = CreateFactory(dbHandle.TargetConnectionString);
+        using (var mig = factory.Services.CreateScope())
+        {
+            await mig.ServiceProvider.GetRequiredService<RetailFlowDbContext>().Database.MigrateAsync();
+        }
+
+        using var scope = factory.Services.CreateScope();
+        var (_, store, _) = await SeedActiveCompanyWithStoreAsync(scope.ServiceProvider, "chg");
+        var adminEmail = $"admin.{Guid.NewGuid():N}@example.test";
+        await SeedPlatformAdminAsync(scope.ServiceProvider, adminEmail);
+
+        var custEmail = $"cust.{Guid.NewGuid():N}@example.test";
+        var scopeAccessor = scope.ServiceProvider.GetRequiredService<IIdentityLookupScopeAccessor>();
+        var auth = scope.ServiceProvider.GetRequiredService<IAuthService>();
+        scopeAccessor.SetCurrent(IdentityLookupScope.ForStore(store.Id));
+        var cust = await auth.RegisterCustomerAsync(
+            store.Id,
+            new RegisterCustomerCommand(custEmail, "Cust", StrongPassword),
+            CancellationToken.None);
+        Assert.NotNull(cust);
+
+        // Simulate Detached entity email mutation bypassing SetEmailAsync.
+        using var detachedScope = factory.Services.CreateScope();
+        var detachedDb = detachedScope.ServiceProvider.GetRequiredService<RetailFlowDbContext>();
+        var detachedUser = await detachedDb.Users.AsNoTracking().SingleAsync(u => u.Id == cust!.UserId);
+        detachedUser.Email = adminEmail;
+        detachedUser.NormalizedEmail = adminEmail.ToUpperInvariant();
+
+        var detachedScopeAccessor = detachedScope.ServiceProvider.GetRequiredService<IIdentityLookupScopeAccessor>();
+        detachedScopeAccessor.SetCurrent(IdentityLookupScope.ForStore(store.Id));
+        var detachedUserManager = detachedScope.ServiceProvider.GetRequiredService<UserManager<RetailFlowIdentityUser>>();
+
+        var result = await detachedUserManager.UpdateAsync(detachedUser);
+        Assert.False(result.Succeeded);
+        Assert.Contains(result.Errors, e => e.Code == "PlatformAdminEmailConflict");
+    }
+
+    [Fact]
+    public async Task PlatformAdmin_TwoWayExclusivity_BlocksAdminThenCustomer()
+    {
+        await using var dbHandle = await DisposableSqlTestDatabase.CreateAsync();
+        await using var factory = CreateFactory(dbHandle.TargetConnectionString);
+        using (var mig = factory.Services.CreateScope())
+        {
+            await mig.ServiceProvider.GetRequiredService<RetailFlowDbContext>().Database.MigrateAsync();
+        }
+
+        using var scope = factory.Services.CreateScope();
+        var (_, store, _) = await SeedActiveCompanyWithStoreAsync(scope.ServiceProvider, "admfirst");
+        var sharedEmail = $"admfirst.{Guid.NewGuid():N}@example.test";
+        await SeedPlatformAdminAsync(scope.ServiceProvider, sharedEmail);
+
+        var scopeAccessor = scope.ServiceProvider.GetRequiredService<IIdentityLookupScopeAccessor>();
+        var auth = scope.ServiceProvider.GetRequiredService<IAuthService>();
+        scopeAccessor.SetCurrent(IdentityLookupScope.ForStore(store.Id));
+
+        var cust = await auth.RegisterCustomerAsync(
+            store.Id,
+            new RegisterCustomerCommand(sharedEmail, "Blocked Cust", StrongPassword),
+            CancellationToken.None);
+        Assert.Null(cust);
+    }
+
+    [Fact]
+    public async Task CompanyLogin_RejectsSuspendedFoundingOwner()
+    {
+        await using var dbHandle = await DisposableSqlTestDatabase.CreateAsync();
+        await using var factory = CreateFactory(dbHandle.TargetConnectionString);
+        using (var mig = factory.Services.CreateScope())
+        {
+            await mig.ServiceProvider.GetRequiredService<RetailFlowDbContext>().Database.MigrateAsync();
+        }
+
+        using var scope = factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<RetailFlowDbContext>();
+        var account = MerchantAccount.Create(Guid.NewGuid(), "Susp Co", DateTimeOffset.UtcNow, slug: $"susp-{Guid.NewGuid():N}"[..16]);
+        db.MerchantAccounts.Add(account);
+        await db.SaveChangesAsync();
+
+        var foEmail = $"nondesigfo.{Guid.NewGuid():N}@example.test";
+        // Seed a valid designated FoundingOwner first, then a second NON-designated Owner membership and suspend it
+        // (SQL Server trigger forbids suspending the designated FoundingOwner directly).
+        await TestIdentityProvisioner.SeedDesignatedFoundingOwnerAsync(
+            scope.ServiceProvider,
+            account,
+            $"primaryfo.{Guid.NewGuid():N}@example.test",
+            "Primary FO",
+            StrongPassword);
+
+        var nonDesigId = Guid.NewGuid();
+        var hasher = scope.ServiceProvider.GetRequiredService<IPasswordHasher<RetailFlowIdentityUser>>();
+        var merchantRoleId = await db.Roles
+            .AsNoTracking()
+            .Where(r => r.NormalizedName == IdentityRoleNames.MerchantOwner.ToUpperInvariant())
+            .Select(r => r.Id)
+            .SingleAsync();
+        var nonDesigUser = new RetailFlowIdentityUser
+        {
+            Id = nonDesigId,
+            UserName = nonDesigId.ToString("N"),
+            NormalizedUserName = nonDesigId.ToString("N").ToUpperInvariant(),
+            Email = foEmail,
+            NormalizedEmail = foEmail.ToUpperInvariant(),
+            DisplayName = "Non-Designated Suspended FO",
+            StoreId = null,
+            IdentityCategory = IdentityCategory.FoundingOwner,
+            IsActive = true,
+            EmailConfirmed = true,
+            SecurityStamp = Guid.NewGuid().ToString("N"),
+            ConcurrencyStamp = Guid.NewGuid().ToString(),
+            CreatedAtUtc = DateTimeOffset.UtcNow,
+            MfaEnrollmentStatus = MfaEnrollmentStatus.NotEnrolled
+        };
+        nonDesigUser.PasswordHash = hasher.HashPassword(nonDesigUser, StrongPassword);
+        db.Users.Add(nonDesigUser);
+        db.UserRoles.Add(new IdentityUserRole<Guid> { UserId = nonDesigId, RoleId = merchantRoleId });
+
+        var nonDesigMam = MerchantAccountMembership.Create(
+            Guid.NewGuid(),
+            account.Id,
+            nonDesigId,
+            MerchantAccountMembershipRole.Owner,
+            DateTimeOffset.UtcNow);
+        nonDesigMam.Suspend("Suspended for test", DateTimeOffset.UtcNow);
+        db.MerchantAccountMemberships.Add(nonDesigMam);
+        await db.SaveChangesAsync();
+
+        var scopeAccessor = scope.ServiceProvider.GetRequiredService<IIdentityLookupScopeAccessor>();
+        var auth = scope.ServiceProvider.GetRequiredService<IAuthService>();
+        scopeAccessor.SetCurrent(IdentityLookupScope.ForCompany(account.Id));
+
+        var signIn = await auth.SignInCompanyFoundingOwnerAsync(
+            account.Id,
+            new LoginCommand(foEmail, StrongPassword),
+            CancellationToken.None);
+        Assert.Equal(AuthSignInOutcome.Failed, signIn.Outcome);
+
+        var userManager = scope.ServiceProvider.GetRequiredService<UserManager<RetailFlowIdentityUser>>();
+        Assert.Null(await userManager.FindByIdAsync(nonDesigId.ToString()));
     }
 }

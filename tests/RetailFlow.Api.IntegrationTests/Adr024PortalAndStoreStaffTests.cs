@@ -9,6 +9,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 
+using RetailFlow.Api.IntegrationTests.Helpers;
 using RetailFlow.Application.Identity;
 using RetailFlow.Application.Stores;
 using RetailFlow.Domain.Identity;
@@ -131,34 +132,13 @@ public sealed class Adr024PortalAndStoreStaffTests
             Assert.True((await userManager.AddToRoleAsync(adminUser, IdentityRoleNames.PlatformAdmin)).Succeeded);
 
             // Seed FoundingOwner (StoreId = null, IdentityCategory = FoundingOwner, 0 stores).
-            founderUserId = Guid.NewGuid();
-            scopeAccessor.SetCurrent(IdentityLookupScope.ForCompany(accountId));
-            var founderUser = new RetailFlowIdentityUser
-            {
-                Id = founderUserId,
-                UserName = founderUserId.ToString("N"),
-                Email = founderEmail,
-                DisplayName = "Acme Founder",
-                StoreId = null,
-                IdentityCategory = IdentityCategory.FoundingOwner,
-                IsActive = true,
-                EmailConfirmed = true,
-                CreatedAtUtc = now
-            };
-            Assert.True((await userManager.CreateAsync(founderUser, StrongPassword)).Succeeded);
-            Assert.True((await userManager.AddToRoleAsync(founderUser, IdentityRoleNames.MerchantOwner)).Succeeded);
-
-            var founderMembership = MerchantAccountMembership.Create(
-                Guid.NewGuid(),
-                accountId,
-                founderUserId,
-                MerchantAccountMembershipRole.Owner,
-                now);
-            db.MerchantAccountMemberships.Add(founderMembership);
             await db.SaveChangesAsync();
-
-            account.DesignateInitialFoundingOwner(founderMembership);
-            await db.SaveChangesAsync();
+            (founderUserId, _) = await TestIdentityProvisioner.SeedDesignatedFoundingOwnerAsync(
+                scope.ServiceProvider,
+                account,
+                founderEmail,
+                "Acme Founder",
+                StrongPassword);
 
             // CO-01: Platform-scoped lookup MUST NOT return the Company FoundingOwner user (both have StoreId == null).
             scopeAccessor.SetCurrent(IdentityLookupScope.ForPlatform());
@@ -261,24 +241,13 @@ public sealed class Adr024PortalAndStoreStaffTests
             db.StoreSettings.Add(settings);
 
             // Seed FoundingOwner (Company scope, StoreId = null per ADR-024)
-            founderUserId = Guid.NewGuid();
-            scopeAccessor.SetCurrent(IdentityLookupScope.ForCompany(accountId));
-            var founder = new RetailFlowIdentityUser
-            {
-                Id = founderUserId,
-                UserName = founderUserId.ToString("N"),
-                Email = $"fo.{Guid.NewGuid():N}@example.test",
-                DisplayName = "Founder",
-                StoreId = null,
-                IdentityCategory = IdentityCategory.FoundingOwner,
-                IsActive = true,
-                EmailConfirmed = true,
-                CreatedAtUtc = now
-            };
-            Assert.True((await userManager.CreateAsync(founder, StrongPassword)).Succeeded);
-            Assert.True((await userManager.AddToRoleAsync(founder, IdentityRoleNames.MerchantOwner)).Succeeded);
-            var founderMam = MerchantAccountMembership.Create(Guid.NewGuid(), accountId, founderUserId, MerchantAccountMembershipRole.Owner, now);
-            db.MerchantAccountMemberships.Add(founderMam);
+            await db.SaveChangesAsync();
+            (founderUserId, _) = await TestIdentityProvisioner.SeedDesignatedFoundingOwnerAsync(
+                scope.ServiceProvider,
+                account,
+                $"fo.{Guid.NewGuid():N}@example.test",
+                "Founder",
+                StrongPassword);
 
             // Seed StoreManager (Store scope)
             scopeAccessor.SetCurrent(IdentityLookupScope.ForStore(storeId));
@@ -320,8 +289,6 @@ public sealed class Adr024PortalAndStoreStaffTests
             Assert.True((await userManager.CreateAsync(customer, StrongPassword)).Succeeded);
             Assert.True((await userManager.AddToRoleAsync(customer, IdentityRoleNames.Customer)).Succeeded);
 
-            await db.SaveChangesAsync();
-            account.DesignateInitialFoundingOwner(founderMam);
             await db.SaveChangesAsync();
 
             // Multiple Scoped Identities (ADR-024):
@@ -466,50 +433,23 @@ public sealed class Adr024PortalAndStoreStaffTests
         db.MerchantAccounts.AddRange(company1, company2);
         db.Stores.AddRange(store1, store2);
 
+        await db.SaveChangesAsync();
+
         // Seed FoundingOwner 1 (sharedEmail) in Company 1.
-        scopeAccessor.SetCurrent(IdentityLookupScope.ForCompany(company1.Id));
-        var fo1Id = Guid.NewGuid();
-        var fo1 = new RetailFlowIdentityUser
-        {
-            Id = fo1Id,
-            UserName = fo1Id.ToString("N"),
-            Email = sharedEmail,
-            DisplayName = "Ahmed Company 1",
-            StoreId = null,
-            IdentityCategory = IdentityCategory.FoundingOwner,
-            IsActive = true,
-            EmailConfirmed = true,
-            CreatedAtUtc = now
-        };
-        Assert.True((await userManager.CreateAsync(fo1, StrongPassword)).Succeeded);
-        Assert.True((await userManager.AddToRoleAsync(fo1, IdentityRoleNames.MerchantOwner)).Succeeded);
-        var fo1Mam = MerchantAccountMembership.Create(Guid.NewGuid(), company1.Id, fo1Id, MerchantAccountMembershipRole.Owner, now);
-        db.MerchantAccountMemberships.Add(fo1Mam);
+        var (fo1Id, _) = await TestIdentityProvisioner.SeedDesignatedFoundingOwnerAsync(
+            scope.ServiceProvider,
+            company1,
+            sharedEmail,
+            "Ahmed Company 1",
+            StrongPassword);
 
         // Seed FoundingOwner 2 (different email) in Company 2.
-        scopeAccessor.SetCurrent(IdentityLookupScope.ForCompany(company2.Id));
-        var fo2Id = Guid.NewGuid();
-        var fo2 = new RetailFlowIdentityUser
-        {
-            Id = fo2Id,
-            UserName = fo2Id.ToString("N"),
-            Email = $"fo2.{Guid.NewGuid():N}@example.test",
-            DisplayName = "Company 2 Founder",
-            StoreId = null,
-            IdentityCategory = IdentityCategory.FoundingOwner,
-            IsActive = true,
-            EmailConfirmed = true,
-            CreatedAtUtc = now
-        };
-        Assert.True((await userManager.CreateAsync(fo2, StrongPassword)).Succeeded);
-        Assert.True((await userManager.AddToRoleAsync(fo2, IdentityRoleNames.MerchantOwner)).Succeeded);
-        var fo2Mam = MerchantAccountMembership.Create(Guid.NewGuid(), company2.Id, fo2Id, MerchantAccountMembershipRole.Owner, now);
-        db.MerchantAccountMemberships.Add(fo2Mam);
-
-        await db.SaveChangesAsync();
-        company1.DesignateInitialFoundingOwner(fo1Mam);
-        company2.DesignateInitialFoundingOwner(fo2Mam);
-        await db.SaveChangesAsync();
+        var (fo2Id, _) = await TestIdentityProvisioner.SeedDesignatedFoundingOwnerAsync(
+            scope.ServiceProvider,
+            company2,
+            $"fo2.{Guid.NewGuid():N}@example.test",
+            "Company 2 Founder",
+            StrongPassword);
 
         // 1. Cross-company invitation MUST fail (CrossCompanyIdentityConflict).
         var crossCompanyInvite = await invService.CreateAsync(

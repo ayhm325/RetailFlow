@@ -201,6 +201,9 @@ public static class AppLockResourceFactory
             return;
         }
 
+        var dbTransaction = transaction.GetDbTransaction();
+        TransactionLockCoordinator.ValidateBeforeAcquire(dbTransaction, resource);
+
         var connection = dbContext.Database.GetDbConnection();
         if (connection.State != ConnectionState.Open)
         {
@@ -208,7 +211,7 @@ public static class AppLockResourceFactory
         }
 
         await using var cmd = connection.CreateCommand();
-        cmd.Transaction = transaction.GetDbTransaction();
+        cmd.Transaction = dbTransaction;
         cmd.CommandType = CommandType.StoredProcedure;
         cmd.CommandText = "sys.sp_getapplock";
 
@@ -258,6 +261,8 @@ public static class AppLockResourceFactory
         {
             throw new AppLockAcquisitionException(resource, mode, returnCode);
         }
+
+        TransactionLockCoordinator.RecordAcquired(dbTransaction, resource);
     }
 
     private static Guid RequireNonEmpty(Guid id, string paramName)

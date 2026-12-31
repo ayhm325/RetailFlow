@@ -117,6 +117,19 @@ public sealed class RetailFlowExceptionHandler : IExceptionHandler
                 isWarning: true);
         }
 
+        if (exception is AmbiguousIdentityLookupException ambiguousEx)
+        {
+            return await WriteProblemDetailsAsync(
+                httpContext,
+                exception,
+                StatusCodes.Status409Conflict,
+                "Ambiguous Identity Lookup",
+                ambiguousEx.Message,
+                "ambiguous_identity_lookup",
+                traceId,
+                isWarning: true);
+        }
+
         if (exception is OrderIdempotencyPayloadMismatchException)
         {
             return await WriteProblemDetailsAsync(

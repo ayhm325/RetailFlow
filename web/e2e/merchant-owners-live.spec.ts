@@ -80,13 +80,14 @@ test.describe('Store Team Management (StoreManager + StoreStaff) — Live Produc
 
     // Authenticate as the single active StoreManager through the real Product Host login + MFA flow.
     await page.goto(`/s/${STORE_SLUG}/auth`);
+    await page.getByTestId('login-account-type-team').click();
     const loginEmailInput = page.locator('#loginEmail');
     const loginPasswordInput = page.locator('#loginPassword');
     await loginEmailInput.fill(MERCHANT_EMAIL);
     await loginPasswordInput.fill(MERCHANT_PASSWORD);
 
     const loginRespPromise = page.waitForResponse(
-      r => r.url().includes(`/api/stores/${STORE_SLUG}/auth/login`) && r.request().method() === 'POST',
+      r => r.url().includes(`/api/stores/${STORE_SLUG}/merchant/auth/login`) && r.request().method() === 'POST',
     );
     await loginEmailInput.locator('xpath=ancestor::form[1]').locator('button[type="submit"]').click();
     const loginResp = await loginRespPromise;

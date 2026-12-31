@@ -14,6 +14,7 @@ export {
   type AvailableAccountMemberDto,
   type StoreTeamDto,
   type AddStoreStaffPayload,
+  type StoreStaffInvitationDto,
 } from './merchant/team';
 
 export {

@@ -448,12 +448,6 @@ export function MerchantDashboardPage({
       icon: UserCog,
     },
     {
-      id: 'owners',
-      label: isAr ? 'مالكو المتجر' : 'Store Owners',
-      href: `${base}/owners`,
-      icon: Users,
-    },
-    {
       id: 'notifications',
       label: isAr ? 'الإشعارات' : 'Notifications',
       href: `${base}/notifications`,

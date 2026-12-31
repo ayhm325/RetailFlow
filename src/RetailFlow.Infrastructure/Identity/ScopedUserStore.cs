@@ -4,9 +4,11 @@ using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage;
 using Microsoft.Extensions.Options;
 
 using RetailFlow.Domain.Identity;
+using RetailFlow.Domain.Stores;
 using RetailFlow.Infrastructure.Persistence;
 
 namespace RetailFlow.Infrastructure.Identity;
@@ -18,7 +20,8 @@ namespace RetailFlow.Infrastructure.Identity;
 /// Also encrypts/decrypts TOTP AuthenticatorKey at rest in AspNetUserTokens via Data Protection.
 /// </summary>
 public sealed class ScopedUserStore
-    : UserStore<RetailFlowIdentityUser, RetailFlowIdentityRole, RetailFlowDbContext, Guid>
+    : UserStore<RetailFlowIdentityUser, RetailFlowIdentityRole, RetailFlowDbContext, Guid>,
+      ICategoryAwareUserLookup
 {
     private const string InternalLoginProvider = "[AspNetUserStore]";
     private const string AuthenticatorKeyTokenName = "AuthenticatorKey";
@@ -77,7 +80,7 @@ public sealed class ScopedUserStore
             .SingleOrDefaultAsync(u => u.NormalizedUserName == normalizedUserName, cancellationToken);
     }
 
-    public override Task<RetailFlowIdentityUser?> FindByEmailAsync(
+    public override async Task<RetailFlowIdentityUser?> FindByEmailAsync(
         string normalizedEmail,
         CancellationToken cancellationToken = default)
     {
@@ -85,8 +88,61 @@ public sealed class ScopedUserStore
         ThrowIfDisposed();
         ArgumentException.ThrowIfNullOrWhiteSpace(normalizedEmail);
 
-        return CreateScopedUsers()
-            .SingleOrDefaultAsync(u => u.NormalizedEmail == normalizedEmail, cancellationToken);
+        var scope = RequireCurrentScope();
+        var matches = await CreateScopedUsers()
+            .Where(u => u.NormalizedEmail == normalizedEmail)
+            .Take(2)
+            .ToListAsync(cancellationToken);
+
+        return matches.Count switch
+        {
+            0 => null,
+            1 => matches[0],
+            _ => throw new AmbiguousIdentityLookupException(scope.ScopeType, matches.Count)
+        };
+    }
+
+    public Task<RetailFlowIdentityUser?> FindByEmailAndCategoryAsync(
+        IdentityLookupScope scope,
+        string email,
+        IdentityCategory category,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(scope);
+        ArgumentException.ThrowIfNullOrWhiteSpace(email);
+        cancellationToken.ThrowIfCancellationRequested();
+        ThrowIfDisposed();
+
+        var canonical = IdentityExclusivityGuard.CanonicalizeEmail(email);
+        IQueryable<RetailFlowIdentityUser> query = scope.ScopeType switch
+        {
+            IdentityScopeType.Store => Context.Users.Where(u =>
+                u.StoreId == scope.StoreId &&
+                u.IdentityCategory == category &&
+                u.NormalizedEmail == canonical),
+            IdentityScopeType.Company => Context.Users.Where(u =>
+                u.StoreId == null &&
+                u.IdentityCategory == IdentityCategory.FoundingOwner &&
+                category == IdentityCategory.FoundingOwner &&
+                u.NormalizedEmail == canonical &&
+                Context.MerchantAccounts.Any(ma =>
+                    ma.Id == scope.MerchantAccountId &&
+                    ma.Status == MerchantAccountStatus.Active &&
+                    Context.MerchantAccountMemberships.Any(m =>
+                        m.Id == ma.FoundingOwnerMembershipId &&
+                        m.MerchantAccountId == ma.Id &&
+                        m.UserId == u.Id &&
+                        m.Role == MerchantAccountMembershipRole.Owner &&
+                        m.Status == MembershipStatus.Active))),
+            IdentityScopeType.Platform or IdentityScopeType.SystemProvisioning => Context.Users.Where(u =>
+                u.StoreId == null &&
+                u.IdentityCategory == IdentityCategory.PlatformAdmin &&
+                category == IdentityCategory.PlatformAdmin &&
+                u.NormalizedEmail == canonical),
+            _ => throw new InvalidOperationException($"Unsupported identity scope type: {scope.ScopeType}.")
+        };
+
+        return query.SingleOrDefaultAsync(cancellationToken);
     }
 
     protected override Task<RetailFlowIdentityUser?> FindUserAsync(
@@ -105,6 +161,13 @@ public sealed class ScopedUserStore
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(user);
+        var scope = RequireCurrentScope();
+        if (scope.ScopeType == IdentityScopeType.Company)
+        {
+            throw new InvalidOperationException(
+                "Creating a FoundingOwner user directly inside Company scope is forbidden. Use SystemProvisioning or the invitation acceptance flow.");
+        }
+
         EnsureUserMatchesCurrentScope(user);
         return base.CreateAsync(user, cancellationToken);
     }
@@ -114,84 +177,291 @@ public sealed class ScopedUserStore
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(user);
-        EnsureUserMatchesCurrentScope(user);
-        var result = await base.UpdateAsync(user, cancellationToken);
-        if (!result.Succeeded)
+        await EnsureUserMatchesCurrentScopeAsync(user, cancellationToken);
+
+        // WP-F4: Enforce email-change exclusivity STRICTLY at the persistence boundary (UpdateAsync),
+        // reading the currently persisted NormalizedEmail from DB (never relying on OriginalValues,
+        // which can match CurrentValues for Detached entities).
+        var currentDbEmail = await Context.Users
+            .AsNoTracking()
+            .Where(u => u.Id == user.Id)
+            .Select(u => u.NormalizedEmail)
+            .SingleOrDefaultAsync(cancellationToken);
+
+        var nextNormalizedEmail = !string.IsNullOrWhiteSpace(user.NormalizedEmail)
+            ? IdentityExclusivityGuard.CanonicalizeEmail(user.NormalizedEmail)
+            : !string.IsNullOrWhiteSpace(user.Email)
+                ? IdentityExclusivityGuard.CanonicalizeEmail(user.Email)
+                : null;
+
+        var emailChanged = !string.Equals(currentDbEmail, nextNormalizedEmail, StringComparison.Ordinal);
+        if (!emailChanged)
         {
-            Context.Entry(user).State = EntityState.Detached;
+            var result = await base.UpdateAsync(user, cancellationToken);
+            if (!result.Succeeded)
+            {
+                Context.Entry(user).State = EntityState.Detached;
+            }
+
+            return result;
         }
 
-        return result;
+        var emailsToLock = new[] { currentDbEmail, nextNormalizedEmail }
+            .Where(e => !string.IsNullOrWhiteSpace(e))
+            .Select(e => e!)
+            .Distinct(StringComparer.Ordinal)
+            .ToList();
+
+        var ownsTx = Context.Database.CurrentTransaction is null;
+        await using var tx = ownsTx
+            ? await Context.Database.BeginTransactionAsync(System.Data.IsolationLevel.ReadCommitted, cancellationToken)
+            : null;
+        var activeTx = tx ?? Context.Database.CurrentTransaction!;
+
+        try
+        {
+            if (ownsTx)
+            {
+                await AppLockResourceFactory.AcquireOrderedIdentityEmailsAsync(
+                    Context,
+                    activeTx,
+                    emailsToLock,
+                    AppLockMode.Exclusive,
+                    cancellationToken);
+            }
+            else if (Context.Database.IsSqlServer())
+            {
+                foreach (var emailKey in emailsToLock)
+                {
+                    TransactionLockCoordinator.EnsureIdentityEmailLocked(activeTx.GetDbTransaction(), emailKey);
+                    if (!await AppLockResourceFactory.IsTransactionLockHeldAsync(
+                            Context,
+                            activeTx,
+                            AppLockResourceFactory.IdentityEmail(emailKey),
+                            requireExclusive: true,
+                            cancellationToken))
+                    {
+                        throw new InvalidOperationException(
+                            "Changing a user's email inside an existing transaction requires Exclusive L0 IdentityEmail locks for both old and new addresses.");
+                    }
+                }
+            }
+
+            // Re-read persisted NormalizedEmail after L0 locks to detect concurrent email changes.
+            var lockedDbEmail = await Context.Users
+                .AsNoTracking()
+                .Where(u => u.Id == user.Id)
+                .Select(u => u.NormalizedEmail)
+                .SingleOrDefaultAsync(cancellationToken);
+
+            if (!string.Equals(lockedDbEmail, currentDbEmail, StringComparison.Ordinal))
+            {
+                if (ownsTx)
+                {
+                    await activeTx.RollbackAsync(CancellationToken.None);
+                }
+
+                Context.Entry(user).State = EntityState.Detached;
+                return IdentityResult.Failed(new IdentityError
+                {
+                    Code = "ConcurrencyConflict",
+                    Description = "The user's email changed concurrently. Please retry."
+                });
+            }
+
+            if (!string.IsNullOrWhiteSpace(nextNormalizedEmail))
+            {
+                var guardResult = await ValidateEmailForCategoryAsync(user, nextNormalizedEmail, cancellationToken);
+                if (!guardResult.Succeeded)
+                {
+                    if (ownsTx)
+                    {
+                        await activeTx.RollbackAsync(CancellationToken.None);
+                    }
+
+                    Context.Entry(user).State = EntityState.Detached;
+                    return IdentityResult.Failed(new IdentityError
+                    {
+                        Code = guardResult.ErrorCode ?? "EmailExclusivityConflict",
+                        Description = guardResult.ErrorMessage ?? "Email address violates ADR-024 identity exclusivity rules."
+                    });
+                }
+            }
+
+            var updateResult = await base.UpdateAsync(user, cancellationToken);
+            if (!updateResult.Succeeded)
+            {
+                if (ownsTx)
+                {
+                    await activeTx.RollbackAsync(CancellationToken.None);
+                }
+
+                Context.Entry(user).State = EntityState.Detached;
+                return updateResult;
+            }
+
+            if (ownsTx)
+            {
+                await activeTx.CommitAsync(cancellationToken);
+            }
+
+            return updateResult;
+        }
+        catch (AppLockAcquisitionException ex)
+        {
+            if (ownsTx)
+            {
+                await activeTx.RollbackAsync(CancellationToken.None);
+            }
+
+            Context.Entry(user).State = EntityState.Detached;
+            return IdentityResult.Failed(new IdentityError
+            {
+                Code = ex.IsTimeout ? "IdentityLockTimeout" : "ConcurrencyConflict",
+                Description = "Could not acquire identity lock for email change. Please retry."
+            });
+        }
     }
 
-    public override Task<IdentityResult> DeleteAsync(
+    private async Task<IdentityExclusivityGuard.GuardResult> ValidateEmailForCategoryAsync(
+        RetailFlowIdentityUser user,
+        string normalizedEmail,
+        CancellationToken cancellationToken)
+    {
+        switch (user.IdentityCategory)
+        {
+            case IdentityCategory.PlatformAdmin:
+                return await IdentityExclusivityGuard.EnsureEmailAvailableForPlatformAdminAsync(
+                    Context,
+                    normalizedEmail,
+                    excludingUserId: user.Id,
+                    cancellationToken);
+
+            case IdentityCategory.Customer:
+                if (!user.StoreId.HasValue)
+                {
+                    return IdentityExclusivityGuard.GuardResult.Fail("InvalidStoreId", "Customer must have a StoreId.");
+                }
+
+                return await IdentityExclusivityGuard.EnsureEmailAvailableForCustomerAsync(
+                    Context,
+                    user.StoreId.Value,
+                    normalizedEmail,
+                    cancellationToken);
+
+            case IdentityCategory.FoundingOwner:
+            case IdentityCategory.StoreManager:
+            case IdentityCategory.StoreStaff:
+                var merchantAccountId = await Context.MerchantAccountMemberships
+                    .AsNoTracking()
+                    .Where(m => m.UserId == user.Id && m.Status != MembershipStatus.Revoked)
+                    .Select(m => (Guid?)m.MerchantAccountId)
+                    .FirstOrDefaultAsync(cancellationToken) ?? Guid.Empty;
+
+                return await IdentityExclusivityGuard.EnsureEmailAvailableForMerchantRoleAsync(
+                    Context,
+                    normalizedEmail,
+                    merchantAccountId,
+                    user.StoreId,
+                    user.IdentityCategory,
+                    excludingUserId: user.Id,
+                    cancellationToken);
+
+            default:
+                return IdentityExclusivityGuard.GuardResult.Fail("InvalidIdentityCategory", $"Unsupported category '{user.IdentityCategory}'.");
+        }
+    }
+
+    public override async Task<IdentityResult> DeleteAsync(
         RetailFlowIdentityUser user,
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(user);
-        EnsureUserMatchesCurrentScope(user);
-        return base.DeleteAsync(user, cancellationToken);
+        await EnsureUserMatchesCurrentScopeAsync(user, cancellationToken);
+        return await base.DeleteAsync(user, cancellationToken);
     }
 
-    public override async Task SetEmailAsync(
+    public override Task SetEmailAsync(
         RetailFlowIdentityUser user,
         string? email,
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(user);
-        EnsureUserMatchesCurrentScope(user);
-
-        var nextNormalized = string.IsNullOrWhiteSpace(email)
-            ? null
-            : email.Trim().ToUpperInvariant();
-        if (!string.Equals(user.NormalizedEmail, nextNormalized, StringComparison.Ordinal))
-        {
-            var currentTx = Context.Database.CurrentTransaction;
-            if (currentTx is null)
-            {
-                throw new InvalidOperationException(
-                    "Changing a user's email requires an active database transaction holding Exclusive L0 IdentityEmail lock(s) for both old and new addresses.");
-            }
-
-            if (!string.IsNullOrWhiteSpace(user.NormalizedEmail) &&
-                !await AppLockResourceFactory.IsTransactionLockHeldAsync(
-                    Context,
-                    currentTx,
-                    AppLockResourceFactory.IdentityEmail(user.NormalizedEmail),
-                    requireExclusive: true,
-                    cancellationToken))
-            {
-                throw new InvalidOperationException(
-                    "Changing a user's email requires an Exclusive L0 IdentityEmail lock on the previous email address.");
-            }
-
-            if (!string.IsNullOrWhiteSpace(nextNormalized) &&
-                !await AppLockResourceFactory.IsTransactionLockHeldAsync(
-                    Context,
-                    currentTx,
-                    AppLockResourceFactory.IdentityEmail(nextNormalized),
-                    requireExclusive: true,
-                    cancellationToken))
-            {
-                throw new InvalidOperationException(
-                    "Changing a user's email requires an Exclusive L0 IdentityEmail lock on the new email address.");
-            }
-        }
-
-        await base.SetEmailAsync(user, email, cancellationToken);
+        // In-memory mutation only; L0 locking + exclusivity validation are enforced at UpdateAsync.
+        return base.SetEmailAsync(user, email, cancellationToken);
     }
 
-    public override Task SetPasswordHashAsync(
+    public override Task SetNormalizedEmailAsync(
+        RetailFlowIdentityUser user,
+        string? normalizedEmail,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(user);
+        // In-memory mutation only; L0 locking + exclusivity validation are enforced at UpdateAsync.
+        return base.SetNormalizedEmailAsync(user, normalizedEmail, cancellationToken);
+    }
+
+    public override async Task SetPasswordHashAsync(
         RetailFlowIdentityUser user,
         string? passwordHash,
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(user);
-        EnsureUserMatchesCurrentScope(user);
-        return base.SetPasswordHashAsync(user, passwordHash, cancellationToken);
+        await EnsureUserMatchesCurrentScopeAsync(user, cancellationToken);
+        await base.SetPasswordHashAsync(user, passwordHash, cancellationToken);
     }
 
-    public override Task AddToRoleAsync(
+    public override async Task SetSecurityStampAsync(
+        RetailFlowIdentityUser user,
+        string stamp,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(user);
+        await EnsureUserMatchesCurrentScopeAsync(user, cancellationToken);
+        await base.SetSecurityStampAsync(user, stamp, cancellationToken);
+    }
+
+    public override async Task SetEmailConfirmedAsync(
+        RetailFlowIdentityUser user,
+        bool confirmed,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(user);
+        await EnsureUserMatchesCurrentScopeAsync(user, cancellationToken);
+        await base.SetEmailConfirmedAsync(user, confirmed, cancellationToken);
+    }
+
+    public override async Task SetPhoneNumberAsync(
+        RetailFlowIdentityUser user,
+        string? phoneNumber,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(user);
+        await EnsureUserMatchesCurrentScopeAsync(user, cancellationToken);
+        await base.SetPhoneNumberAsync(user, phoneNumber, cancellationToken);
+    }
+
+    public override async Task SetPhoneNumberConfirmedAsync(
+        RetailFlowIdentityUser user,
+        bool confirmed,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(user);
+        await EnsureUserMatchesCurrentScopeAsync(user, cancellationToken);
+        await base.SetPhoneNumberConfirmedAsync(user, confirmed, cancellationToken);
+    }
+
+    public override async Task SetTwoFactorEnabledAsync(
+        RetailFlowIdentityUser user,
+        bool enabled,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(user);
+        await EnsureUserMatchesCurrentScopeAsync(user, cancellationToken);
+        await base.SetTwoFactorEnabledAsync(user, enabled, cancellationToken);
+    }
+
+    public override async Task AddToRoleAsync(
         RetailFlowIdentityUser user,
         string normalizedRoleName,
         CancellationToken cancellationToken = default)
@@ -199,41 +469,41 @@ public sealed class ScopedUserStore
         ArgumentNullException.ThrowIfNull(user);
         ArgumentException.ThrowIfNullOrWhiteSpace(normalizedRoleName);
 
-        var scope = EnsureUserMatchesCurrentScope(user);
+        var scope = await EnsureUserMatchesCurrentScopeAsync(user, cancellationToken);
         EnsureRoleAllowedInScope(scope, user, normalizedRoleName);
-        return base.AddToRoleAsync(user, normalizedRoleName, cancellationToken);
+        await base.AddToRoleAsync(user, normalizedRoleName, cancellationToken);
     }
 
-    public override Task RemoveFromRoleAsync(
+    public override async Task RemoveFromRoleAsync(
         RetailFlowIdentityUser user,
         string normalizedRoleName,
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(user);
-        EnsureUserMatchesCurrentScope(user);
-        return base.RemoveFromRoleAsync(user, normalizedRoleName, cancellationToken);
+        await EnsureUserMatchesCurrentScopeAsync(user, cancellationToken);
+        await base.RemoveFromRoleAsync(user, normalizedRoleName, cancellationToken);
     }
 
-    public override Task<bool> IsInRoleAsync(
+    public override async Task<bool> IsInRoleAsync(
         RetailFlowIdentityUser user,
         string normalizedRoleName,
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(user);
-        EnsureUserMatchesCurrentScope(user);
-        return base.IsInRoleAsync(user, normalizedRoleName, cancellationToken);
+        await EnsureUserMatchesCurrentScopeAsync(user, cancellationToken);
+        return await base.IsInRoleAsync(user, normalizedRoleName, cancellationToken);
     }
 
-    public override Task<IList<string>> GetRolesAsync(
+    public override async Task<IList<string>> GetRolesAsync(
         RetailFlowIdentityUser user,
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(user);
-        EnsureUserMatchesCurrentScope(user);
-        return base.GetRolesAsync(user, cancellationToken);
+        await EnsureUserMatchesCurrentScopeAsync(user, cancellationToken);
+        return await base.GetRolesAsync(user, cancellationToken);
     }
 
-    public override Task AddClaimsAsync(
+    public override async Task AddClaimsAsync(
         RetailFlowIdentityUser user,
         IEnumerable<Claim> claims,
         CancellationToken cancellationToken = default)
@@ -242,11 +512,11 @@ public sealed class ScopedUserStore
         ArgumentNullException.ThrowIfNull(claims);
         var claimList = claims as IList<Claim> ?? claims.ToList();
         EnsureClaimsNotReserved(claimList);
-        EnsureUserMatchesCurrentScope(user);
-        return base.AddClaimsAsync(user, claimList, cancellationToken);
+        await EnsureUserMatchesCurrentScopeAsync(user, cancellationToken);
+        await base.AddClaimsAsync(user, claimList, cancellationToken);
     }
 
-    public override Task RemoveClaimsAsync(
+    public override async Task RemoveClaimsAsync(
         RetailFlowIdentityUser user,
         IEnumerable<Claim> claims,
         CancellationToken cancellationToken = default)
@@ -255,11 +525,11 @@ public sealed class ScopedUserStore
         ArgumentNullException.ThrowIfNull(claims);
         var claimList = claims as IList<Claim> ?? claims.ToList();
         EnsureClaimsNotReserved(claimList);
-        EnsureUserMatchesCurrentScope(user);
-        return base.RemoveClaimsAsync(user, claimList, cancellationToken);
+        await EnsureUserMatchesCurrentScopeAsync(user, cancellationToken);
+        await base.RemoveClaimsAsync(user, claimList, cancellationToken);
     }
 
-    public override Task ReplaceClaimAsync(
+    public override async Task ReplaceClaimAsync(
         RetailFlowIdentityUser user,
         Claim claim,
         Claim newClaim,
@@ -270,8 +540,8 @@ public sealed class ScopedUserStore
         ArgumentNullException.ThrowIfNull(newClaim);
         EnsureClaimTypeNotReserved(claim);
         EnsureClaimTypeNotReserved(newClaim);
-        EnsureUserMatchesCurrentScope(user);
-        return base.ReplaceClaimAsync(user, claim, newClaim, cancellationToken);
+        await EnsureUserMatchesCurrentScopeAsync(user, cancellationToken);
+        await base.ReplaceClaimAsync(user, claim, newClaim, cancellationToken);
     }
 
     private void EnsureClaimsNotReserved(IEnumerable<Claim> claims)
@@ -298,25 +568,25 @@ public sealed class ScopedUserStore
         }
     }
 
-    public override Task AddLoginAsync(
+    public override async Task AddLoginAsync(
         RetailFlowIdentityUser user,
         UserLoginInfo login,
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(user);
-        EnsureUserMatchesCurrentScope(user);
-        return base.AddLoginAsync(user, login, cancellationToken);
+        await EnsureUserMatchesCurrentScopeAsync(user, cancellationToken);
+        await base.AddLoginAsync(user, login, cancellationToken);
     }
 
-    public override Task RemoveLoginAsync(
+    public override async Task RemoveLoginAsync(
         RetailFlowIdentityUser user,
         string loginProvider,
         string providerKey,
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(user);
-        EnsureUserMatchesCurrentScope(user);
-        return base.RemoveLoginAsync(user, loginProvider, providerKey, cancellationToken);
+        await EnsureUserMatchesCurrentScopeAsync(user, cancellationToken);
+        await base.RemoveLoginAsync(user, loginProvider, providerKey, cancellationToken);
     }
 
     public override Task<RetailFlowIdentityUser?> FindByLoginAsync(
@@ -335,7 +605,7 @@ public sealed class ScopedUserStore
             .SingleOrDefaultAsync(cancellationToken);
     }
 
-    public override Task SetTokenAsync(
+    public override async Task SetTokenAsync(
         RetailFlowIdentityUser user,
         string loginProvider,
         string name,
@@ -343,7 +613,7 @@ public sealed class ScopedUserStore
         CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(user);
-        EnsureUserMatchesCurrentScope(user);
+        await EnsureUserMatchesCurrentScopeAsync(user, cancellationToken);
 
         var valueToStore = value;
         if (loginProvider == InternalLoginProvider &&
@@ -353,7 +623,7 @@ public sealed class ScopedUserStore
             valueToStore = TotpCryptoHelper.ProtectSecret(_dataProtectionProvider, value);
         }
 
-        return base.SetTokenAsync(user, loginProvider, name, valueToStore, cancellationToken);
+        await base.SetTokenAsync(user, loginProvider, name, valueToStore, cancellationToken);
     }
 
     public override async Task<string?> GetTokenAsync(
@@ -363,7 +633,7 @@ public sealed class ScopedUserStore
         CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(user);
-        EnsureUserMatchesCurrentScope(user);
+        await EnsureUserMatchesCurrentScopeAsync(user, cancellationToken);
 
         var stored = await base.GetTokenAsync(user, loginProvider, name, cancellationToken);
         if (loginProvider == InternalLoginProvider &&
@@ -376,15 +646,15 @@ public sealed class ScopedUserStore
         return stored;
     }
 
-    public override Task RemoveTokenAsync(
+    public override async Task RemoveTokenAsync(
         RetailFlowIdentityUser user,
         string loginProvider,
         string name,
         CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(user);
-        EnsureUserMatchesCurrentScope(user);
-        return base.RemoveTokenAsync(user, loginProvider, name, cancellationToken);
+        await EnsureUserMatchesCurrentScopeAsync(user, cancellationToken);
+        await base.RemoveTokenAsync(user, loginProvider, name, cancellationToken);
     }
 
     private IQueryable<RetailFlowIdentityUser> CreateScopedUsers()
@@ -396,11 +666,15 @@ public sealed class ScopedUserStore
             IdentityScopeType.Company => Context.Users.Where(u =>
                 u.StoreId == null &&
                 u.IdentityCategory == IdentityCategory.FoundingOwner &&
-                Context.MerchantAccountMemberships.Any(m =>
-                    m.UserId == u.Id &&
-                    m.MerchantAccountId == scope.MerchantAccountId &&
-                    m.Role == MerchantAccountMembershipRole.Owner &&
-                    m.Status != MembershipStatus.Revoked)),
+                Context.MerchantAccounts.Any(ma =>
+                    ma.Id == scope.MerchantAccountId &&
+                    ma.Status == MerchantAccountStatus.Active &&
+                    Context.MerchantAccountMemberships.Any(m =>
+                        m.Id == ma.FoundingOwnerMembershipId &&
+                        m.MerchantAccountId == ma.Id &&
+                        m.UserId == u.Id &&
+                        m.Role == MerchantAccountMembershipRole.Owner &&
+                        m.Status == MembershipStatus.Active))),
             IdentityScopeType.Platform => Context.Users.Where(u =>
                 u.StoreId == null && u.IdentityCategory == IdentityCategory.PlatformAdmin),
             IdentityScopeType.SystemProvisioning => Context.Users.Where(u =>
@@ -414,6 +688,36 @@ public sealed class ScopedUserStore
         return _scopeAccessor.Current
             ?? throw new InvalidOperationException(
                 "Identity lookup scope is not established. Unscoped Identity UserStore access is forbidden.");
+    }
+
+    private async Task<IdentityLookupScope> EnsureUserMatchesCurrentScopeAsync(
+        RetailFlowIdentityUser user,
+        CancellationToken cancellationToken)
+    {
+        var scope = EnsureUserMatchesCurrentScope(user);
+        if (scope.ScopeType == IdentityScopeType.Company)
+        {
+            var isDesignatedActiveFounder = await (
+                from ma in Context.MerchantAccounts.AsNoTracking()
+                join m in Context.MerchantAccountMemberships.AsNoTracking()
+                    on ma.FoundingOwnerMembershipId equals (Guid?)m.Id
+                where ma.Id == scope.MerchantAccountId
+                      && ma.Status == MerchantAccountStatus.Active
+                      && m.MerchantAccountId == ma.Id
+                      && m.UserId == user.Id
+                      && m.Role == MerchantAccountMembershipRole.Owner
+                      && m.Status == MembershipStatus.Active
+                select m.Id)
+                .AnyAsync(cancellationToken);
+
+            if (!isDesignatedActiveFounder)
+            {
+                throw new InvalidOperationException(
+                    $"Cross-tenant identity operation rejected. User '{user.Id}' is not the active designated FoundingOwner for company '{scope.MerchantAccountId}'.");
+            }
+        }
+
+        return scope;
     }
 
     private IdentityLookupScope EnsureUserMatchesCurrentScope(RetailFlowIdentityUser user)

@@ -215,4 +215,85 @@ internal static class TestIdentityProvisioner
             }
         }
     }
+
+    /// <summary>
+    /// Seeds a designated FoundingOwner user + MerchantAccountMembership directly for integration tests
+    /// without bypassing <c>ScopedUserStore.CreateAsync</c>'s block on creating FoundingOwner inside Company scope.
+    /// </summary>
+    public static async Task<(Guid UserId, Guid MembershipId)> SeedDesignatedFoundingOwnerAsync(
+        IServiceProvider services,
+        MerchantAccount account,
+        string email,
+        string displayName,
+        string password,
+        bool emailConfirmed = true,
+        bool isActive = true,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(services);
+        ArgumentNullException.ThrowIfNull(account);
+
+        var db = services.GetRequiredService<RetailFlowDbContext>();
+        var roleManager = services.GetRequiredService<RoleManager<RetailFlowIdentityRole>>();
+        var hasher = services.GetRequiredService<IPasswordHasher<RetailFlowIdentityUser>>();
+        var now = DateTimeOffset.UtcNow;
+
+        if (!await roleManager.RoleExistsAsync(IdentityRoleNames.MerchantOwner))
+        {
+            await roleManager.CreateAsync(new RetailFlowIdentityRole
+            {
+                Id = RetailFlowIdentityRole.GetSystemRoleId(AppRole.MerchantOwner),
+                Name = IdentityRoleNames.MerchantOwner,
+                NormalizedName = IdentityRoleNames.MerchantOwner.ToUpperInvariant()
+            });
+        }
+
+        var roleId = await db.Roles
+            .AsNoTracking()
+            .Where(r => r.NormalizedName == IdentityRoleNames.MerchantOwner.ToUpperInvariant())
+            .Select(r => r.Id)
+            .SingleAsync(cancellationToken);
+
+        var userId = Guid.NewGuid();
+        var trimmedEmail = email.Trim();
+        var user = new RetailFlowIdentityUser
+        {
+            Id = userId,
+            UserName = userId.ToString("N"),
+            NormalizedUserName = userId.ToString("N").ToUpperInvariant(),
+            Email = trimmedEmail,
+            NormalizedEmail = trimmedEmail.ToUpperInvariant(),
+            DisplayName = displayName,
+            StoreId = null,
+            IdentityCategory = IdentityCategory.FoundingOwner,
+            IsActive = isActive,
+            EmailConfirmed = emailConfirmed,
+            SecurityStamp = Guid.NewGuid().ToString("N"),
+            ConcurrencyStamp = Guid.NewGuid().ToString(),
+            CreatedAtUtc = now,
+            MfaEnrollmentStatus = MfaEnrollmentStatus.NotEnrolled
+        };
+        user.PasswordHash = hasher.HashPassword(user, password);
+
+        db.Users.Add(user);
+        db.UserRoles.Add(new IdentityUserRole<Guid>
+        {
+            UserId = userId,
+            RoleId = roleId
+        });
+
+        var mam = MerchantAccountMembership.Create(
+            Guid.NewGuid(),
+            account.Id,
+            userId,
+            MerchantAccountMembershipRole.Owner,
+            now);
+        db.MerchantAccountMemberships.Add(mam);
+        await db.SaveChangesAsync(cancellationToken);
+
+        account.DesignateInitialFoundingOwner(mam);
+        await db.SaveChangesAsync(cancellationToken);
+
+        return (userId, mam.Id);
+    }
 }

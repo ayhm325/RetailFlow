@@ -92,11 +92,12 @@ function ensureAuthDir(filePath: string) {
 export async function authenticateMerchant(page: Page, saveStorageState = false): Promise<string> {
   const cfg = getMerchantE2EConfig();
   await page.goto(`/s/${encodeURIComponent(cfg.storeSlug)}/auth`);
+  await page.getByTestId('login-account-type-team').click();
   await page.locator('input[type="email"]').first().fill(cfg.email);
   await page.locator('input[type="password"]').first().fill(cfg.password);
 
   const loginRespPromise = page.waitForResponse(
-    r => r.url().includes(`/api/stores/${cfg.storeSlug}/auth/login`) && r.request().method() === 'POST',
+    r => r.url().includes(`/api/stores/${cfg.storeSlug}/merchant/auth/login`) && r.request().method() === 'POST',
   );
   await page.locator('button[type="submit"]').first().click();
   const loginResp = await loginRespPromise;

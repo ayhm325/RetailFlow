@@ -1,6 +1,11 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
-import { PauseCircle, PlayCircle, RefreshCw, ShieldCheck, Trash2, UserCog, UserPlus, Users } from 'lucide-react';
-import { merchantApi, type StoreTeamDto, type StoreTeamMemberDto } from '@/api/endpoints/merchant.api';
+import { Mail, PauseCircle, PlayCircle, RefreshCw, ShieldCheck, Trash2, UserCog, UserPlus, Users, XCircle } from 'lucide-react';
+import {
+  merchantApi,
+  type StoreStaffInvitationDto,
+  type StoreTeamDto,
+  type StoreTeamMemberDto,
+} from '@/api/endpoints/merchant.api';
 import { getUserFacingErrorMessage } from '@/api/error-messages';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
@@ -39,6 +44,7 @@ export function MerchantTeamSection({ slug }: MerchantTeamSectionProps) {
   const isAr = locale.startsWith('ar');
 
   const [team, setTeam] = useState<StoreTeamDto | null>(null);
+  const [invitations, setInvitations] = useState<StoreStaffInvitationDto[]>([]);
   const [reloadTick, setReloadTick] = useState(0);
   const requestKey = `${slug}:${reloadTick}`;
   const [settledKey, setSettledKey] = useState('');
@@ -65,9 +71,27 @@ export function MerchantTeamSection({ slug }: MerchantTeamSectionProps) {
 
     merchantApi
       .getTeam(slug, controller.signal)
-      .then(data => {
+      .then(async data => {
         if (cancelled || controller.signal.aborted) return;
         setTeam(data);
+        if (data.canManageStaff) {
+          try {
+            const list = await merchantApi.getInvitations(slug, controller.signal);
+            if (!cancelled && !controller.signal.aborted) {
+              setInvitations(Array.isArray(list) ? list : []);
+            }
+          } catch (invErr) {
+            if (
+              !cancelled &&
+              !controller.signal.aborted &&
+              (invErr as { name?: string })?.name !== 'AbortError'
+            ) {
+              setInvitations([]);
+            }
+          }
+        } else {
+          setInvitations([]);
+        }
         setError(null);
         setSettledKey(currentKey);
       })
@@ -164,7 +188,25 @@ export function MerchantTeamSection({ slug }: MerchantTeamSectionProps) {
     }
   };
 
+  const handleRevokeInvitation = async (inv: StoreStaffInvitationDto) => {
+    setBusy(true);
+    setError(null);
+    setStatusMsg(null);
+    try {
+      await merchantApi.revokeInvitation(slug, inv.id);
+      setStatusMsg(
+        isAr ? 'تم إلغاء دعوة الموظف الإداري.' : 'StoreStaff invitation revoked.',
+      );
+      refreshData();
+    } catch (err) {
+      setError(getUserFacingErrorMessage(err, isAr));
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const canManageStaff = Boolean(team?.canManageStaff);
+  const pendingInvitations = invitations.filter(inv => inv.status === 'Pending');
   const statusLabel = (status: string) => {
     if (status === 'Active') return isAr ? 'نشط' : 'Active';
     if (status === 'Suspended') return isAr ? 'معلّق' : 'Suspended';
@@ -304,6 +346,73 @@ export function MerchantTeamSection({ slug }: MerchantTeamSectionProps) {
                     </Button>
                   </div>
                 </form>
+              </CardContent>
+            </Card>
+          )}
+
+          {/* Pending StoreStaff Invitations — Strictly visible to StoreManager only */}
+          {canManageStaff && pendingInvitations.length > 0 && (
+            <Card className="rounded-[var(--radius-card)]">
+              <CardHeader>
+                <CardTitle className="flex items-center gap-2 text-base">
+                  <Mail className="size-4 text-primary" aria-hidden="true" />
+                  {isAr ? 'الدعوات المعلّقة' : 'Pending Invitations'}
+                  <Badge variant="outline" className="ms-1 tabular-nums">
+                    {pendingInvitations.length}
+                  </Badge>
+                </CardTitle>
+                <CardDescription>
+                  {isAr
+                    ? 'دعوات الموظفين الإداريين التي لم تُقبل بعد. يمكنك إلغاء أي دعوة معلّقة.'
+                    : 'Administrative staff invitations awaiting acceptance. You can revoke any pending invitation.'}
+                </CardDescription>
+              </CardHeader>
+              <CardContent>
+                <div className="overflow-x-auto">
+                  <Table>
+                    <TableHeader>
+                      <TableRow>
+                        <TableHead>{isAr ? 'البريد الإلكتروني' : 'Email'}</TableHead>
+                        <TableHead>{isAr ? 'الحالة' : 'Status'}</TableHead>
+                        <TableHead>{isAr ? 'تاريخ الإرسال' : 'Sent'}</TableHead>
+                        <TableHead>{isAr ? 'تنتهي في' : 'Expires'}</TableHead>
+                        <TableHead className="text-end">{isAr ? 'إجراء' : 'Action'}</TableHead>
+                      </TableRow>
+                    </TableHeader>
+                    <TableBody>
+                      {pendingInvitations.map(inv => (
+                        <TableRow key={inv.id}>
+                          <TableCell dir="ltr" className="font-medium">
+                            {inv.intendedEmail}
+                          </TableCell>
+                          <TableCell>
+                            <Badge variant="secondary">
+                              {isAr ? 'معلّقة' : 'Pending'}
+                            </Badge>
+                          </TableCell>
+                          <TableCell className="text-xs text-muted-foreground">
+                            {formatDateTime(new Date(inv.createdAtUtc), locale)}
+                          </TableCell>
+                          <TableCell className="text-xs text-muted-foreground">
+                            {formatDateTime(new Date(inv.expiresAtUtc), locale)}
+                          </TableCell>
+                          <TableCell className="text-end">
+                            <Button
+                              type="button"
+                              variant="outline"
+                              size="sm"
+                              disabled={busy}
+                              onClick={() => handleRevokeInvitation(inv)}
+                            >
+                              <XCircle className="size-3.5" />
+                              {isAr ? 'إلغاء الدعوة' : 'Revoke'}
+                            </Button>
+                          </TableCell>
+                        </TableRow>
+                      ))}
+                    </TableBody>
+                  </Table>
+                </div>
               </CardContent>
             </Card>
           )}

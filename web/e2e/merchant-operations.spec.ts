@@ -69,12 +69,13 @@ function nextFreshTotp(secret: string): Promise<string> {
 
 async function loginAsMerchant(page: Page) {
   await page.goto(`/s/${STORE_SLUG}/auth`);
+  await page.getByTestId('login-account-type-team').click();
   await page.locator('#loginEmail').fill(MERCHANT_EMAIL);
   await page.locator('#loginPassword').fill(MERCHANT_PASSWORD);
 
   const loginResponsePromise = page.waitForResponse(
     response =>
-      response.url().includes(`/api/stores/${STORE_SLUG}/auth/login`) &&
+      response.url().includes(`/api/stores/${STORE_SLUG}/merchant/auth/login`) &&
       response.request().method() === 'POST',
     { timeout: 15_000 },
   );
