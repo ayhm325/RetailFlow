@@ -72,7 +72,7 @@ public sealed class Stage2IdentityFoundationMigrationTests
         Guid? storeId,
         string email,
         DateTimeOffset t0,
-        IdentityCategory identityCategory = IdentityCategory.Customer)
+        IdentityCategory? identityCategory = null)
     {
         var userId = Guid.NewGuid();
         var normalized = email.ToUpperInvariant();
@@ -80,21 +80,37 @@ public sealed class Stage2IdentityFoundationMigrationTests
         var normalizedUserName = userName.ToUpperInvariant();
 
         await using var cmd = conn.CreateCommand();
-        cmd.CommandText = """
-            INSERT INTO dbo.AspNetUsers (
-                Id, StoreId, IdentityCategory, DisplayName, IsActive, CreatedAtUtc,
-                MfaEnrollmentStatus, MfaFailedAttempts,
-                UserName, NormalizedUserName, Email, NormalizedEmail,
-                EmailConfirmed, PhoneNumberConfirmed, TwoFactorEnabled, LockoutEnabled, AccessFailedCount)
-            VALUES (
-                @Id, @StoreId, @IdentityCategory, @Email, 1, @T0,
-                0, 0,
-                @UserName, @NormUserName, @Email, @Norm,
-                1, 0, 0, 0, 0);
-            """;
+        cmd.CommandText = identityCategory.HasValue
+            ? """
+                INSERT INTO dbo.AspNetUsers (
+                    Id, StoreId, IdentityCategory, DisplayName, IsActive, CreatedAtUtc,
+                    MfaEnrollmentStatus, MfaFailedAttempts,
+                    UserName, NormalizedUserName, Email, NormalizedEmail,
+                    EmailConfirmed, PhoneNumberConfirmed, TwoFactorEnabled, LockoutEnabled, AccessFailedCount)
+                VALUES (
+                    @Id, @StoreId, @IdentityCategory, @Email, 1, @T0,
+                    0, 0,
+                    @UserName, @NormUserName, @Email, @Norm,
+                    1, 0, 0, 0, 0);
+                """
+            : """
+                INSERT INTO dbo.AspNetUsers (
+                    Id, StoreId, DisplayName, IsActive, CreatedAtUtc,
+                    MfaEnrollmentStatus, MfaFailedAttempts,
+                    UserName, NormalizedUserName, Email, NormalizedEmail,
+                    EmailConfirmed, PhoneNumberConfirmed, TwoFactorEnabled, LockoutEnabled, AccessFailedCount)
+                VALUES (
+                    @Id, @StoreId, @Email, 1, @T0,
+                    0, 0,
+                    @UserName, @NormUserName, @Email, @Norm,
+                    1, 0, 0, 0, 0);
+                """;
         cmd.Parameters.AddWithValue("@Id", userId);
         cmd.Parameters.AddWithValue("@StoreId", (object?)storeId ?? DBNull.Value);
-        cmd.Parameters.AddWithValue("@IdentityCategory", (short)identityCategory);
+        if (identityCategory.HasValue)
+        {
+            cmd.Parameters.AddWithValue("@IdentityCategory", (short)identityCategory.Value);
+        }
         cmd.Parameters.AddWithValue("@UserName", userName);
         cmd.Parameters.AddWithValue("@NormUserName", normalizedUserName);
         cmd.Parameters.AddWithValue("@Email", email);
@@ -122,7 +138,7 @@ public sealed class Stage2IdentityFoundationMigrationTests
             (accountB, storeB) = await SeedAccountAndStoreSqlAsync(conn, "stage2-b", t0);
             userA = await SeedUserSqlAsync(conn, storeA, "user-a@example.com", t0);
             userB = await SeedUserSqlAsync(conn, storeB, "user-b@example.com", t0);
-            platformAdminId = await SeedUserSqlAsync(conn, null, "admin@platform.test", t0, IdentityCategory.PlatformAdmin);
+            platformAdminId = await SeedUserSqlAsync(conn, null, "admin@platform.test", t0);
 
             legacyInvId = Guid.NewGuid();
             var tokenHash = new byte[32];

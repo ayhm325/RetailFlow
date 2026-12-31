@@ -130,10 +130,6 @@ export async function authenticateMerchant(page: Page, saveStorageState = false)
 export async function authenticatePlatformAdmin(page: Page, saveStorageState = false): Promise<void> {
   const cfg = getPlatformAdminE2EConfig();
   await page.goto('/platform/auth');
-  const platformRoleRadio = page.getByRole('radio', { name: /^(Platform Admin|أدمن المنصة)$/i });
-  if (await platformRoleRadio.isVisible({ timeout: 2_000 }).catch(() => false)) {
-    await platformRoleRadio.click();
-  }
   await page.locator('input[type="email"]').first().fill(cfg.email);
   await page.locator('input[type="password"]').first().fill(cfg.password);
   const codeSlotInput = page.locator('input[autocomplete="one-time-code"], input[inputmode="numeric"]').first();

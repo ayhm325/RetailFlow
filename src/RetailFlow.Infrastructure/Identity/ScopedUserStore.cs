@@ -347,7 +347,8 @@ public sealed class ScopedUserStore
                     Context,
                     user.StoreId.Value,
                     normalizedEmail,
-                    cancellationToken);
+                    cancellationToken,
+                    excludingUserId: user.Id);
 
             case IdentityCategory.FoundingOwner:
             case IdentityCategory.StoreManager:

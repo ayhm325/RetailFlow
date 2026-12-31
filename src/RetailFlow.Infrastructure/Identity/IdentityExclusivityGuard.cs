@@ -52,14 +52,16 @@ internal static class IdentityExclusivityGuard
         RetailFlowDbContext dbContext,
         Guid storeId,
         string normalizedEmail,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        Guid? excludingUserId = null)
     {
         var canonical = CanonicalizeEmail(normalizedEmail);
         var hasPlatformAdmin = await dbContext.Users
             .AsNoTracking()
             .AnyAsync(u =>
                 u.NormalizedEmail == canonical &&
-                u.IdentityCategory == IdentityCategory.PlatformAdmin,
+                u.IdentityCategory == IdentityCategory.PlatformAdmin &&
+                (!excludingUserId.HasValue || u.Id != excludingUserId.Value),
                 cancellationToken);
 
         if (hasPlatformAdmin)
@@ -74,7 +76,8 @@ internal static class IdentityExclusivityGuard
             .AnyAsync(u =>
                 u.StoreId == storeId &&
                 u.IdentityCategory == IdentityCategory.Customer &&
-                u.NormalizedEmail == canonical,
+                u.NormalizedEmail == canonical &&
+                (!excludingUserId.HasValue || u.Id != excludingUserId.Value),
                 cancellationToken);
 
         return hasCustomerInStore
