@@ -663,7 +663,7 @@ public sealed class F06EmailOutboxRetentionTests : IClassFixture<CatalogSqlTestF
         const string predecessor = "20261129102029_F06_AddEmailOutboxMessages";
         const string target = "20261129113438_F06_AddEmailOutboxRetention";
 
-        await using var tempDb = await MigratedSqlTestDatabaseTemplate.CreateRestoredOrEmptyAsync();
+        await using var tempDb = await DisposableSqlTestDatabase.CreateAsync();
         var connStr = tempDb.TargetConnectionString;
         var dbOptions = new DbContextOptionsBuilder<RetailFlowDbContext>().UseSqlServer(connStr).Options;
 

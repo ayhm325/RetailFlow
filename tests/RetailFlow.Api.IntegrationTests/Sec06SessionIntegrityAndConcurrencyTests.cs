@@ -872,7 +872,7 @@ public sealed class Sec06SessionIntegrityAndConcurrencyTests : IClassFixture<Cat
     [Fact]
     public async Task MigrationUpgrade_ExistingLegacySessionSurvivesMigration_AndTransitionsToV1OnRenew()
     {
-        await using var disposableDb = await MigratedSqlTestDatabaseTemplate.CreateRestoredOrEmptyAsync();
+        await using var disposableDb = await DisposableSqlTestDatabase.CreateAsync();
         var t0 = DateTimeOffset.Parse("2026-11-29T12:00:00.1234000+00:00", CultureInfo.InvariantCulture);
         var tp = new MutableTimeProvider(t0);
 

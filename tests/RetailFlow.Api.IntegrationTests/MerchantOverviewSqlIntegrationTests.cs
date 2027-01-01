@@ -45,7 +45,7 @@ public sealed class MerchantOverviewSqlIntegrationTests : IClassFixture<CatalogS
     [Fact]
     public async Task Migration_Scenarios_ABCD_Up_NullLedger_Rollback_And_Refusal_On_SqlServer()
     {
-        await using var tempDb = await MigratedSqlTestDatabaseTemplate.CreateRestoredOrEmptyAsync();
+        await using var tempDb = await DisposableSqlTestDatabase.CreateAsync();
         await using var db = CreateDbContext(tempDb.TargetConnectionString);
         var migrator = db.GetService<IMigrator>();
 
