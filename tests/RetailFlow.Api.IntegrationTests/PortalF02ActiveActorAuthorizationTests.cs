@@ -175,6 +175,41 @@ public sealed class PortalF02ActiveActorAuthorizationTests
         return sm;
     }
 
+    private static async Task<Guid> SeedAdditionalActiveStoreMerchantOwnerAsync(
+        IServiceProvider services,
+        Guid accountId,
+        Guid storeId,
+        string email)
+    {
+        var db = services.GetRequiredService<RetailFlowDbContext>();
+        var roleManager = services.GetRequiredService<Microsoft.AspNetCore.Identity.RoleManager<RetailFlowIdentityRole>>();
+        if (!await roleManager.RoleExistsAsync(IdentityRoleNames.MerchantOwner))
+        {
+            await roleManager.CreateAsync(new RetailFlowIdentityRole
+            {
+                Id = RetailFlowIdentityRole.GetSystemRoleId(AppRole.MerchantOwner),
+                Name = IdentityRoleNames.MerchantOwner,
+                NormalizedName = IdentityRoleNames.MerchantOwner.ToUpperInvariant()
+            });
+        }
+
+        var (userId, parentId) = await SeedStoreScopedUserWithParentAsync(
+            db,
+            accountId,
+            storeId,
+            email,
+            IdentityCategory.StoreStaff,
+            isActive: true);
+        var roleId = await db.Roles
+            .Where(r => r.NormalizedName == IdentityRoleNames.MerchantOwner.ToUpperInvariant())
+            .Select(r => r.Id)
+            .SingleAsync();
+        db.UserRoles.Add(new Microsoft.AspNetCore.Identity.IdentityUserRole<Guid> { UserId = userId, RoleId = roleId });
+        await db.SaveChangesAsync();
+        _ = await SeedStoreMembershipAsync(db, accountId, storeId, parentId, StoreMembershipRole.StoreStaff, MembershipStatus.Active);
+        return userId;
+    }
+
     /// <summary>
     /// New local helper (not present in F01R1CloseoutConcurrencyTests): waits until the exact
     /// SQL Server SPID holds an APPLICATION lock in the requested mode and status = GRANT,
@@ -485,7 +520,24 @@ public sealed class PortalF02ActiveActorAuthorizationTests
             (accountId, store1Id, _, _) = await SeedAccountAndTwoStoresAsync(db, "f02-l2mw");
             _ = await SeedFoundingOwnerAsync(db, accountId, "fo@f02l2mw.test");
             var mgrDto = await TestIdentityProvisioner.CreateMerchantOwnerAsync(scope.ServiceProvider, store1Id, new CreateMerchantUserCommand("mgr@f02l2mw.test", "Mgr", Password), CancellationToken.None);
-            _ = await TestIdentityProvisioner.CreateMerchantOwnerAsync(scope.ServiceProvider, store1Id, new CreateMerchantUserCommand("mgr2@f02l2mw.test", "Mgr2", Password), CancellationToken.None);
+            _ = await SeedAdditionalActiveStoreMerchantOwnerAsync(scope.ServiceProvider, accountId, store1Id, "mgr2@f02l2mw.test");
+            Assert.Equal(
+                1,
+                await db.StoreMemberships.CountAsync(x =>
+                    x.StoreId == store1Id &&
+                    x.Role == StoreMembershipRole.StoreManager &&
+                    x.Status == MembershipStatus.Active));
+            Assert.Equal(
+                2,
+                await (
+                    from u in db.Users
+                    join ur in db.UserRoles on u.Id equals ur.UserId
+                    join r in db.Roles on ur.RoleId equals r.Id
+                    where u.StoreId == store1Id
+                          && u.IsActive
+                          && r.NormalizedName == IdentityRoleNames.MerchantOwner.ToUpperInvariant()
+                    select u.Id
+                ).Distinct().CountAsync());
             var (_, staffParentId) = await SeedStoreScopedUserWithParentAsync(db, accountId, store1Id, "staff@f02l2mw.test", IdentityCategory.StoreStaff, isActive: true);
             staffSm = await SeedStoreMembershipAsync(db, accountId, store1Id, staffParentId, StoreMembershipRole.StoreStaff, MembershipStatus.Active);
             targetMgrId = mgrDto.UserId;
@@ -607,7 +659,24 @@ public sealed class PortalF02ActiveActorAuthorizationTests
             (accountId, store1Id, _, _) = await SeedAccountAndTwoStoresAsync(db, "f02-l2dw");
             _ = await SeedFoundingOwnerAsync(db, accountId, "fo@f02l2dw.test");
             var mgrDto = await TestIdentityProvisioner.CreateMerchantOwnerAsync(scope.ServiceProvider, store1Id, new CreateMerchantUserCommand("mgr@f02l2dw.test", "Mgr", Password), CancellationToken.None);
-            _ = await TestIdentityProvisioner.CreateMerchantOwnerAsync(scope.ServiceProvider, store1Id, new CreateMerchantUserCommand("mgr2@f02l2dw.test", "Mgr2", Password), CancellationToken.None);
+            _ = await SeedAdditionalActiveStoreMerchantOwnerAsync(scope.ServiceProvider, accountId, store1Id, "mgr2@f02l2dw.test");
+            Assert.Equal(
+                1,
+                await db.StoreMemberships.CountAsync(x =>
+                    x.StoreId == store1Id &&
+                    x.Role == StoreMembershipRole.StoreManager &&
+                    x.Status == MembershipStatus.Active));
+            Assert.Equal(
+                2,
+                await (
+                    from u in db.Users
+                    join ur in db.UserRoles on u.Id equals ur.UserId
+                    join r in db.Roles on ur.RoleId equals r.Id
+                    where u.StoreId == store1Id
+                          && u.IsActive
+                          && r.NormalizedName == IdentityRoleNames.MerchantOwner.ToUpperInvariant()
+                    select u.Id
+                ).Distinct().CountAsync());
             var (_, staffParentId) = await SeedStoreScopedUserWithParentAsync(db, accountId, store1Id, "staff@f02l2dw.test", IdentityCategory.StoreStaff, isActive: true);
             staffSm = await SeedStoreMembershipAsync(db, accountId, store1Id, staffParentId, StoreMembershipRole.StoreStaff, MembershipStatus.Active);
             targetMgrId = mgrDto.UserId;
