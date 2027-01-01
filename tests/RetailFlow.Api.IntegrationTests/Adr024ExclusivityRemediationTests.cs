@@ -147,7 +147,7 @@ public sealed class Adr024ExclusivityRemediationTests
     [Fact]
     public async Task L0_ConcurrentCrossCompanyInvitationAcceptance_AllowsAtMostOneCompany()
     {
-        await using var dbHandle = await DisposableSqlTestDatabase.CreateAsync();
+        await using var dbHandle = await MigratedSqlTestDatabaseTemplate.CreateRestoredOrEmptyAsync();
         await using var factory = CreateFactory(dbHandle.TargetConnectionString);
         using (var mig = factory.Services.CreateScope())
         {
@@ -228,7 +228,7 @@ public sealed class Adr024ExclusivityRemediationTests
     [Fact]
     public async Task FoundingOwnerUserId_RejectsCrossCompany_And_EmailMismatch()
     {
-        await using var dbHandle = await DisposableSqlTestDatabase.CreateAsync();
+        await using var dbHandle = await MigratedSqlTestDatabaseTemplate.CreateRestoredOrEmptyAsync();
         await using var factory = CreateFactory(dbHandle.TargetConnectionString);
         using (var mig = factory.Services.CreateScope())
         {
@@ -284,7 +284,7 @@ public sealed class Adr024ExclusivityRemediationTests
     [Fact]
     public async Task PlatformAdmin_TwoWayExclusivity_BlocksCustomerThenAdmin()
     {
-        await using var dbHandle = await DisposableSqlTestDatabase.CreateAsync();
+        await using var dbHandle = await MigratedSqlTestDatabaseTemplate.CreateRestoredOrEmptyAsync();
         await using var factory = CreateFactory(dbHandle.TargetConnectionString);
         using (var mig = factory.Services.CreateScope())
         {
@@ -313,7 +313,7 @@ public sealed class Adr024ExclusivityRemediationTests
     [Fact]
     public async Task CustomerLogin_RejectsStoreManagerWithoutCustomerFallback()
     {
-        await using var dbHandle = await DisposableSqlTestDatabase.CreateAsync();
+        await using var dbHandle = await MigratedSqlTestDatabaseTemplate.CreateRestoredOrEmptyAsync();
         await using var factory = CreateFactory(dbHandle.TargetConnectionString);
         using (var mig = factory.Services.CreateScope())
         {
@@ -343,7 +343,7 @@ public sealed class Adr024ExclusivityRemediationTests
     [Fact]
     public async Task ScopedUserStore_IsolatesCompanyScope_And_EnforcesRoleCategoryAlignment()
     {
-        await using var dbHandle = await DisposableSqlTestDatabase.CreateAsync();
+        await using var dbHandle = await MigratedSqlTestDatabaseTemplate.CreateRestoredOrEmptyAsync();
         await using var factory = CreateFactory(dbHandle.TargetConnectionString);
         using (var mig = factory.Services.CreateScope())
         {
@@ -384,7 +384,7 @@ public sealed class Adr024ExclusivityRemediationTests
     [Fact]
     public async Task RevokeStoreInvitationAsync_RejectsCrossStore_And_FoundingOwnerForStoreStaff()
     {
-        await using var dbHandle = await DisposableSqlTestDatabase.CreateAsync();
+        await using var dbHandle = await MigratedSqlTestDatabaseTemplate.CreateRestoredOrEmptyAsync();
         await using var factory = CreateFactory(dbHandle.TargetConnectionString);
         using (var mig = factory.Services.CreateScope())
         {
@@ -450,7 +450,7 @@ public sealed class Adr024ExclusivityRemediationTests
     [Fact]
     public async Task TransactionLockCoordinator_RejectsL0AfterL2OnSameTransaction()
     {
-        await using var dbHandle = await DisposableSqlTestDatabase.CreateAsync();
+        await using var dbHandle = await MigratedSqlTestDatabaseTemplate.CreateRestoredOrEmptyAsync();
         await using var factory = CreateFactory(dbHandle.TargetConnectionString);
         using (var mig = factory.Services.CreateScope())
         {
@@ -483,7 +483,7 @@ public sealed class Adr024ExclusivityRemediationTests
     [Fact]
     public async Task ScopedUserStore_FindByEmailAsync_ThrowsAmbiguous_WhileCategoryAwareLookupSucceeds()
     {
-        await using var dbHandle = await DisposableSqlTestDatabase.CreateAsync();
+        await using var dbHandle = await MigratedSqlTestDatabaseTemplate.CreateRestoredOrEmptyAsync();
         await using var factory = CreateFactory(dbHandle.TargetConnectionString);
         using (var mig = factory.Services.CreateScope())
         {
@@ -546,7 +546,7 @@ public sealed class Adr024ExclusivityRemediationTests
     [Fact]
     public async Task ScopedUserStore_UpdateAsync_BlocksDetachedEmailChangeToPlatformAdmin()
     {
-        await using var dbHandle = await DisposableSqlTestDatabase.CreateAsync();
+        await using var dbHandle = await MigratedSqlTestDatabaseTemplate.CreateRestoredOrEmptyAsync();
         await using var factory = CreateFactory(dbHandle.TargetConnectionString);
         using (var mig = factory.Services.CreateScope())
         {
@@ -587,7 +587,7 @@ public sealed class Adr024ExclusivityRemediationTests
     [Fact]
     public async Task PlatformAdmin_TwoWayExclusivity_BlocksAdminThenCustomer()
     {
-        await using var dbHandle = await DisposableSqlTestDatabase.CreateAsync();
+        await using var dbHandle = await MigratedSqlTestDatabaseTemplate.CreateRestoredOrEmptyAsync();
         await using var factory = CreateFactory(dbHandle.TargetConnectionString);
         using (var mig = factory.Services.CreateScope())
         {
@@ -613,7 +613,7 @@ public sealed class Adr024ExclusivityRemediationTests
     [Fact]
     public async Task CompanyLogin_RejectsSuspendedFoundingOwner()
     {
-        await using var dbHandle = await DisposableSqlTestDatabase.CreateAsync();
+        await using var dbHandle = await MigratedSqlTestDatabaseTemplate.CreateRestoredOrEmptyAsync();
         await using var factory = CreateFactory(dbHandle.TargetConnectionString);
         using (var mig = factory.Services.CreateScope())
         {

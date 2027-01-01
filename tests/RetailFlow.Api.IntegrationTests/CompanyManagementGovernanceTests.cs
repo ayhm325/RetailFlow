@@ -1,3 +1,4 @@
+using RetailFlow.Api.IntegrationTests.Helpers;
 using Microsoft.EntityFrameworkCore;
 
 using RetailFlow.Application.Identity;
@@ -52,7 +53,7 @@ public sealed class CompanyManagementGovernanceTests
     [Fact]
     public async Task FoundingOwner_CanRename_CreatePendingStore_And_AppointOrReplaceSingleStoreManager()
     {
-        await using var database = await DisposableSqlTestDatabase.CreateAsync();
+        await using var database = await MigratedSqlTestDatabaseTemplate.CreateRestoredOrEmptyAsync();
         await using var db = CreateDbContext(database.TargetConnectionString);
         await db.Database.MigrateAsync();
 

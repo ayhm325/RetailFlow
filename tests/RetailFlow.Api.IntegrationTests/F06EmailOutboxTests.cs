@@ -1,3 +1,4 @@
+using RetailFlow.Api.IntegrationTests.Helpers;
 using System.Collections.Concurrent;
 using System.Data;
 using System.Diagnostics;
@@ -333,7 +334,7 @@ public sealed class F06EmailOutboxTests : IClassFixture<CatalogSqlTestFixture>
     [Fact]
     public async Task B1_B2_AtomicCooldownAndOutbox_RollsBackBothBucketsOnOutboxInsertFailure()
     {
-        await using var tempDb = await DisposableSqlTestDatabase.CreateAsync();
+        await using var tempDb = await MigratedSqlTestDatabaseTemplate.CreateRestoredOrEmptyAsync();
         var connStr = tempDb.TargetConnectionString;
         var dbOptions = new DbContextOptionsBuilder<RetailFlowDbContext>().UseSqlServer(connStr).Options;
         await using (var initDb = new RetailFlowDbContext(dbOptions))
@@ -811,7 +812,7 @@ public sealed class F06EmailOutboxTests : IClassFixture<CatalogSqlTestFixture>
         const string predecessor = "20261129083303_SEC01_AddEmailCooldownReservations";
         const string target = "20261129102029_F06_AddEmailOutboxMessages";
 
-        await using var tempDb = await DisposableSqlTestDatabase.CreateAsync();
+        await using var tempDb = await MigratedSqlTestDatabaseTemplate.CreateRestoredOrEmptyAsync();
         var connStr = tempDb.TargetConnectionString;
         var dbOptions = new DbContextOptionsBuilder<RetailFlowDbContext>().UseSqlServer(connStr).Options;
 

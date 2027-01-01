@@ -1,3 +1,4 @@
+using RetailFlow.Api.IntegrationTests.Helpers;
 using System.Collections.Concurrent;
 using System.Data;
 using System.Diagnostics;
@@ -227,7 +228,7 @@ public sealed class F01R1CloseoutConcurrencyTests
     [Fact]
     public async Task LockedSystemProvisioning_FailsClosed_WithoutPersistingSystemActor_Or_SideEffects()
     {
-        await using var database = await DisposableSqlTestDatabase.CreateAsync();
+        await using var database = await MigratedSqlTestDatabaseTemplate.CreateRestoredOrEmptyAsync();
         await using var db = CreateDbContext(database.TargetConnectionString);
         await db.Database.MigrateAsync();
 
@@ -495,7 +496,7 @@ public sealed class F01R1CloseoutConcurrencyTests
     [Fact]
     public async Task AuthService_AcceptMerchantInvitationAsync_AcquiresAppLocks_InStrictCanonicalOrder_H02()
     {
-        await using var database = await DisposableSqlTestDatabase.CreateAsync();
+        await using var database = await MigratedSqlTestDatabaseTemplate.CreateRestoredOrEmptyAsync();
         await using var seedDb = CreateDbContext(database.TargetConnectionString);
         await seedDb.Database.MigrateAsync();
 
@@ -597,7 +598,7 @@ public sealed class F01R1CloseoutConcurrencyTests
     [Fact]
     public async Task MerchantMembershipService_ConcurrentOppositeL3SharedExclusive_UsesGuidOrdering_WithoutDeadlock()
     {
-        await using var database = await DisposableSqlTestDatabase.CreateAsync();
+        await using var database = await MigratedSqlTestDatabaseTemplate.CreateRestoredOrEmptyAsync();
         await using var setupDb = CreateDbContext(database.TargetConnectionString);
         await setupDb.Database.MigrateAsync();
 
@@ -721,7 +722,7 @@ public sealed class F01R1CloseoutConcurrencyTests
     [Fact]
     public async Task StoreMembershipService_ExactL5Contention_And_RealRevokePath_H03()
     {
-        await using var database = await DisposableSqlTestDatabase.CreateAsync();
+        await using var database = await MigratedSqlTestDatabaseTemplate.CreateRestoredOrEmptyAsync();
         await using var setupDb = CreateDbContext(database.TargetConnectionString);
         await setupDb.Database.MigrateAsync();
 
@@ -850,7 +851,7 @@ public sealed class F01R1CloseoutConcurrencyTests
     [Fact]
     public async Task SystemProvisioningActor_Invariants_Attribution_And_NoPrematureFlush()
     {
-        await using var database = await DisposableSqlTestDatabase.CreateAsync();
+        await using var database = await MigratedSqlTestDatabaseTemplate.CreateRestoredOrEmptyAsync();
         await using var db = CreateDbContext(database.TargetConnectionString);
         await db.Database.MigrateAsync();
 

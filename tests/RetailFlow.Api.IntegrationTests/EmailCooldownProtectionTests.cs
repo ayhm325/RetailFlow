@@ -1,3 +1,4 @@
+using RetailFlow.Api.IntegrationTests.Helpers;
 using System.Collections.Concurrent;
 using System.Data;
 using System.Data.Common;
@@ -1503,7 +1504,7 @@ public sealed class EmailCooldownProtectionTests : IClassFixture<CatalogSqlTestF
         const string predecessorMigration = "20261128230626_SEC06_AddSessionTicketRowVersion";
         const string targetMigration = "20261129083303_SEC01_AddEmailCooldownReservations";
 
-        await using var tempDb = await DisposableSqlTestDatabase.CreateAsync();
+        await using var tempDb = await MigratedSqlTestDatabaseTemplate.CreateRestoredOrEmptyAsync();
         var connStr = tempDb.TargetConnectionString;
         var dbOptions = new DbContextOptionsBuilder<RetailFlowDbContext>()
             .UseSqlServer(connStr)

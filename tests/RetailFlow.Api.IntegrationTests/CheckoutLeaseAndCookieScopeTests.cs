@@ -1,3 +1,4 @@
+using RetailFlow.Api.IntegrationTests.Helpers;
 using System.Data.Common;
 using System.Net;
 using System.Net.Http.Json;
@@ -635,7 +636,7 @@ public sealed class CheckoutLeaseAndCookieScopeTests : IClassFixture<CatalogSqlT
     [Fact]
     public async Task TestA_TemporaryCompositeFk_EnforcesOrderPersistenceBeforeCheckoutRequestCompletion()
     {
-        await using var tempDb = await DisposableSqlTestDatabase.CreateAsync();
+        await using var tempDb = await MigratedSqlTestDatabaseTemplate.CreateRestoredOrEmptyAsync();
         var connStr = tempDb.TargetConnectionString;
         var options = new DbContextOptionsBuilder<RetailFlowDbContext>().UseSqlServer(connStr).Options;
 
@@ -774,7 +775,7 @@ public sealed class CheckoutLeaseAndCookieScopeTests : IClassFixture<CatalogSqlT
     [InlineData(true)]
     public async Task TestF_SaveChangesConcurrencyConflict_WithMarsDisabledAndEnabled_RollsBackEntireTransaction(bool enableMars)
     {
-        await using var tempDb = await DisposableSqlTestDatabase.CreateAsync();
+        await using var tempDb = await MigratedSqlTestDatabaseTemplate.CreateRestoredOrEmptyAsync();
         var connBuilder = new SqlConnectionStringBuilder(tempDb.TargetConnectionString)
         {
             MultipleActiveResultSets = enableMars

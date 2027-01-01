@@ -1,3 +1,4 @@
+using RetailFlow.Api.IntegrationTests.Helpers;
 using System.Reflection;
 
 using Microsoft.AspNetCore.DataProtection;
@@ -153,7 +154,7 @@ public sealed class F01bPlatformIdentityAuthzTests
     [Fact]
     public async Task F01B01_PlatformStoreService_RejectsUnauthorizedAndSpoofedActors_WithoutStateOrAuditWrites()
     {
-        await using var testDb = await DisposableSqlTestDatabase.CreateAsync();
+        await using var testDb = await MigratedSqlTestDatabaseTemplate.CreateRestoredOrEmptyAsync();
         await using var db = CreateDbContext(testDb.TargetConnectionString);
         await db.Database.MigrateAsync();
 
@@ -231,7 +232,7 @@ public sealed class F01bPlatformIdentityAuthzTests
     [Fact]
     public async Task F01B03_F01B08_InvitationBoundarySeparation_And_AuditTargetId()
     {
-        await using var testDb = await DisposableSqlTestDatabase.CreateAsync();
+        await using var testDb = await MigratedSqlTestDatabaseTemplate.CreateRestoredOrEmptyAsync();
         await using var db = CreateDbContext(testDb.TargetConnectionString);
         await db.Database.MigrateAsync();
 
@@ -265,7 +266,7 @@ public sealed class F01bPlatformIdentityAuthzTests
     [Fact]
     public async Task F01B05_StoreSuspension_DoesNotRotateGlobalSecurityStamp_PreservesSiblingStoreSession()
     {
-        await using var testDb = await DisposableSqlTestDatabase.CreateAsync();
+        await using var testDb = await MigratedSqlTestDatabaseTemplate.CreateRestoredOrEmptyAsync();
         await using var db = CreateDbContext(testDb.TargetConnectionString);
         await db.Database.MigrateAsync();
 
@@ -310,7 +311,7 @@ public sealed class F01bPlatformIdentityAuthzTests
     [Fact]
     public async Task F01B05_SecuritySuspension_DeletesStoreATickets_WithoutRotatingStamp_PreservesStoreBAndPlatform()
     {
-        await using var testDb = await DisposableSqlTestDatabase.CreateAsync();
+        await using var testDb = await MigratedSqlTestDatabaseTemplate.CreateRestoredOrEmptyAsync();
         await using var db = CreateDbContext(testDb.TargetConnectionString);
         await db.Database.MigrateAsync();
 

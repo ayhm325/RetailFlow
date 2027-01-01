@@ -121,6 +121,19 @@ internal sealed partial class DisposableSqlTestDatabase : IAsyncDisposable
         return new DisposableSqlTestDatabase(masterConnectionString, validated, masterConnectionString, ownsDatabase: true, dropExecutor);
     }
 
+    internal static DisposableSqlTestDatabase CreateOwnedFromExisting(
+        string masterConnectionString,
+        string databaseName,
+        string targetConnectionString)
+    {
+        var validated = ValidateDatabaseName(databaseName);
+        return new DisposableSqlTestDatabase(
+            masterConnectionString,
+            validated,
+            targetConnectionString,
+            ownsDatabase: true);
+    }
+
     public static Task<DisposableSqlTestDatabase> CreateAsync(CancellationToken cancellationToken = default) =>
         CreateAsync(null, null, null, null, null, cancellationToken);
 
@@ -317,6 +330,6 @@ internal sealed partial class DisposableSqlTestDatabase : IAsyncDisposable
         _ownsDatabase = false;
     }
 
-    private static string QuoteSqlIdentifier(string identifier) =>
+    internal static string QuoteSqlIdentifier(string identifier) =>
         $"[{identifier.Replace("]", "]]", StringComparison.Ordinal)}]";
 }

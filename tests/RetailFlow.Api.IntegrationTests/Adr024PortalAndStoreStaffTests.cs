@@ -61,7 +61,7 @@ public sealed class Adr024PortalAndStoreStaffTests
     [Fact]
     public async Task Adr024_CompanySlug_StoreIdFreeLogin_PlatformIsolation_And_SessionMerchantAccountId()
     {
-        await using var dbHandle = await DisposableSqlTestDatabase.CreateAsync();
+        await using var dbHandle = await MigratedSqlTestDatabaseTemplate.CreateRestoredOrEmptyAsync();
         await using var factory = CreateFactory(dbHandle.TargetConnectionString);
         using (var migScope = factory.Services.CreateScope())
         {
@@ -189,7 +189,7 @@ public sealed class Adr024PortalAndStoreStaffTests
     [Fact]
     public async Task Adr024_StoreStaffInvitation_PreservesStoreManager_BlocksCustomerReuse_And_DirectAddReturns410()
     {
-        await using var dbHandle = await DisposableSqlTestDatabase.CreateAsync();
+        await using var dbHandle = await MigratedSqlTestDatabaseTemplate.CreateRestoredOrEmptyAsync();
         await using var factory = CreateFactory(dbHandle.TargetConnectionString);
         using (var migScope = factory.Services.CreateScope())
         {
@@ -395,7 +395,7 @@ public sealed class Adr024PortalAndStoreStaffTests
     [Fact]
     public async Task Adr024_SingleCompanyExclusivity_BlocksCrossCompany_AllowsSameCompanySelfManager_And_CustomerAnywhere()
     {
-        await using var dbHandle = await DisposableSqlTestDatabase.CreateAsync();
+        await using var dbHandle = await MigratedSqlTestDatabaseTemplate.CreateRestoredOrEmptyAsync();
         await using var factory = CreateFactory(dbHandle.TargetConnectionString);
         using (var migScope = factory.Services.CreateScope())
         {

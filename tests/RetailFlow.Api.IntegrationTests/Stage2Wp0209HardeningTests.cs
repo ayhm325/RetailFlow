@@ -149,7 +149,7 @@ public sealed class Stage2Wp0209HardeningTests
     [Fact]
     public async Task CrossStoreMerchant_ValidatePrincipal_EnforcesHomeStoreChecks_AndNeverRenewsCrossScope()
     {
-        await using var database = await DisposableSqlTestDatabase.CreateAsync();
+        await using var database = await MigratedSqlTestDatabaseTemplate.CreateRestoredOrEmptyAsync();
         await using (var db = CreateDbContext(database.TargetConnectionString))
         {
             await db.Database.MigrateAsync();
@@ -254,7 +254,7 @@ public sealed class Stage2Wp0209HardeningTests
     [Fact]
     public async Task CrossStoreMerchant_MfaDisabledInHomeStore_RejectsCrossStoreRequest()
     {
-        await using var database = await DisposableSqlTestDatabase.CreateAsync();
+        await using var database = await MigratedSqlTestDatabaseTemplate.CreateRestoredOrEmptyAsync();
         await using (var db = CreateDbContext(database.TargetConnectionString))
         {
             await db.Database.MigrateAsync();
@@ -373,7 +373,7 @@ public sealed class Stage2Wp0209HardeningTests
     [Fact]
     public async Task Concurrent_OwnerDemotion_And_AdminPromotion_SerializeUnderL2L3_PreservingLastActiveOwner()
     {
-        await using var database = await DisposableSqlTestDatabase.CreateAsync();
+        await using var database = await MigratedSqlTestDatabaseTemplate.CreateRestoredOrEmptyAsync();
         await using var dbSetup = CreateDbContext(database.TargetConnectionString);
         await dbSetup.Database.MigrateAsync();
 
@@ -434,7 +434,7 @@ public sealed class Stage2Wp0209HardeningTests
     [Fact]
     public async Task PartialStoreRevocation_And_TwoMerchantIsolation_EnforcedFailClosed()
     {
-        await using var database = await DisposableSqlTestDatabase.CreateAsync();
+        await using var database = await MigratedSqlTestDatabaseTemplate.CreateRestoredOrEmptyAsync();
         await using (var db = CreateDbContext(database.TargetConnectionString))
         {
             await db.Database.MigrateAsync();

@@ -1,3 +1,4 @@
+using RetailFlow.Api.IntegrationTests.Helpers;
 using System.Security.Cryptography;
 using System.Text;
 
@@ -111,7 +112,7 @@ public sealed class F01b09InvitationAndTeamModelTests
     [Fact]
     public async Task StoreManagerInvitation_BlocksStoreStaffAndDuplicates_And_SwapsOldManagerAtomically()
     {
-        await using var testDb = await DisposableSqlTestDatabase.CreateAsync();
+        await using var testDb = await MigratedSqlTestDatabaseTemplate.CreateRestoredOrEmptyAsync();
         await using var db = CreateDbContext(testDb.TargetConnectionString);
         await db.Database.MigrateAsync();
 
@@ -225,7 +226,7 @@ public sealed class F01b09InvitationAndTeamModelTests
     [Fact]
     public async Task IA01_IA04_IA05_IA06_IA07_IA08_AllHardeningGuards_Enforced()
     {
-        await using var testDb = await DisposableSqlTestDatabase.CreateAsync();
+        await using var testDb = await MigratedSqlTestDatabaseTemplate.CreateRestoredOrEmptyAsync();
         await using var db = CreateDbContext(testDb.TargetConnectionString);
         await db.Database.MigrateAsync();
 
@@ -307,7 +308,7 @@ public sealed class F01b09InvitationAndTeamModelTests
     [Fact]
     public async Task EmailOutboxProcessor_EndToEnd_DispatchesBothOutboxV1AndLegacyDeliveryTokenV1Fallback()
     {
-        await using var testDb = await DisposableSqlTestDatabase.CreateAsync();
+        await using var testDb = await MigratedSqlTestDatabaseTemplate.CreateRestoredOrEmptyAsync();
         await using var db = CreateDbContext(testDb.TargetConnectionString);
         await db.Database.MigrateAsync();
 
@@ -371,7 +372,7 @@ public sealed class F01b09InvitationAndTeamModelTests
     [Fact]
     public async Task EmailOutboxProcessor_CorruptedProtectedToken_FailsSafelyWithoutSendingOrLeaking()
     {
-        await using var testDb = await DisposableSqlTestDatabase.CreateAsync();
+        await using var testDb = await MigratedSqlTestDatabaseTemplate.CreateRestoredOrEmptyAsync();
         await using var db = CreateDbContext(testDb.TargetConnectionString);
         await db.Database.MigrateAsync();
 
@@ -421,7 +422,7 @@ public sealed class F01b09InvitationAndTeamModelTests
     [Fact]
     public async Task ConcurrentStoreManagerInvitationCreation_AllowsAtMostOnePendingPerStore()
     {
-        await using var testDb = await DisposableSqlTestDatabase.CreateAsync();
+        await using var testDb = await MigratedSqlTestDatabaseTemplate.CreateRestoredOrEmptyAsync();
         await using var seedDb = CreateDbContext(testDb.TargetConnectionString);
         await seedDb.Database.MigrateAsync();
 
@@ -465,7 +466,7 @@ public sealed class F01b09InvitationAndTeamModelTests
     [Fact]
     public async Task InitialFoundingOwnerOnboarding_PlatformAdminWithoutCompanyMembership_SucceedsAndBlocksAdditionalOwner()
     {
-        await using var testDb = await DisposableSqlTestDatabase.CreateAsync();
+        await using var testDb = await MigratedSqlTestDatabaseTemplate.CreateRestoredOrEmptyAsync();
         await using var db = CreateDbContext(testDb.TargetConnectionString);
         await db.Database.MigrateAsync();
 
@@ -570,7 +571,7 @@ public sealed class F01b09InvitationAndTeamModelTests
     [Fact]
     public async Task InvitationPolicy_RejectsLegacyAndInvalidContracts_And_PreventsStoreManagerSelfIssuer()
     {
-        await using var testDb = await DisposableSqlTestDatabase.CreateAsync();
+        await using var testDb = await MigratedSqlTestDatabaseTemplate.CreateRestoredOrEmptyAsync();
         await using var db = CreateDbContext(testDb.TargetConnectionString);
         await db.Database.MigrateAsync();
 
@@ -630,7 +631,7 @@ public sealed class F01b09InvitationAndTeamModelTests
     [Fact]
     public async Task IA12_InactiveFoundingOwner_CannotCreateResendRevokeOrAuthorizeAcceptance()
     {
-        await using var testDb = await DisposableSqlTestDatabase.CreateAsync();
+        await using var testDb = await MigratedSqlTestDatabaseTemplate.CreateRestoredOrEmptyAsync();
         await using var db = CreateDbContext(testDb.TargetConnectionString);
         await db.Database.MigrateAsync();
 
@@ -692,7 +693,7 @@ public sealed class F01b09InvitationAndTeamModelTests
     [Fact]
     public async Task IA11_ScopeFirstEmailLookup_IgnoresUnrelatedStoreDuplicates_And_RejectsAmbiguousMatches()
     {
-        await using var testDb = await DisposableSqlTestDatabase.CreateAsync();
+        await using var testDb = await MigratedSqlTestDatabaseTemplate.CreateRestoredOrEmptyAsync();
         await using var db = CreateDbContext(testDb.TargetConnectionString);
         await db.Database.MigrateAsync();
 
@@ -745,7 +746,7 @@ public sealed class F01b09InvitationAndTeamModelTests
     [Fact]
     public async Task StoreStaffInvitation_RevokeAsync_EnforcesActiveStoreManagerOfExactStore()
     {
-        await using var testDb = await DisposableSqlTestDatabase.CreateAsync();
+        await using var testDb = await MigratedSqlTestDatabaseTemplate.CreateRestoredOrEmptyAsync();
         await using var db = CreateDbContext(testDb.TargetConnectionString);
         await db.Database.MigrateAsync();
 

@@ -1,3 +1,4 @@
+using RetailFlow.Api.IntegrationTests.Helpers;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
@@ -27,7 +28,7 @@ public sealed class FoundingOwnerGovernanceDatabaseTests
 
     private static async Task<DisposableSqlTestDatabase> CreateMigratedDatabaseAsync()
     {
-        var database = await DisposableSqlTestDatabase.CreateAsync();
+        var database = await MigratedSqlTestDatabaseTemplate.CreateRestoredOrEmptyAsync();
         try
         {
             await using var db = CreateDbContext(database.TargetConnectionString);

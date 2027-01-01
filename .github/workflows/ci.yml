@@ -561,6 +561,7 @@ jobs:
       - name: Verify Product Host Integration Test Shard Coverage
         run: |
           PROJECT="tests/RetailFlow.Api.IntegrationTests/RetailFlow.Api.IntegrationTests.csproj"
+          SHARD_COUNT=8
 
           GUARD_DIR=$(mktemp -d)
           trap 'rm -rf "$GUARD_DIR"' EXIT
@@ -573,14 +574,16 @@ jobs:
           dotnet test "$PROJECT" --configuration Release --no-build --list-tests \
             --filter "FullyQualifiedName!~PublishedArtifactIntegrationTests&Category!=LiveRedis" \
             | extract_tests | LC_ALL=C sort > "$GUARD_DIR/all.txt"
-          for shard in 1 2 3; do
-            filter=$(python3 scripts/ci-test-shard-partition.py --tests-file "$GUARD_DIR/all.txt" --shard "$shard")
+          SHARD_FILES=()
+          for shard in $(seq 1 "$SHARD_COUNT"); do
+            filter=$(python3 scripts/ci-test-shard-partition.py --tests-file "$GUARD_DIR/all.txt" --shard "$shard" --shard-count "$SHARD_COUNT")
             dotnet test "$PROJECT" --configuration Release --no-build --list-tests --filter "$filter" \
               | extract_tests | LC_ALL=C sort > "$GUARD_DIR/s${shard}.txt"
+            SHARD_FILES+=("$GUARD_DIR/s${shard}.txt")
           done
 
           python3 scripts/ci-test-shard-partition.py --verify \
-            "$GUARD_DIR/all.txt" "$GUARD_DIR/s1.txt" "$GUARD_DIR/s2.txt" "$GUARD_DIR/s3.txt"
+            "$GUARD_DIR/all.txt" "${SHARD_FILES[@]}"
 
       - name: Run IdentitySpike Unit & SQL Integration Tests (Release)
         run: |
@@ -625,33 +628,40 @@ jobs:
         if: always()
         run: docker rm -f retailflow-sql || true
 
-  integration-shards:
-    name: SQL Integration Shard ${{ matrix.shard }}
+  sql-image:
+    name: Build & Cache Hardened SQL Server Image
     runs-on: ubuntu-24.04
-    strategy:
-      fail-fast: false
-      matrix:
-        shard: [1, 2, 3]
-
-    env:
-      DOTNET_NOLOGO: "true"
-      DOTNET_CLI_TELEMETRY_OPTOUT: "true"
-
+    permissions:
+      contents: read
     steps:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - name: Start ephemeral SQL Server container
+      - name: Cache hardened SQL Server image tarball
+        id: sql-cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: /tmp/retailflow-sqlserver-image.tar
+          key: sqlserver-img-${{ runner.os }}-${{ hashFiles('deploy/Dockerfile.sqlserver') }}
+
+      - name: Build and export SQL Server image on cache miss
+        if: steps.sql-cache.outputs.cache-hit != 'true'
         run: |
-          PW="$(openssl rand -base64 24 | tr -dc 'A-Za-z0-9' | head -c 20)Aa1!"
-          echo "::add-mask::$PW"
+          docker build --pull -f deploy/Dockerfile.sqlserver -t retailflow-sqlserver:prod .
+          docker save retailflow-sqlserver:prod -o /tmp/retailflow-sqlserver-image.tar
 
-          bash scripts/ci-start-sqlserver.sh retailflow-sql "$PW"
-
-          CONN_TEST="Server=localhost,1433;Database=master;User Id=sa;Password=${PW};Encrypt=True;TrustServerCertificate=False"
-          echo "::add-mask::$CONN_TEST"
-          echo "RETAILFLOW_TEST_SQLSERVER_CONNECTION=$CONN_TEST" >> "$GITHUB_ENV"
-          echo "RETAILFLOW_TEST_SQLSERVER_EXPECTED_DATA_SOURCE=localhost,1433" >> "$GITHUB_ENV"
+  integration-build:
+    name: Build Integration Tests & Compute 8 Shard Filters
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    env:
+      DOTNET_NOLOGO: "true"
+      DOTNET_CLI_TELEMETRY_OPTOUT: "true"
+      RETAILFLOW_SQL_SHARD_COUNT: "8"
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Setup .NET SDK from global.json
         uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
@@ -671,15 +681,83 @@ jobs:
           dotnet restore RetailFlow.slnx --locked-mode
           dotnet build tests/RetailFlow.Api.IntegrationTests/RetailFlow.Api.IntegrationTests.csproj --configuration Release --no-restore
 
+      - name: Emit deterministic 8-shard filter files
+        run: |
+          dotnet test tests/RetailFlow.Api.IntegrationTests/RetailFlow.Api.IntegrationTests.csproj \
+            --configuration Release --no-build --list-tests \
+            --filter "FullyQualifiedName!~PublishedArtifactIntegrationTests&Category!=LiveRedis" \
+            | python3 scripts/ci-test-shard-partition.py --shard-count "$RETAILFLOW_SQL_SHARD_COUNT" --emit-matrix-filters /tmp/rf-shard-filters
+
+      - name: Save integration test build and shard filters to cache
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            tests/RetailFlow.Api.IntegrationTests/bin/Release/net10.0
+            /tmp/rf-shard-filters
+          key: integration-build-${{ github.sha }}-s8
+
+  integration-shards:
+    name: SQL Integration Shard ${{ matrix.shard }}
+    needs:
+      - integration-build
+      - sql-image
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4, 5, 6, 7, 8]
+
+    env:
+      DOTNET_NOLOGO: "true"
+      DOTNET_CLI_TELEMETRY_OPTOUT: "true"
+      RETAILFLOW_SQL_SHARD_COUNT: "8"
+      SKIP_SQL_BUILD: "1"
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Restore cached hardened SQL Server image
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: /tmp/retailflow-sqlserver-image.tar
+          key: sqlserver-img-${{ runner.os }}-${{ hashFiles('deploy/Dockerfile.sqlserver') }}
+          fail-on-cache-miss: true
+
+      - name: Load SQL Server image and start ephemeral container
+        run: |
+          docker load -i /tmp/retailflow-sqlserver-image.tar
+          rm -f /tmp/retailflow-sqlserver-image.tar
+
+          PW="$(openssl rand -base64 24 | tr -dc 'A-Za-z0-9' | head -c 20)Aa1!"
+          echo "::add-mask::$PW"
+
+          bash scripts/ci-start-sqlserver.sh retailflow-sql "$PW"
+
+          CONN_TEST="Server=localhost,1433;Database=master;User Id=sa;Password=${PW};Encrypt=True;TrustServerCertificate=False"
+          echo "::add-mask::$CONN_TEST"
+          echo "RETAILFLOW_TEST_SQLSERVER_CONNECTION=$CONN_TEST" >> "$GITHUB_ENV"
+          echo "RETAILFLOW_TEST_SQLSERVER_EXPECTED_DATA_SOURCE=localhost,1433" >> "$GITHUB_ENV"
+
+      - name: Setup .NET SDK from global.json
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+
+      - name: Restore pre-built integration tests and shard filters
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            tests/RetailFlow.Api.IntegrationTests/bin/Release/net10.0
+            /tmp/rf-shard-filters
+          key: integration-build-${{ github.sha }}-s8
+          fail-on-cache-miss: true
+
       - name: Run Integration Test Shard ${{ matrix.shard }}
         run: |
-          FILTER=$(bash scripts/ci-shard-filters.sh \
-            tests/RetailFlow.Api.IntegrationTests/RetailFlow.Api.IntegrationTests.csproj \
-            "${{ matrix.shard }}")
+          FILTER="$(cat "/tmp/rf-shard-filters/shard-${{ matrix.shard }}.filter")"
 
-          dotnet test tests/RetailFlow.Api.IntegrationTests/RetailFlow.Api.IntegrationTests.csproj \
-            --configuration Release \
-            --no-build \
+          dotnet test tests/RetailFlow.Api.IntegrationTests/bin/Release/net10.0/RetailFlow.Api.IntegrationTests.dll \
             --blame-hang-timeout 60s \
             --filter "$FILTER" \
             --results-directory "TestResults/ProductHost-Shard${{ matrix.shard }}" \
@@ -1295,6 +1373,8 @@ jobs:
     if: always()
     needs:
       - build-and-test
+      - sql-image
+      - integration-build
       - integration-shards
       - redis-integration
       - frontend-quality-gates
@@ -1311,6 +1391,8 @@ jobs:
       - name: Enforce complete CI success
         env:
           BUILD_AND_TEST: ${{ needs.build-and-test.result }}
+          SQL_IMAGE: ${{ needs.sql-image.result }}
+          INTEGRATION_BUILD: ${{ needs.integration-build.result }}
           SQL_SHARDS: ${{ needs.integration-shards.result }}
           REDIS_INTEGRATION: ${{ needs.redis-integration.result }}
           FRONTEND_QUALITY: ${{ needs.frontend-quality-gates.result }}
@@ -1323,7 +1405,7 @@ jobs:
         run: |
           set -euo pipefail
           failed=0
-          for name in BUILD_AND_TEST SQL_SHARDS REDIS_INTEGRATION FRONTEND_QUALITY FRONTEND_E2E WINDOWS_PUBLISH PUBLISH_ARTIFACT BACKUP_OPS EDGE_TLS CONTAINER_SUPPLY_CHAIN; do
+          for name in BUILD_AND_TEST SQL_IMAGE INTEGRATION_BUILD SQL_SHARDS REDIS_INTEGRATION FRONTEND_QUALITY FRONTEND_E2E WINDOWS_PUBLISH PUBLISH_ARTIFACT BACKUP_OPS EDGE_TLS CONTAINER_SUPPLY_CHAIN; do
             result="${!name}"
             printf '%s: %s\n' "$name" "$result"
             if [[ "$result" != "success" ]]; then

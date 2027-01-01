@@ -1,3 +1,4 @@
+using RetailFlow.Api.IntegrationTests.Helpers;
 using Microsoft.EntityFrameworkCore;
 
 using RetailFlow.Application.Identity;
@@ -104,7 +105,7 @@ public sealed class PlatformMerchantAccountGovernanceTests
     [Fact]
     public async Task Create_DefaultName_AtomicFoundingOwner_ListAndDetailWithStores_Succeeds()
     {
-        await using var database = await DisposableSqlTestDatabase.CreateAsync();
+        await using var database = await MigratedSqlTestDatabaseTemplate.CreateRestoredOrEmptyAsync();
         await using var db = CreateDbContext(database.TargetConnectionString);
         await db.Database.MigrateAsync();
 
@@ -154,7 +155,7 @@ public sealed class PlatformMerchantAccountGovernanceTests
     [Fact]
     public async Task DesignateAndReplaceFoundingOwner_EnforcesInvariants_And_RejectsNonPlatformAdmin()
     {
-        await using var database = await DisposableSqlTestDatabase.CreateAsync();
+        await using var database = await MigratedSqlTestDatabaseTemplate.CreateRestoredOrEmptyAsync();
         await using var db = CreateDbContext(database.TargetConnectionString);
         await db.Database.MigrateAsync();
 
@@ -220,7 +221,7 @@ public sealed class PlatformMerchantAccountGovernanceTests
     [Fact]
     public async Task SuspendAndReactivateAccount_PreservesMembershipsAndUsers_And_IsolatesSiblings()
     {
-        await using var database = await DisposableSqlTestDatabase.CreateAsync();
+        await using var database = await MigratedSqlTestDatabaseTemplate.CreateRestoredOrEmptyAsync();
         await using var db = CreateDbContext(database.TargetConnectionString);
         await db.Database.MigrateAsync();
 
@@ -257,7 +258,7 @@ public sealed class PlatformMerchantAccountGovernanceTests
     [Fact]
     public async Task CreateWithFoundingOwnerEmail_AssignsExistingUser_Or_CreatesAccountScopedInvitation()
     {
-        await using var database = await DisposableSqlTestDatabase.CreateAsync();
+        await using var database = await MigratedSqlTestDatabaseTemplate.CreateRestoredOrEmptyAsync();
         await using var db = CreateDbContext(database.TargetConnectionString);
         await db.Database.MigrateAsync();
 

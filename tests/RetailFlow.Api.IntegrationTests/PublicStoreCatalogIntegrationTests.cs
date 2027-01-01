@@ -14,6 +14,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
 
 using RetailFlow.Api.Hosting;
+using RetailFlow.Api.IntegrationTests.Helpers;
 using RetailFlow.Application.Catalog;
 using RetailFlow.Application.Common;
 using RetailFlow.Application.Stores;
@@ -1971,7 +1972,7 @@ public sealed class CatalogSqlTestFixture : IAsyncLifetime
 
     public async Task InitializeAsync()
     {
-        var ownedDatabase = await DisposableSqlTestDatabase.CreateAsync();
+        var (ownedDatabase, isMigrated) = await MigratedSqlTestDatabaseTemplate.CreateMigratedDatabaseAsync();
         try
         {
             _ownedDatabase = ownedDatabase;
@@ -1996,8 +1997,11 @@ public sealed class CatalogSqlTestFixture : IAsyncLifetime
                     });
                 });
 
-            await using var db = CreateDbContext();
-            await db.Database.MigrateAsync();
+            if (!isMigrated)
+            {
+                await using var db = CreateDbContext();
+                await db.Database.MigrateAsync();
+            }
         }
         catch (Exception initEx)
         {
