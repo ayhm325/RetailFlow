@@ -1,4 +1,6 @@
+using System.Collections.Concurrent;
 using System.Data;
+using System.Diagnostics;
 using System.Net;
 using System.Net.Http.Json;
 
@@ -173,12 +175,17 @@ public sealed class PortalF02ActiveActorAuthorizationTests
         return sm;
     }
 
-    private static async Task WaitForAppLockStateAsync(
+    /// <summary>
+    /// New local helper (not present in F01R1CloseoutConcurrencyTests): waits until the exact
+    /// SQL Server SPID holds an APPLICATION lock in the requested mode and status = GRANT,
+    /// returning the full resource_description (including SQL Server's hash suffix).
+    /// </summary>
+    private static async Task<string> WaitForExactSessionAppLockGrantAsync(
         string connectionString,
         string expectedFullResource,
+        int expectedSpid,
         string expectedMode,
-        string expectedStatus,
-        int timeoutSeconds = 10)
+        int timeoutSeconds = 4)
     {
         var prefix = expectedFullResource.Length > 32 ? expectedFullResource[..32] : expectedFullResource;
         var deadline = DateTime.UtcNow.AddSeconds(timeoutSeconds);
@@ -190,51 +197,127 @@ public sealed class PortalF02ActiveActorAuthorizationTests
         {
             await using var cmd = conn.CreateCommand();
             cmd.CommandText = """
-                SELECT COUNT(1)
+                SELECT TOP (1) l.resource_description
                 FROM sys.dm_tran_locks AS l
                 WHERE l.resource_database_id = DB_ID()
                   AND l.resource_type = N'APPLICATION'
+                  AND l.request_session_id = @spid
                   AND l.request_mode = @mode
-                  AND l.request_status = @status
+                  AND l.request_status = N'GRANT'
                   AND l.resource_description LIKE @prefix;
                 """;
+            cmd.Parameters.AddWithValue("@spid", expectedSpid);
             cmd.Parameters.AddWithValue("@mode", expectedMode);
-            cmd.Parameters.AddWithValue("@status", expectedStatus);
             cmd.Parameters.AddWithValue("@prefix", "%" + prefix + "%");
 
-            if (Convert.ToInt32(await cmd.ExecuteScalarAsync()) > 0)
+            var result = await cmd.ExecuteScalarAsync();
+            if (result is string desc && !string.IsNullOrEmpty(desc))
             {
-                return;
+                return desc;
             }
 
-            await Task.Delay(25);
+            await Task.Delay(20);
         }
 
         throw new TimeoutException(
-            $"Timed out waiting for APPLICATION lock '{expectedFullResource}' (mode={expectedMode}, status={expectedStatus}).");
+            $"Timed out waiting for SPID={expectedSpid} GRANT ({expectedMode}) on APPLICATION lock '{expectedFullResource}' (prefix='{prefix}').");
     }
 
-    private static async Task AcquireBarrierLockAsync(
-        SqlConnection conn,
-        SqlTransaction tx,
-        string resource,
-        string lockMode)
+    /// <summary>
+    /// New local single-SPID waiter helper: joins waiter's sys.dm_tran_locks row with
+    /// sys.dm_os_waiting_tasks and the blocker's GRANT row in sys.dm_tran_locks, requiring
+    /// exact resource_description equality (including SQL Server's hash suffix).
+    /// </summary>
+    private static async Task<string> WaitForExactSessionAppLockWaiterAsync(
+        string connectionString,
+        string expectedFullResource,
+        int expectedWaiterSpid,
+        string expectedWaiterMode,
+        int expectedBlockingSpid,
+        string? expectedResourceDescription = null,
+        int timeoutSeconds = 4)
     {
+        var prefix = expectedFullResource.Length > 32 ? expectedFullResource[..32] : expectedFullResource;
+        var deadline = DateTime.UtcNow.AddSeconds(timeoutSeconds);
+        string lastObserved = "<none>";
+
+        await using var conn = new SqlConnection(connectionString);
+        await conn.OpenAsync();
+
+        while (DateTime.UtcNow < deadline)
+        {
+            await using var cmd = conn.CreateCommand();
+            cmd.CommandText = """
+                SELECT TOP (1)
+                    waiter.resource_description
+                FROM sys.dm_tran_locks AS waiter
+                INNER JOIN sys.dm_os_waiting_tasks AS w
+                    ON w.resource_address = waiter.lock_owner_address
+                INNER JOIN sys.dm_tran_locks AS blocker
+                    ON blocker.resource_database_id = waiter.resource_database_id
+                   AND blocker.resource_type = N'APPLICATION'
+                   AND blocker.request_session_id = w.blocking_session_id
+                   AND blocker.request_status = N'GRANT'
+                   AND blocker.resource_description = waiter.resource_description
+                WHERE waiter.resource_database_id = DB_ID()
+                  AND waiter.resource_type = N'APPLICATION'
+                  AND waiter.request_session_id = @waiterSpid
+                  AND waiter.request_mode = @waiterMode
+                  AND waiter.request_status = N'WAIT'
+                  AND w.blocking_session_id = @blockerSpid
+                  AND waiter.resource_description LIKE @prefix;
+                """;
+            cmd.Parameters.AddWithValue("@waiterSpid", expectedWaiterSpid);
+            cmd.Parameters.AddWithValue("@waiterMode", expectedWaiterMode);
+            cmd.Parameters.AddWithValue("@blockerSpid", expectedBlockingSpid);
+            cmd.Parameters.AddWithValue("@prefix", "%" + prefix + "%");
+
+            var result = await cmd.ExecuteScalarAsync();
+            if (result is string desc && !string.IsNullOrEmpty(desc))
+            {
+                if (expectedResourceDescription is null || string.Equals(desc, expectedResourceDescription, StringComparison.Ordinal))
+                {
+                    return desc;
+                }
+
+                lastObserved = $"Matched waiter/blocker hash '{desc}' but expected '{expectedResourceDescription}'.";
+            }
+
+            await Task.Delay(20);
+        }
+
+        throw new TimeoutException(
+            $"Timed out waiting for SPID={expectedWaiterSpid} ({expectedWaiterMode}, WAIT) blocked by SPID={expectedBlockingSpid} on APPLICATION lock '{expectedFullResource}' (prefix='{prefix}', expectedDesc='{expectedResourceDescription ?? "<any>"}'). Last: {lastObserved}");
+    }
+
+    private static async Task<ExternalAppLockBarrier> AcquireExternalAppLockAsync(
+        string connectionString,
+        string resource,
+        string mode = "Exclusive")
+    {
+        var conn = new SqlConnection(connectionString);
+        await conn.OpenAsync();
+        var tx = (SqlTransaction)await conn.BeginTransactionAsync(IsolationLevel.ReadCommitted);
         await using var cmd = conn.CreateCommand();
         cmd.Transaction = tx;
-        cmd.CommandText = """
-            DECLARE @rc int;
-            EXEC @rc = sys.sp_getapplock
-                @Resource = @res,
-                @LockMode = @mode,
-                @LockOwner = 'Transaction',
-                @LockTimeout = 10000;
-            SELECT @rc;
-            """;
-        cmd.Parameters.AddWithValue("@res", resource);
-        cmd.Parameters.AddWithValue("@mode", lockMode);
-        var rc = Convert.ToInt32(await cmd.ExecuteScalarAsync());
-        Assert.True(rc >= 0, $"Barrier lock acquisition failed for '{resource}' ({lockMode}) with code {rc}.");
+        cmd.CommandType = CommandType.StoredProcedure;
+        cmd.CommandText = "sys.sp_getapplock";
+        cmd.Parameters.AddWithValue("@Resource", resource);
+        cmd.Parameters.AddWithValue("@LockMode", mode);
+        cmd.Parameters.AddWithValue("@LockOwner", "Transaction");
+        cmd.Parameters.AddWithValue("@DbPrincipal", "public");
+        cmd.Parameters.AddWithValue("@LockTimeout", 5000);
+        var rc = cmd.Parameters.Add("@ReturnCode", SqlDbType.Int);
+        rc.Direction = ParameterDirection.ReturnValue;
+        await cmd.ExecuteNonQueryAsync();
+        if (rc.Value is not int code || code < 0)
+        {
+            await tx.DisposeAsync();
+            await conn.DisposeAsync();
+            throw new InvalidOperationException($"Failed to acquire external app lock '{resource}' ({mode}) with code {rc.Value}.");
+        }
+
+        return new ExternalAppLockBarrier(conn, tx);
     }
 
     [Fact]
@@ -392,6 +475,8 @@ public sealed class PortalF02ActiveActorAuthorizationTests
         }
 
         Guid accountId, store1Id, targetMgrId, paId;
+        StoreMembership staffSm;
+        int initialAuditCount;
         await using var factory = CreateFactory(database.TargetConnectionString);
         await using (var scope = factory.Services.CreateAsyncScope())
         {
@@ -401,23 +486,49 @@ public sealed class PortalF02ActiveActorAuthorizationTests
             _ = await SeedFoundingOwnerAsync(db, accountId, "fo@f02l2mw.test");
             var mgrDto = await TestIdentityProvisioner.CreateMerchantOwnerAsync(scope.ServiceProvider, store1Id, new CreateMerchantUserCommand("mgr@f02l2mw.test", "Mgr", Password), CancellationToken.None);
             _ = await TestIdentityProvisioner.CreateMerchantOwnerAsync(scope.ServiceProvider, store1Id, new CreateMerchantUserCommand("mgr2@f02l2mw.test", "Mgr2", Password), CancellationToken.None);
+            var (_, staffParentId) = await SeedStoreScopedUserWithParentAsync(db, accountId, store1Id, "staff@f02l2mw.test", IdentityCategory.StoreStaff, isActive: true);
+            staffSm = await SeedStoreMembershipAsync(db, accountId, store1Id, staffParentId, StoreMembershipRole.StoreStaff, MembershipStatus.Active);
             targetMgrId = mgrDto.UserId;
             paId = (await auth.EnsurePlatformAdminAsync("pa@f02l2mw.test", "PA", Password, CancellationToken.None))!.Value;
+            initialAuditCount = await db.MembershipAuditLogs.AsNoTracking().CountAsync();
         }
 
         var l2Resource = AppLockResourceFactory.MerchantAccountOwnerSet(accountId);
+        var l5Resource = AppLockResourceFactory.StoreMembership(staffSm.Id);
+        var dbName = new SqlConnectionStringBuilder(database.TargetConnectionString).InitialCatalog;
 
-        // Hold L2 Shared (exact mode acquired by StoreMembershipService mutations).
-        await using var barrierConn = new SqlConnection(database.TargetConnectionString);
-        await barrierConn.OpenAsync();
-        await using var barrierTx = (SqlTransaction)await barrierConn.BeginTransactionAsync(IsolationLevel.ReadCommitted);
-        await AcquireBarrierLockAsync(barrierConn, barrierTx, l2Resource, "Shared");
-        await WaitForAppLockStateAsync(database.TargetConnectionString, l2Resource, "S", "GRANT");
+        // Pause the REAL mutation strictly BELOW L2 using an external L5 Exclusive barrier.
+        await using var barrier = await AcquireExternalAppLockAsync(database.TargetConnectionString, l5Resource, "Exclusive");
+        using var observer = new SqlClientAppLockObserver(dbName);
 
-        // Start real DeactivateMerchantOwnerAsync on a separate scope; it must WAIT on L2 Exclusive.
+        var mutConnReady = new TaskCompletionSource<(int Spid, Guid ClientId)>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var mutationTask = Task.Run(async () =>
+        {
+            await using var mutDb = CreateDbContext(database.TargetConnectionString);
+            await mutDb.Database.OpenConnectionAsync();
+            var sqlConn = (SqlConnection)mutDb.Database.GetDbConnection();
+            mutConnReady.SetResult((sqlConn.ServerProcessId, sqlConn.ClientConnectionId));
+            var svc = new StoreMembershipService(mutDb, TimeProvider.System, TestCurrentActorAccessor.ForUser(targetMgrId));
+            return await svc.SuspendAsync(staffSm.Id, targetMgrId, "L2MutationWinsSuspend", CancellationToken.None);
+        });
+
+        var (mutSpid, mutClientId) = await mutConnReady.Task;
+        Assert.NotEqual(barrier.ServerProcessId, mutSpid);
+        Assert.NotEqual(barrier.ClientConnectionId, mutClientId);
+
+        // Proof 1 & 2: REAL mutation holds L2 Shared (GRANT) and waits on L5 Exclusive blocked by barrier.
+        var l2Desc = await WaitForExactSessionAppLockGrantAsync(database.TargetConnectionString, l2Resource, mutSpid, "S");
+        _ = await WaitForExactSessionAppLockWaiterAsync(database.TargetConnectionString, l5Resource, mutSpid, "X", barrier.ServerProcessId);
+
+        // Start REAL DeactivateMerchantOwnerAsync on a separate scope; it must WAIT on L2 Exclusive behind mutSpid.
+        var deactConnReady = new TaskCompletionSource<(int Spid, Guid ClientId)>(TaskCreationOptions.RunContinuationsAsynchronously);
         var deactivateTask = Task.Run(async () =>
         {
             await using var deactScope = factory.Services.CreateAsyncScope();
+            var deactDb = deactScope.ServiceProvider.GetRequiredService<RetailFlowDbContext>();
+            await deactDb.Database.OpenConnectionAsync();
+            var sqlConn = (SqlConnection)deactDb.Database.GetDbConnection();
+            deactConnReady.SetResult((sqlConn.ServerProcessId, sqlConn.ClientConnectionId));
             var paAuth = ActivatorUtilities.CreateInstance<AuthService>(
                 deactScope.ServiceProvider,
                 TestCurrentActorAccessor.ForPlatformAdmin(paId));
@@ -427,18 +538,53 @@ public sealed class PortalF02ActiveActorAuthorizationTests
                 paId,
                 "pa@f02l2mw.test",
                 CancellationToken.None,
-                reason: "L2MutationWinsTest");
+                reason: "L2MutationWinsDeactivate");
         });
 
-        await WaitForAppLockStateAsync(database.TargetConnectionString, l2Resource, "X", "WAIT");
+        var (deactSpid, deactClientId) = await deactConnReady.Task;
+        Assert.NotEqual(barrier.ServerProcessId, deactSpid);
+        Assert.NotEqual(mutSpid, deactSpid);
+        Assert.NotEqual(barrier.ClientConnectionId, deactClientId);
+        Assert.NotEqual(mutClientId, deactClientId);
+
+        // Proof 3: REAL deactivation waits on L2 Exclusive directly blocked by mutSpid with EXACT hash match.
+        _ = await WaitForExactSessionAppLockWaiterAsync(
+            database.TargetConnectionString,
+            l2Resource,
+            deactSpid,
+            "X",
+            mutSpid,
+            expectedResourceDescription: l2Desc);
+
+        Assert.False(mutationTask.IsCompleted);
         Assert.False(deactivateTask.IsCompleted);
 
-        // Release L2 Shared -> deactivation completes afterward.
-        await barrierTx.CommitAsync();
-        var status = await deactivateTask;
-        Assert.Equal(AccountGovernanceStatus.Succeeded, status);
+        // Release L5 -> mutation commits Suspend first, releases L2 Shared, then deactivation commits.
+        await barrier.CommitAsync();
+        var mutResult = await mutationTask;
+        var deactStatus = await deactivateTask;
+
+        Assert.True(mutResult.Succeeded, $"{mutResult.ErrorCode}: {mutResult.ErrorMessage}");
+        Assert.Equal(MembershipStatus.Suspended, mutResult.Value!.Status);
+        Assert.Equal(AccountGovernanceStatus.Succeeded, deactStatus);
+
+        var mutL2 = Assert.Single(observer.Events, e =>
+            e.ServerProcessId == mutSpid
+            && e.ConnectionClientId == mutClientId
+            && e.Resource == l2Resource);
+        Assert.Equal("Shared", mutL2.Mode);
+        Assert.True(mutL2.Completed && mutL2.ReturnCode is >= 0, $"Mutation L2 lock failed: Completed={mutL2.Completed}, ReturnCode={mutL2.ReturnCode}");
+
+        var deactL2 = Assert.Single(observer.Events, e =>
+            e.ServerProcessId == deactSpid
+            && e.ConnectionClientId == deactClientId
+            && e.Resource == l2Resource);
+        Assert.Equal("Exclusive", deactL2.Mode);
+        Assert.True(deactL2.Completed && deactL2.ReturnCode is >= 0, $"Deactivation L2 lock failed: Completed={deactL2.Completed}, ReturnCode={deactL2.ReturnCode}");
 
         await using var verifyDb = CreateDbContext(database.TargetConnectionString);
+        Assert.Equal(MembershipStatus.Suspended, (await verifyDb.StoreMemberships.AsNoTracking().SingleAsync(s => s.Id == staffSm.Id)).Status);
+        Assert.Equal(initialAuditCount + 1, await verifyDb.MembershipAuditLogs.AsNoTracking().CountAsync());
         Assert.False((await verifyDb.Users.AsNoTracking().SingleAsync(u => u.Id == targetMgrId)).IsActive);
     }
 
@@ -446,55 +592,119 @@ public sealed class PortalF02ActiveActorAuthorizationTests
     public async Task L2_DeactivationWins_MutationWaitsOnShared_ThenRejectsInactiveActor()
     {
         await using var database = await DisposableSqlTestDatabase.CreateAsync();
-        Guid accountId, store1Id, mgrUserId;
-        StoreMembership staffSm;
-
-        await using (var db = CreateDbContext(database.TargetConnectionString))
+        await using (var initDb = CreateDbContext(database.TargetConnectionString))
         {
-            await db.Database.MigrateAsync();
+            await initDb.Database.MigrateAsync();
+        }
+
+        Guid accountId, store1Id, targetMgrId, paId;
+        StoreMembership staffSm;
+        await using var factory = CreateFactory(database.TargetConnectionString);
+        await using (var scope = factory.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<RetailFlowDbContext>();
+            var auth = scope.ServiceProvider.GetRequiredService<IAuthService>();
             (accountId, store1Id, _, _) = await SeedAccountAndTwoStoresAsync(db, "f02-l2dw");
-            var (mUserId, mParentId) = await SeedStoreScopedUserWithParentAsync(db, accountId, store1Id, "mgr@f02l2dw.test", IdentityCategory.StoreManager, isActive: true);
-            mgrUserId = mUserId;
-            _ = await SeedStoreMembershipAsync(db, accountId, store1Id, mParentId, StoreMembershipRole.StoreManager);
+            _ = await SeedFoundingOwnerAsync(db, accountId, "fo@f02l2dw.test");
+            var mgrDto = await TestIdentityProvisioner.CreateMerchantOwnerAsync(scope.ServiceProvider, store1Id, new CreateMerchantUserCommand("mgr@f02l2dw.test", "Mgr", Password), CancellationToken.None);
+            _ = await TestIdentityProvisioner.CreateMerchantOwnerAsync(scope.ServiceProvider, store1Id, new CreateMerchantUserCommand("mgr2@f02l2dw.test", "Mgr2", Password), CancellationToken.None);
             var (_, staffParentId) = await SeedStoreScopedUserWithParentAsync(db, accountId, store1Id, "staff@f02l2dw.test", IdentityCategory.StoreStaff, isActive: true);
             staffSm = await SeedStoreMembershipAsync(db, accountId, store1Id, staffParentId, StoreMembershipRole.StoreStaff, MembershipStatus.Active);
+            targetMgrId = mgrDto.UserId;
+            paId = (await auth.EnsurePlatformAdminAsync("pa@f02l2dw.test", "PA", Password, CancellationToken.None))!.Value;
         }
 
         var l2Resource = AppLockResourceFactory.MerchantAccountOwnerSet(accountId);
+        var l6Resource = AppLockResourceFactory.UserSession(targetMgrId);
+        var dbName = new SqlConnectionStringBuilder(database.TargetConnectionString).InitialCatalog;
 
-        // Hold L2 Exclusive (exact mode acquired by DeactivateMerchantOwnerAsync).
-        await using var barrierConn = new SqlConnection(database.TargetConnectionString);
-        await barrierConn.OpenAsync();
-        await using var barrierTx = (SqlTransaction)await barrierConn.BeginTransactionAsync(IsolationLevel.ReadCommitted);
-        await AcquireBarrierLockAsync(barrierConn, barrierTx, l2Resource, "Exclusive");
-        await WaitForAppLockStateAsync(database.TargetConnectionString, l2Resource, "X", "GRANT");
+        // Pause the REAL deactivation strictly BELOW L2 using an external L6 Exclusive barrier.
+        await using var barrier = await AcquireExternalAppLockAsync(database.TargetConnectionString, l6Resource, "Exclusive");
+        using var observer = new SqlClientAppLockObserver(dbName);
 
-        // Start real StoreMembershipService.SuspendAsync; it must WAIT on L2 Shared.
+        var deactConnReady = new TaskCompletionSource<(int Spid, Guid ClientId)>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var deactivateTask = Task.Run(async () =>
+        {
+            await using var deactScope = factory.Services.CreateAsyncScope();
+            var deactDb = deactScope.ServiceProvider.GetRequiredService<RetailFlowDbContext>();
+            await deactDb.Database.OpenConnectionAsync();
+            var sqlConn = (SqlConnection)deactDb.Database.GetDbConnection();
+            deactConnReady.SetResult((sqlConn.ServerProcessId, sqlConn.ClientConnectionId));
+            var paAuth = ActivatorUtilities.CreateInstance<AuthService>(
+                deactScope.ServiceProvider,
+                TestCurrentActorAccessor.ForPlatformAdmin(paId));
+            return await paAuth.DeactivateMerchantOwnerAsync(
+                store1Id,
+                targetMgrId,
+                paId,
+                "pa@f02l2dw.test",
+                CancellationToken.None,
+                reason: "L2DeactivationWinsDeactivate");
+        });
+
+        var (deactSpid, deactClientId) = await deactConnReady.Task;
+        Assert.NotEqual(barrier.ServerProcessId, deactSpid);
+        Assert.NotEqual(barrier.ClientConnectionId, deactClientId);
+
+        // Proof 1 & 2: REAL deactivation holds L2 Exclusive (GRANT) and waits on L6 Exclusive blocked by barrier.
+        var l2Desc = await WaitForExactSessionAppLockGrantAsync(database.TargetConnectionString, l2Resource, deactSpid, "X");
+        _ = await WaitForExactSessionAppLockWaiterAsync(database.TargetConnectionString, l6Resource, deactSpid, "X", barrier.ServerProcessId);
+
+        // Start REAL StoreMembershipService.SuspendAsync; it must WAIT on L2 Shared behind deactSpid.
+        var mutConnReady = new TaskCompletionSource<(int Spid, Guid ClientId)>(TaskCreationOptions.RunContinuationsAsynchronously);
         var mutationTask = Task.Run(async () =>
         {
             await using var mutDb = CreateDbContext(database.TargetConnectionString);
-            var svc = new StoreMembershipService(mutDb, TimeProvider.System, TestCurrentActorAccessor.ForUser(mgrUserId));
-            return await svc.SuspendAsync(staffSm.Id, mgrUserId, "RaceSuspend", CancellationToken.None);
+            await mutDb.Database.OpenConnectionAsync();
+            var sqlConn = (SqlConnection)mutDb.Database.GetDbConnection();
+            mutConnReady.SetResult((sqlConn.ServerProcessId, sqlConn.ClientConnectionId));
+            var svc = new StoreMembershipService(mutDb, TimeProvider.System, TestCurrentActorAccessor.ForUser(targetMgrId));
+            return await svc.SuspendAsync(staffSm.Id, targetMgrId, "RaceSuspend", CancellationToken.None);
         });
 
-        await WaitForAppLockStateAsync(database.TargetConnectionString, l2Resource, "S", "WAIT");
+        var (mutSpid, mutClientId) = await mutConnReady.Task;
+        Assert.NotEqual(barrier.ServerProcessId, mutSpid);
+        Assert.NotEqual(deactSpid, mutSpid);
+        Assert.NotEqual(barrier.ClientConnectionId, mutClientId);
+        Assert.NotEqual(deactClientId, mutClientId);
+
+        // Proof 3: REAL mutation waits on L2 Shared directly blocked by deactSpid with EXACT hash match.
+        _ = await WaitForExactSessionAppLockWaiterAsync(
+            database.TargetConnectionString,
+            l2Resource,
+            mutSpid,
+            "S",
+            deactSpid,
+            expectedResourceDescription: l2Desc);
+
+        Assert.False(deactivateTask.IsCompleted);
         Assert.False(mutationTask.IsCompleted);
 
-        // Deactivate actor inside the barrier transaction and COMMIT.
-        await using (var cmd = barrierConn.CreateCommand())
-        {
-            cmd.Transaction = barrierTx;
-            cmd.CommandText = "UPDATE [dbo].[AspNetUsers] SET [IsActive] = 0 WHERE [Id] = @id;";
-            cmd.Parameters.AddWithValue("@id", mgrUserId);
-            Assert.Equal(1, await cmd.ExecuteNonQueryAsync());
-        }
-        await barrierTx.CommitAsync();
+        // Release L6 -> deactivation commits IsActive=false first, then mutation reads false and rejects.
+        await barrier.CommitAsync();
+        var deactStatus = await deactivateTask;
+        var mutResult = await mutationTask;
 
-        var result = await mutationTask;
-        Assert.False(result.Succeeded);
-        Assert.Equal("Forbidden", result.ErrorCode);
+        Assert.Equal(AccountGovernanceStatus.Succeeded, deactStatus);
+        Assert.False(mutResult.Succeeded);
+        Assert.Equal("Forbidden", mutResult.ErrorCode);
+
+        var deactL2 = Assert.Single(observer.Events, e =>
+            e.ServerProcessId == deactSpid
+            && e.ConnectionClientId == deactClientId
+            && e.Resource == l2Resource);
+        Assert.Equal("Exclusive", deactL2.Mode);
+        Assert.True(deactL2.Completed && deactL2.ReturnCode is >= 0, $"Deactivation L2 lock failed: Completed={deactL2.Completed}, ReturnCode={deactL2.ReturnCode}");
+
+        var mutL2 = Assert.Single(observer.Events, e =>
+            e.ServerProcessId == mutSpid
+            && e.ConnectionClientId == mutClientId
+            && e.Resource == l2Resource);
+        Assert.Equal("Shared", mutL2.Mode);
+        Assert.True(mutL2.Completed && mutL2.ReturnCode is >= 0, $"Mutation L2 lock failed: Completed={mutL2.Completed}, ReturnCode={mutL2.ReturnCode}");
 
         await using var verifyDb = CreateDbContext(database.TargetConnectionString);
+        Assert.False((await verifyDb.Users.AsNoTracking().SingleAsync(u => u.Id == targetMgrId)).IsActive);
         Assert.Equal(MembershipStatus.Active, (await verifyDb.StoreMemberships.AsNoTracking().SingleAsync(s => s.Id == staffSm.Id)).Status);
         Assert.Equal(0, await verifyDb.MembershipAuditLogs.AsNoTracking().CountAsync(a => a.StoreMembershipId == staffSm.Id));
     }
@@ -545,5 +755,132 @@ public sealed class PortalF02ActiveActorAuthorizationTests
 
         await using var verifyDb = CreateDbContext(database.TargetConnectionString);
         Assert.False(await verifyDb.StoreMemberships.AsNoTracking().AnyAsync(s => s.StoreId == store1Id && s.MerchantAccountMembershipId == staffParentId));
+    }
+
+    private sealed class CapturedAppLockEvent(
+        int serverProcessId,
+        Guid connectionClientId,
+        string resource,
+        string mode)
+    {
+        public int ServerProcessId { get; } = serverProcessId;
+        public Guid ConnectionClientId { get; } = connectionClientId;
+        public string Resource { get; } = resource;
+        public string Mode { get; } = mode;
+        public bool Completed { get; set; }
+        public int? ReturnCode { get; set; }
+    }
+
+    private sealed class SqlClientAppLockObserver : IObserver<DiagnosticListener>, IObserver<KeyValuePair<string, object?>>, IDisposable
+    {
+        private readonly string _databaseName;
+        private readonly IDisposable _allListenersSubscription;
+        private readonly ConcurrentQueue<IDisposable> _listenerSubscriptions = new();
+        private readonly ConcurrentQueue<CapturedAppLockEvent> _events = new();
+        private readonly ConcurrentDictionary<Guid, CapturedAppLockEvent> _inFlight = new();
+
+        public SqlClientAppLockObserver(string databaseName)
+        {
+            _databaseName = databaseName;
+            _allListenersSubscription = DiagnosticListener.AllListeners.Subscribe(this);
+        }
+
+        public IReadOnlyList<CapturedAppLockEvent> Events => _events.ToArray();
+
+        public void OnNext(DiagnosticListener listener)
+        {
+            if (string.Equals(listener.Name, "SqlClientDiagnosticListener", StringComparison.Ordinal))
+            {
+                _listenerSubscriptions.Enqueue(listener.Subscribe(this));
+            }
+        }
+
+        public void OnNext(KeyValuePair<string, object?> pair)
+        {
+            if (pair.Value is null)
+            {
+                return;
+            }
+
+            if (pair.Key == "Microsoft.Data.SqlClient.WriteCommandBefore")
+            {
+                var cmd = pair.Value.GetType().GetProperty("Command")?.GetValue(pair.Value) as SqlCommand;
+                if (cmd is null || !string.Equals(cmd.Connection?.Database, _databaseName, StringComparison.OrdinalIgnoreCase))
+                {
+                    return;
+                }
+
+                if (!cmd.CommandText.Contains("sp_getapplock", StringComparison.OrdinalIgnoreCase))
+                {
+                    return;
+                }
+
+                var opId = pair.Value.GetType().GetProperty("OperationId")?.GetValue(pair.Value) is Guid g ? g : Guid.Empty;
+                var resource = cmd.Parameters.Contains("@Resource") ? cmd.Parameters["@Resource"]?.Value?.ToString() ?? string.Empty : string.Empty;
+                var mode = cmd.Parameters.Contains("@LockMode") ? cmd.Parameters["@LockMode"]?.Value?.ToString() ?? string.Empty : string.Empty;
+                if (opId != Guid.Empty && !string.IsNullOrEmpty(resource))
+                {
+                    var ev = new CapturedAppLockEvent(
+                        cmd.Connection!.ServerProcessId,
+                        cmd.Connection!.ClientConnectionId,
+                        resource,
+                        mode);
+                    _inFlight[opId] = ev;
+                    _events.Enqueue(ev);
+                }
+            }
+            else if (pair.Key == "Microsoft.Data.SqlClient.WriteCommandAfter")
+            {
+                var opId = pair.Value.GetType().GetProperty("OperationId")?.GetValue(pair.Value) is Guid g ? g : Guid.Empty;
+                if (opId != Guid.Empty && _inFlight.TryRemove(opId, out var ev))
+                {
+                    var cmd = pair.Value.GetType().GetProperty("Command")?.GetValue(pair.Value) as SqlCommand;
+                    ev.Completed = true;
+                    if (cmd is not null && cmd.Parameters.Contains("@ReturnCode") && cmd.Parameters["@ReturnCode"]?.Value is int rc)
+                    {
+                        ev.ReturnCode = rc;
+                    }
+                }
+            }
+        }
+
+        public void OnError(Exception error) { }
+        public void OnCompleted() { }
+
+        public void Dispose()
+        {
+            _allListenersSubscription.Dispose();
+            while (_listenerSubscriptions.TryDequeue(out var sub))
+            {
+                sub.Dispose();
+            }
+        }
+    }
+
+    private sealed class ExternalAppLockBarrier(
+        SqlConnection connection,
+        SqlTransaction transaction) : IAsyncDisposable
+    {
+        private bool _completed;
+
+        public int ServerProcessId => connection.ServerProcessId;
+        public Guid ClientConnectionId => connection.ClientConnectionId;
+
+        public async Task CommitAsync()
+        {
+            await transaction.CommitAsync();
+            _completed = true;
+        }
+
+        public async ValueTask DisposeAsync()
+        {
+            if (!_completed)
+            {
+                try { await transaction.RollbackAsync(); } catch { }
+            }
+
+            await transaction.DisposeAsync();
+            await connection.DisposeAsync();
+        }
     }
 }
