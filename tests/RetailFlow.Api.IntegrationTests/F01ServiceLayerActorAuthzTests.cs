@@ -1,3 +1,4 @@
+using RetailFlow.Api.IntegrationTests.Helpers;
 using Microsoft.EntityFrameworkCore;
 
 using RetailFlow.Application.Identity;
@@ -68,7 +69,7 @@ public sealed class F01ServiceLayerActorAuthzTests
     [Fact]
     public async Task MerchantMembershipService_FailsClosed_WithoutAuthenticatedActor_Or_SpoofedActor()
     {
-        await using var database = await DisposableSqlTestDatabase.CreateAsync();
+        await using var database = await MigratedSqlTestDatabaseTemplate.CreateRestoredOrEmptyAsync();
         await using var db = CreateDbContext(database.TargetConnectionString);
         await db.Database.MigrateAsync();
 
@@ -151,7 +152,7 @@ public sealed class F01ServiceLayerActorAuthzTests
     [Fact]
     public async Task StoreMembershipService_Enforces_StoreStaffOnly_NoSelfGrant_And_ExactStoreManager()
     {
-        await using var database = await DisposableSqlTestDatabase.CreateAsync();
+        await using var database = await MigratedSqlTestDatabaseTemplate.CreateRestoredOrEmptyAsync();
         await using var db = CreateDbContext(database.TargetConnectionString);
         await db.Database.MigrateAsync();
 
@@ -210,7 +211,7 @@ public sealed class F01ServiceLayerActorAuthzTests
     [Fact]
     public async Task StoreMembershipService_Blocks_PeerStoreManager_And_SelfTarget_WithoutAuditOrStateChange()
     {
-        await using var database = await DisposableSqlTestDatabase.CreateAsync();
+        await using var database = await MigratedSqlTestDatabaseTemplate.CreateRestoredOrEmptyAsync();
         await using var db = CreateDbContext(database.TargetConnectionString);
         await db.Database.MigrateAsync();
 
@@ -277,7 +278,7 @@ public sealed class F01ServiceLayerActorAuthzTests
     [Fact]
     public async Task LockedSystemProvisioning_FailsClosed_WithoutRequiredAppLocks_H02()
     {
-        await using var database = await DisposableSqlTestDatabase.CreateAsync();
+        await using var database = await MigratedSqlTestDatabaseTemplate.CreateRestoredOrEmptyAsync();
         await using var db = CreateDbContext(database.TargetConnectionString);
         await db.Database.MigrateAsync();
 
@@ -322,7 +323,7 @@ public sealed class F01ServiceLayerActorAuthzTests
     [Fact]
     public async Task StoreMembershipService_ConcurrentFoRevoke_Vs_StoreManagerStaffAssign_SerializesWithoutDeadlock_H03()
     {
-        await using var database = await DisposableSqlTestDatabase.CreateAsync();
+        await using var database = await MigratedSqlTestDatabaseTemplate.CreateRestoredOrEmptyAsync();
         await using var dbSetup = CreateDbContext(database.TargetConnectionString);
         await dbSetup.Database.MigrateAsync();
 

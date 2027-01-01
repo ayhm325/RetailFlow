@@ -114,7 +114,7 @@ public sealed class F01b09DirectStaffApiTests
     [Fact]
     public async Task DirectStoreStaffApi_EnforcesEligibility_IA10_IA11_And_IA13_MerchantOwnerIsolation()
     {
-        await using var database = await DisposableSqlTestDatabase.CreateAsync();
+        await using var database = await MigratedSqlTestDatabaseTemplate.CreateRestoredOrEmptyAsync();
         await using (var initDb = CreateDbContext(database.TargetConnectionString))
         {
             await initDb.Database.MigrateAsync();
@@ -196,7 +196,7 @@ public sealed class F01b09DirectStaffApiTests
     [Fact]
     public async Task MerchantAccountMembershipEmailBranch_ResolvesUniquely_And_RejectsAmbiguityAcrossTwoStores()
     {
-        await using var database = await DisposableSqlTestDatabase.CreateAsync();
+        await using var database = await MigratedSqlTestDatabaseTemplate.CreateRestoredOrEmptyAsync();
         await using (var initDb = CreateDbContext(database.TargetConnectionString))
         {
             await initDb.Database.MigrateAsync();
@@ -273,7 +273,7 @@ public sealed class F01b09DirectStaffApiTests
     [Fact]
     public async Task DirectStoreStaffAdd_Vs_StoreSuspension_SerializesOnStoreLifecycleAppLock_AndFailsClosed()
     {
-        await using var database = await DisposableSqlTestDatabase.CreateAsync();
+        await using var database = await MigratedSqlTestDatabaseTemplate.CreateRestoredOrEmptyAsync();
         await using (var initDb = CreateDbContext(database.TargetConnectionString))
         {
             await initDb.Database.MigrateAsync();
@@ -367,7 +367,7 @@ public sealed class F01b09DirectStaffApiTests
     [Fact]
     public async Task DisabledFoundingOwner_RejectedByHttp_AuthorizationCache_And_GovernanceContext()
     {
-        await using var database = await DisposableSqlTestDatabase.CreateAsync();
+        await using var database = await MigratedSqlTestDatabaseTemplate.CreateRestoredOrEmptyAsync();
         await using (var initDb = CreateDbContext(database.TargetConnectionString))
         {
             await initDb.Database.MigrateAsync();

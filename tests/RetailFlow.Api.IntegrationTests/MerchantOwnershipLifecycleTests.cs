@@ -39,7 +39,7 @@ public sealed class MerchantOwnershipLifecycleTests
     [Fact]
     public async Task D02_LastActiveOwnerProtection_SerializesConcurrentDeactivationsViaAppLock()
     {
-        await using var testDb = await DisposableSqlTestDatabase.CreateAsync();
+        await using var testDb = await MigratedSqlTestDatabaseTemplate.CreateRestoredOrEmptyAsync();
         await using var factory = CreateDevelopmentFactory(testDb.TargetConnectionString);
 
         Guid storeId;
@@ -104,7 +104,7 @@ public sealed class MerchantOwnershipLifecycleTests
     [Fact]
     public async Task D03_TemporaryVsSecuritySuspension_PreservesOrRevokesInvitationsAndCustomerTickets()
     {
-        await using var testDb = await DisposableSqlTestDatabase.CreateAsync();
+        await using var testDb = await MigratedSqlTestDatabaseTemplate.CreateRestoredOrEmptyAsync();
         await using var factory = CreateDevelopmentFactory(testDb.TargetConnectionString);
 
         var adminId = Guid.NewGuid();
@@ -197,7 +197,7 @@ public sealed class MerchantOwnershipLifecycleTests
     [Fact]
     public async Task D04_FreshTotpVerification_EnforcesEnrollmentReplayAndCrossStoreIsolation()
     {
-        await using var testDb = await DisposableSqlTestDatabase.CreateAsync();
+        await using var testDb = await MigratedSqlTestDatabaseTemplate.CreateRestoredOrEmptyAsync();
         await using var factory = CreateDevelopmentFactory(testDb.TargetConnectionString);
 
         await using var scope = factory.Services.CreateAsyncScope();
@@ -255,7 +255,7 @@ public sealed class MerchantOwnershipLifecycleTests
     public async Task D05_LegacyDirectMerchantOwnerEndpoint_Returns410NoStore_EvenWhenLegacyFlagEnabled()
     {
         var environment = "Development";
-        await using var testDb = await DisposableSqlTestDatabase.CreateAsync();
+        await using var testDb = await MigratedSqlTestDatabaseTemplate.CreateRestoredOrEmptyAsync();
         await using var factory = new WebApplicationFactory<Program>().WithWebHostBuilder(builder =>
         {
             builder.UseEnvironment(environment);
@@ -310,7 +310,7 @@ public sealed class MerchantOwnershipLifecycleTests
     [Fact]
     public async Task RF14_StoreLifecycleLock_SerializesSuspendReactivateAndResend_PreservingValidOrdering()
     {
-        await using var testDb = await DisposableSqlTestDatabase.CreateAsync();
+        await using var testDb = await MigratedSqlTestDatabaseTemplate.CreateRestoredOrEmptyAsync();
         await using var factory = CreateDevelopmentFactory(testDb.TargetConnectionString);
 
         var adminId = Guid.NewGuid();
@@ -454,7 +454,7 @@ public sealed class MerchantOwnershipLifecycleTests
     [Fact]
     public async Task RF14_LockTimeout_FailsClosed_WithoutPartialStoreOrAuditState()
     {
-        await using var testDb = await DisposableSqlTestDatabase.CreateAsync();
+        await using var testDb = await MigratedSqlTestDatabaseTemplate.CreateRestoredOrEmptyAsync();
         await using var factory = CreateDevelopmentFactory(testDb.TargetConnectionString);
 
         var adminId = Guid.NewGuid();
@@ -503,7 +503,7 @@ public sealed class MerchantOwnershipLifecycleTests
     [Fact]
     public async Task RF15_SecuritySuspension_Vs_AcceptMerchantInvitation_PreventsStaleAcceptance()
     {
-        await using var testDb = await DisposableSqlTestDatabase.CreateAsync();
+        await using var testDb = await MigratedSqlTestDatabaseTemplate.CreateRestoredOrEmptyAsync();
         await using var factory = CreateDevelopmentFactory(testDb.TargetConnectionString);
 
         var adminId = Guid.NewGuid();
@@ -598,7 +598,7 @@ public sealed class MerchantOwnershipLifecycleTests
     [Fact]
     public async Task RFPostMerge02_AcceptVsResend_RejectsStaleTokenAndPreservesNewToken()
     {
-        await using var testDb = await DisposableSqlTestDatabase.CreateAsync();
+        await using var testDb = await MigratedSqlTestDatabaseTemplate.CreateRestoredOrEmptyAsync();
         await using var factory = CreateDevelopmentFactory(testDb.TargetConnectionString);
 
         Guid adminId;
@@ -749,7 +749,7 @@ public sealed class MerchantOwnershipLifecycleTests
     [Fact]
     public async Task RFPostMerge02_SecuritySuspension_Vs_CustomerSessionIssuance_BlocksStaleTicket()
     {
-        await using var testDb = await DisposableSqlTestDatabase.CreateAsync();
+        await using var testDb = await MigratedSqlTestDatabaseTemplate.CreateRestoredOrEmptyAsync();
         await using var factory = CreateDevelopmentFactory(testDb.TargetConnectionString);
 
         var adminId = Guid.NewGuid();

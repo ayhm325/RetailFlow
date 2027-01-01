@@ -32,7 +32,7 @@ public sealed class Remediation08Tests
     [Fact]
     public async Task D03_RetiredPoliciesRemoved_AndRoleMutationEndpointReturns410NoStore()
     {
-        await using var testDb = await DisposableSqlTestDatabase.CreateAsync();
+        await using var testDb = await MigratedSqlTestDatabaseTemplate.CreateRestoredOrEmptyAsync();
         await using var factory = CreateAuthorizedPlatformFactory(testDb.TargetConnectionString);
 
         // 1. Verify obsolete policies are NOT registered while PlatformAdmin IS registered
@@ -70,7 +70,7 @@ public sealed class Remediation08Tests
     [Fact]
     public async Task D04_AuditFailureRollsBackPlatformMutations_AndSuccessWritesAuditInSameTransaction()
     {
-        await using var testDb = await DisposableSqlTestDatabase.CreateAsync();
+        await using var testDb = await MigratedSqlTestDatabaseTemplate.CreateRestoredOrEmptyAsync();
         await using var db = CreateDbContext(testDb.TargetConnectionString);
         await db.Database.MigrateAsync();
 
@@ -148,7 +148,7 @@ public sealed class Remediation08Tests
     [Fact]
     public async Task D04_CreateMerchantOwnerAndRealSqlTriggerRollback_VerifyAtomicityOnFreshDbContext()
     {
-        await using var testDb = await DisposableSqlTestDatabase.CreateAsync();
+        await using var testDb = await MigratedSqlTestDatabaseTemplate.CreateRestoredOrEmptyAsync();
         await using var factory = new WebApplicationFactory<Program>().WithWebHostBuilder(builder =>
         {
             builder.UseEnvironment("Development");
@@ -285,7 +285,7 @@ END");
     [Fact]
     public async Task EO03b_ResolveValidMerchantChallenge_RestoresOrClearsScopeAccessor()
     {
-        await using var testDb = await DisposableSqlTestDatabase.CreateAsync();
+        await using var testDb = await MigratedSqlTestDatabaseTemplate.CreateRestoredOrEmptyAsync();
         await using var factory = new WebApplicationFactory<Program>().WithWebHostBuilder(builder =>
         {
             builder.UseEnvironment("Development");

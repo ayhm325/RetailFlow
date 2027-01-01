@@ -99,7 +99,7 @@ public sealed class Stage2AuthzRemediationPhase1Tests
     [Fact]
     public async Task SelfGrantOwnerStoreManagerAsync_IsBlocked_ForOrdinaryOwner()
     {
-        await using var database = await DisposableSqlTestDatabase.CreateAsync();
+        await using var database = await MigratedSqlTestDatabaseTemplate.CreateRestoredOrEmptyAsync();
         await using var db = CreateDbContext(database.TargetConnectionString);
         await db.Database.MigrateAsync();
 
@@ -121,7 +121,7 @@ public sealed class Stage2AuthzRemediationPhase1Tests
     [Fact]
     public async Task Invitation_Rejects_UnassignedStore_SelfInvite_StoreManagerGrant_And_RevokedReactivation()
     {
-        await using var database = await DisposableSqlTestDatabase.CreateAsync();
+        await using var database = await MigratedSqlTestDatabaseTemplate.CreateRestoredOrEmptyAsync();
         await using var db = CreateDbContext(database.TargetConnectionString);
         await db.Database.MigrateAsync();
 
@@ -193,7 +193,7 @@ public sealed class Stage2AuthzRemediationPhase1Tests
     [Fact]
     public async Task Invitation_NewUserAcceptsStoreInvite_And_InviterLosingStoreManagerAutoRevokes()
     {
-        await using var database = await DisposableSqlTestDatabase.CreateAsync();
+        await using var database = await MigratedSqlTestDatabaseTemplate.CreateRestoredOrEmptyAsync();
         await using var db = CreateDbContext(database.TargetConnectionString);
         await db.Database.MigrateAsync();
 
@@ -255,7 +255,7 @@ public sealed class Stage2AuthzRemediationPhase1Tests
     [Fact]
     public async Task Http_LegacyOwnerRoutes_And_A008_Reject_Unauthorized_Actors()
     {
-        await using var database = await DisposableSqlTestDatabase.CreateAsync();
+        await using var database = await MigratedSqlTestDatabaseTemplate.CreateRestoredOrEmptyAsync();
         await using (var db = CreateDbContext(database.TargetConnectionString))
         {
             await db.Database.MigrateAsync();
@@ -342,7 +342,7 @@ public sealed class Stage2AuthzRemediationPhase1Tests
     [Fact]
     public async Task Invitation_Covers_Suspended_WrongAccount_ParentLost_ResendRevokeScope_Duplicate_And_ConcurrentAccept()
     {
-        await using var database = await DisposableSqlTestDatabase.CreateAsync();
+        await using var database = await MigratedSqlTestDatabaseTemplate.CreateRestoredOrEmptyAsync();
         await using var db = CreateDbContext(database.TargetConnectionString);
         await db.Database.MigrateAsync();
 
@@ -482,7 +482,7 @@ public sealed class Stage2AuthzRemediationPhase1Tests
     [Fact]
     public async Task Invitation_Accept_NewAndExistingInvitees_EnforcesCanonicalLockOrder_And_ConcurrentDifferentInvitations()
     {
-        await using var database = await DisposableSqlTestDatabase.CreateAsync();
+        await using var database = await MigratedSqlTestDatabaseTemplate.CreateRestoredOrEmptyAsync();
         await using var db = CreateDbContext(database.TargetConnectionString);
         await db.Database.MigrateAsync();
 
@@ -581,7 +581,7 @@ public sealed class Stage2AuthzRemediationPhase1Tests
     [Fact]
     public async Task LockedContract_Enforces_Transaction_HeldAppLocks_DecoratedDI_And_Rejects_NonLockedWrapper()
     {
-        await using var database = await DisposableSqlTestDatabase.CreateAsync();
+        await using var database = await MigratedSqlTestDatabaseTemplate.CreateRestoredOrEmptyAsync();
         await using var db = CreateDbContext(database.TargetConnectionString);
         await db.Database.MigrateAsync();
 
@@ -705,7 +705,7 @@ public sealed class Stage2AuthzRemediationPhase1Tests
     [Fact]
     public async Task Invitation_ExistingInvitee_RoleUpgrade_L5BeforeL6_And_ConcurrentRevocation_AreSerialized()
     {
-        await using var database = await DisposableSqlTestDatabase.CreateAsync();
+        await using var database = await MigratedSqlTestDatabaseTemplate.CreateRestoredOrEmptyAsync();
         await using var db = CreateDbContext(database.TargetConnectionString);
         await db.Database.MigrateAsync();
 

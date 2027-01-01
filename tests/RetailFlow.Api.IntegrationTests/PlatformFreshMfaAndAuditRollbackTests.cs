@@ -162,7 +162,7 @@ public sealed class PlatformFreshMfaAndAuditRollbackTests
     [Fact]
     public async Task VerifyFreshTotpForPlatformOperationAsync_EnforcesScopeRoleMfaLockoutReplayAndAmbientSuppression()
     {
-        await using var database = await DisposableSqlTestDatabase.CreateAsync();
+        await using var database = await MigratedSqlTestDatabaseTemplate.CreateRestoredOrEmptyAsync();
         var fixedNow = new DateTimeOffset(2027, 1, 1, 12, 0, 0, TimeSpan.Zero);
         var timeProvider = new FixedTimeProvider(fixedNow);
 
@@ -236,7 +236,7 @@ public sealed class PlatformFreshMfaAndAuditRollbackTests
     [Fact]
     public async Task ReplaceFoundingOwner_WhenPlatformAuditFailsAfterSave_RollsBackAllStateIncludingAuditAndInvitations()
     {
-        await using var database = await DisposableSqlTestDatabase.CreateAsync();
+        await using var database = await MigratedSqlTestDatabaseTemplate.CreateRestoredOrEmptyAsync();
         await using var db = CreateDbContext(database.TargetConnectionString);
         await db.Database.MigrateAsync();
 

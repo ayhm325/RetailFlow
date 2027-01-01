@@ -157,7 +157,7 @@ public sealed class FoundingOwnerAuthorizationEnforcementTests
     [Fact]
     public async Task Service_FoundingOwnerProtected_AgainstDemoteSuspendRevoke_And_LegacyDeactivate()
     {
-        await using var database = await DisposableSqlTestDatabase.CreateAsync();
+        await using var database = await MigratedSqlTestDatabaseTemplate.CreateRestoredOrEmptyAsync();
         await using var db = CreateDbContext(database.TargetConnectionString);
         await db.Database.MigrateAsync();
 
@@ -204,7 +204,7 @@ public sealed class FoundingOwnerAuthorizationEnforcementTests
     [Fact]
     public async Task LegacyDeactivate_BlocksFoundingOwner_AndRejectsStoreManagerActor()
     {
-        await using var database = await DisposableSqlTestDatabase.CreateAsync();
+        await using var database = await MigratedSqlTestDatabaseTemplate.CreateRestoredOrEmptyAsync();
         await using (var db = CreateDbContext(database.TargetConnectionString))
         {
             await db.Database.MigrateAsync();
@@ -254,7 +254,7 @@ public sealed class FoundingOwnerAuthorizationEnforcementTests
     [Fact]
     public async Task Invitation_Governance_EnforcesFoundingOwner_NoSilentReactivation_And_CrossStoreAuthority()
     {
-        await using var database = await DisposableSqlTestDatabase.CreateAsync();
+        await using var database = await MigratedSqlTestDatabaseTemplate.CreateRestoredOrEmptyAsync();
         await using var db = CreateDbContext(database.TargetConnectionString);
         await db.Database.MigrateAsync();
 
@@ -393,7 +393,7 @@ public sealed class FoundingOwnerAuthorizationEnforcementTests
     [Fact]
     public async Task Http_FoundingOwner_Vs_StoreManager_And_NullDesignation_Matrix()
     {
-        await using var database = await DisposableSqlTestDatabase.CreateAsync();
+        await using var database = await MigratedSqlTestDatabaseTemplate.CreateRestoredOrEmptyAsync();
         await using (var db = CreateDbContext(database.TargetConnectionString))
         {
             await db.Database.MigrateAsync();
@@ -574,7 +574,7 @@ public sealed class FoundingOwnerAuthorizationEnforcementTests
     [Fact]
     public async Task SqlServer_Concurrent_FoundingOwnerReplace_And_OwnerInvitationAccept_SerializesUnderL2()
     {
-        await using var database = await DisposableSqlTestDatabase.CreateAsync();
+        await using var database = await MigratedSqlTestDatabaseTemplate.CreateRestoredOrEmptyAsync();
         await using var setupDb = CreateDbContext(database.TargetConnectionString);
         await setupDb.Database.MigrateAsync();
 
@@ -664,7 +664,7 @@ public sealed class FoundingOwnerAuthorizationEnforcementTests
     [Fact]
     public async Task LegacyAcceptMerchantInvitation_BlocksNonFoundingOwnerInviter_And_RevokesInvitation()
     {
-        await using var database = await DisposableSqlTestDatabase.CreateAsync();
+        await using var database = await MigratedSqlTestDatabaseTemplate.CreateRestoredOrEmptyAsync();
         await using (var db = CreateDbContext(database.TargetConnectionString))
         {
             await db.Database.MigrateAsync();
@@ -719,7 +719,7 @@ public sealed class FoundingOwnerAuthorizationEnforcementTests
     [Fact]
     public async Task Phase232_GlobalDeactivation_BlockedForMerchants_And_AccountRevocation_PreservesOtherAccountsAndGlobalLogin()
     {
-        await using var database = await DisposableSqlTestDatabase.CreateAsync();
+        await using var database = await MigratedSqlTestDatabaseTemplate.CreateRestoredOrEmptyAsync();
         await using (var db = CreateDbContext(database.TargetConnectionString))
         {
             await db.Database.MigrateAsync();

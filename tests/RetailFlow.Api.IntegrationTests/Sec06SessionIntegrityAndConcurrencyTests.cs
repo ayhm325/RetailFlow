@@ -1,3 +1,4 @@
+using RetailFlow.Api.IntegrationTests.Helpers;
 using System.Globalization;
 using System.Net;
 using System.Net.Http.Json;
@@ -763,7 +764,7 @@ public sealed class Sec06SessionIntegrityAndConcurrencyTests : IClassFixture<Cat
             // Use a concurrent renewal to bump RowVersion, then renew with RevokeOtherSessions on stale RowVersion?
             // Wait: in RenewTicketCoreAsync, single-query loads current RowVersion. Let's test StoreAsync with a colliding/too-long claim or DB trigger?
             // Better: verify with a disposable DB + SaveChangesInterceptor on RetailFlowDbContext that throws on SavingChangesAsync!
-            await using var disposableDb = await DisposableSqlTestDatabase.CreateAsync();
+            await using var disposableDb = await MigratedSqlTestDatabaseTemplate.CreateRestoredOrEmptyAsync();
             var services = new ServiceCollection();
             services.AddLogging();
             services.AddDataProtection().SetApplicationName("RetailFlow").UseEphemeralDataProtectionProvider();
@@ -1088,7 +1089,7 @@ public sealed class Sec06SessionIntegrityAndConcurrencyTests : IClassFixture<Cat
     private async Task<(DisposableSqlTestDatabase Db, ServiceProvider RootSp, ServiceProvider Store2Sp, ConcurrentRenewalBarrierInterceptor Barrier, Guid StoreId, Guid UserId, string Email)>
         CreateDeterministicConcurrencyHarnessAsync(MutableTimeProvider tp)
     {
-        var db = await DisposableSqlTestDatabase.CreateAsync();
+        var db = await MigratedSqlTestDatabaseTemplate.CreateRestoredOrEmptyAsync();
         var storeId = Guid.NewGuid();
         var userId = Guid.NewGuid();
         var email = "m01-conc@retailflow.test";

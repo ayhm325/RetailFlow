@@ -1,3 +1,4 @@
+using RetailFlow.Api.IntegrationTests.Helpers;
 using System.Data.Common;
 using System.Net;
 using System.Net.Http.Json;
@@ -358,7 +359,7 @@ public sealed class CartEtagCheckoutTests : IClassFixture<CatalogSqlTestFixture>
     [Fact]
     public async Task ScenarioD_CheckoutRollbackOnCartItemDeleteFailure_PreservesCartRowVersionAndItems()
     {
-        await using var tempDb = await DisposableSqlTestDatabase.CreateAsync();
+        await using var tempDb = await MigratedSqlTestDatabaseTemplate.CreateRestoredOrEmptyAsync();
         var connStr = tempDb.TargetConnectionString;
         var baseOptions = new DbContextOptionsBuilder<RetailFlowDbContext>().UseSqlServer(connStr).Options;
 
@@ -431,7 +432,7 @@ public sealed class CartEtagCheckoutTests : IClassFixture<CatalogSqlTestFixture>
     [Fact]
     public async Task ScenarioE_CheckoutRollbackAfterCartRowVersionUpdate_PreservesOriginalState()
     {
-        await using var tempDb = await DisposableSqlTestDatabase.CreateAsync();
+        await using var tempDb = await MigratedSqlTestDatabaseTemplate.CreateRestoredOrEmptyAsync();
         var connStr = tempDb.TargetConnectionString;
         var baseOptions = new DbContextOptionsBuilder<RetailFlowDbContext>().UseSqlServer(connStr).Options;
 
@@ -515,7 +516,7 @@ public sealed class CartEtagCheckoutTests : IClassFixture<CatalogSqlTestFixture>
     [Fact]
     public async Task ScenarioF_ConcurrentCartModificationDuringCheckout_ReturnsConcurrencyConflictAndPreservesState()
     {
-        await using var tempDb = await DisposableSqlTestDatabase.CreateAsync();
+        await using var tempDb = await MigratedSqlTestDatabaseTemplate.CreateRestoredOrEmptyAsync();
         var connStr = tempDb.TargetConnectionString;
         var baseOptions = new DbContextOptionsBuilder<RetailFlowDbContext>().UseSqlServer(connStr).Options;
 
@@ -601,7 +602,7 @@ public sealed class CartEtagCheckoutTests : IClassFixture<CatalogSqlTestFixture>
     [InlineData(true)]
     public async Task ScenarioG_ConcurrentCartItemModificationDuringCheckout_ReturnsConcurrencyConflictAndPreservesState(bool enableMars)
     {
-        await using var tempDb = await DisposableSqlTestDatabase.CreateAsync();
+        await using var tempDb = await MigratedSqlTestDatabaseTemplate.CreateRestoredOrEmptyAsync();
         var connBuilder = new SqlConnectionStringBuilder(tempDb.TargetConnectionString)
         {
             MultipleActiveResultSets = enableMars

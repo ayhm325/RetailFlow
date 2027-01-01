@@ -1,4 +1,6 @@
 import importlib.util
+import json
+import tempfile
 import unittest
 from pathlib import Path
 
@@ -25,25 +27,49 @@ The following Tests are available:
         self.assertEqual("RetailFlow.Tests.AlphaTests", PARTITION.class_name(tests[0]))
         self.assertNotEqual(tests[0], tests[1])
 
-    def test_partition_is_stable_and_keeps_each_class_together(self):
+    def test_partition_is_stable_and_keeps_each_class_together_for_three_and_eight_shards(self):
+        tests = [f"Tests.Class{i}Tests.Case1" for i in range(12)]
+        tests.extend(["Tests.Class0Tests.Case2", "Tests.Class0Tests.Case3"])
+
+        for shard_count in (3, 8):
+            first = PARTITION.make_partition(tests, shard_count=shard_count)
+            second = PARTITION.make_partition(tests, shard_count=shard_count)
+
+            self.assertEqual(first, second)
+            self.assertEqual(shard_count, len(first))
+            self.assertTrue(all(first))
+            all_classes = set().union(*first)
+            self.assertEqual({PARTITION.class_name(test) for test in tests}, all_classes)
+            self.assertEqual(sum(map(len, first)), len(all_classes))
+
+    def test_partition_balances_by_duration_weights(self):
         tests = [
-            "Tests.ATests.One",
-            "Tests.ATests.Two",
-            "Tests.BTests.One",
-            "Tests.CTests.One",
-            "Tests.DTests.One",
-            "Tests.ETests.One",
+            "Tests.SlowTests.One",
+            "Tests.FastATests.One",
+            "Tests.FastBTests.One",
+            "Tests.FastCTests.One",
         ]
+        weights = {
+            "Tests.SlowTests": 100.0,
+            "Tests.FastATests": 40.0,
+            "Tests.FastBTests": 35.0,
+            "Tests.FastCTests": 25.0,
+        }
 
-        first = PARTITION.make_partition(tests)
-        second = PARTITION.make_partition(tests)
+        partitions = PARTITION.make_partition(tests, shard_count=2, weights=weights)
 
-        self.assertEqual(first, second)
-        self.assertEqual(3, len(first))
-        self.assertTrue(all(first))
-        all_classes = set().union(*first)
-        self.assertEqual({PARTITION.class_name(test) for test in tests}, all_classes)
-        self.assertEqual(sum(map(len, first)), len(all_classes))
+        self.assertEqual({"Tests.SlowTests"}, partitions[0])
+        self.assertEqual({"Tests.FastATests", "Tests.FastBTests", "Tests.FastCTests"}, partitions[1])
+
+    def test_load_weights_reads_json_and_rejects_invalid_values(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "weights.json"
+            path.write_text(json.dumps({"Tests.ATests": 12.5}), encoding="utf-8")
+            self.assertEqual({"Tests.ATests": 12.5}, PARTITION.load_weights(str(path)))
+
+            path.write_text(json.dumps({"Tests.ATests": 0}), encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "Invalid weight entry"):
+                PARTITION.load_weights(str(path))
 
     def test_partition_verification_detects_missing_and_duplicate_cases(self):
         all_tests = ["Tests.ATests.One", "Tests.BTests.One", "Tests.CTests.One"]

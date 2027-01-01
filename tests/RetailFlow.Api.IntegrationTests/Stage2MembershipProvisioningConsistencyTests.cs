@@ -169,7 +169,7 @@ public sealed class Stage2MembershipProvisioningConsistencyTests : IClassFixture
     [Fact]
     public async Task SystemProvisioningActor_WhenTamperedActive_FailsClosed()
     {
-        await using var database = await DisposableSqlTestDatabase.CreateAsync();
+        await using var database = await MigratedSqlTestDatabaseTemplate.CreateRestoredOrEmptyAsync();
         await using var db = CreateDbContext(database.TargetConnectionString);
         await db.Database.MigrateAsync();
 
@@ -185,7 +185,7 @@ public sealed class Stage2MembershipProvisioningConsistencyTests : IClassFixture
     [Fact]
     public async Task TestMembershipSeedHelper_FailsFast_OnRevokedOrWrongRole_WithoutReactivating()
     {
-        await using var database = await DisposableSqlTestDatabase.CreateAsync();
+        await using var database = await MigratedSqlTestDatabaseTemplate.CreateRestoredOrEmptyAsync();
         await using var db = CreateDbContext(database.TargetConnectionString);
         await db.Database.MigrateAsync();
 
@@ -234,7 +234,7 @@ public sealed class Stage2MembershipProvisioningConsistencyTests : IClassFixture
     [Fact]
     public async Task Concurrent_OwnerCreate_And_OwnerRevoke_SerializeUnderCanonicalLocks_NoDeadlock()
     {
-        await using var database = await DisposableSqlTestDatabase.CreateAsync();
+        await using var database = await MigratedSqlTestDatabaseTemplate.CreateRestoredOrEmptyAsync();
         await using var dbSetup = CreateDbContext(database.TargetConnectionString);
         await dbSetup.Database.MigrateAsync();
 
@@ -316,7 +316,7 @@ public sealed class Stage2MembershipProvisioningConsistencyTests : IClassFixture
     [Fact]
     public async Task SystemProvisioningActor_EnsureExists_DoesNotFlushTrackedChanges_And_FailsClosedOnInteractiveTampering()
     {
-        await using var database = await DisposableSqlTestDatabase.CreateAsync();
+        await using var database = await MigratedSqlTestDatabaseTemplate.CreateRestoredOrEmptyAsync();
         await using var db = CreateDbContext(database.TargetConnectionString);
         await db.Database.MigrateAsync();
 

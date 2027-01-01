@@ -13,8 +13,14 @@ mkdir -p "$SSL_DIR"
 # Generate an ephemeral CA and a localhost server certificate so Microsoft.Data.SqlClient
 # validates both the trust chain and hostname (TrustServerCertificate=False) in CI.
 # Build the hardened SQL Server image when this isolated CI job has not built it yet.
-if [[ "$SQL_IMAGE" == retailflow-sqlserver:* ]] && ! docker image inspect "$SQL_IMAGE" >/dev/null 2>&1; then
-  docker build --pull -f deploy/Dockerfile.sqlserver -t "$SQL_IMAGE" .
+if ! docker image inspect "$SQL_IMAGE" >/dev/null 2>&1; then
+  if [[ "${SKIP_SQL_BUILD:-0}" == "1" ]]; then
+    echo "SQL Server image '$SQL_IMAGE' is missing and SKIP_SQL_BUILD=1." >&2
+    exit 1
+  fi
+  if [[ "$SQL_IMAGE" == retailflow-sqlserver:* ]]; then
+    docker build --pull -f deploy/Dockerfile.sqlserver -t "$SQL_IMAGE" .
+  fi
 fi
 
 openssl genrsa -out "$TLS_DIR/ca.key" 2048 >/dev/null 2>&1
@@ -64,18 +70,18 @@ docker run -d \
   -v "$SSL_DIR:/var/opt/mssql/sslcert:ro" \
   "$SQL_IMAGE"
 
-for i in $(seq 1 24); do
+for i in $(seq 1 120); do
   if [ "$(docker inspect -f '{{.State.Running}}' "$CONTAINER_NAME" 2>/dev/null || echo false)" != "true" ]; then
     echo "SQL Server ($CONTAINER_NAME) exited during startup."
     break
   fi
 
   if docker exec -e SSL_CERT_FILE=/var/opt/mssql/sslcert/ca.crt -e SQLCMDPASSWORD="$SA_PASSWORD" "$CONTAINER_NAME" \
-    /opt/mssql-tools18/bin/sqlcmd -S localhost -U sa -Nm -Q "IF EXISTS (SELECT 1 FROM sys.configurations WHERE name = N\u0027external scripts enabled\u0027 AND value_in_use <> 0) THROW 51000, N\u0027External scripts must remain disabled for RetailFlow SQL image\u0027, 1; SELECT 1;" >/dev/null 2>&1; then
+    /opt/mssql-tools18/bin/sqlcmd -S localhost -U sa -Nm -Q "IF EXISTS (SELECT 1 FROM sys.configurations WHERE name = N'external scripts enabled' AND value_in_use <> 0) THROW 51000, N'External scripts must remain disabled for RetailFlow SQL image', 1; SELECT 1;" >/dev/null 2>&1; then
     echo "SQL Server ($CONTAINER_NAME) is ready with strict TLS validation."
     exit 0
   fi
-  sleep 5
+  sleep 1
 done
 
 echo "SQL Server ($CONTAINER_NAME) failed to become ready. Recent container logs:"

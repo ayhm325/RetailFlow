@@ -1,3 +1,4 @@
+using RetailFlow.Api.IntegrationTests.Helpers;
 using System.Net.Http.Json;
 using System.Security.Claims;
 
@@ -113,7 +114,7 @@ public sealed class Stage2WorkPackages05To08Tests
     [Fact]
     public async Task WP0205_DualRoleInvitation_Create_Accept_NonDowngrading_And_DoubleAcceptConflict()
     {
-        await using var database = await DisposableSqlTestDatabase.CreateAsync();
+        await using var database = await MigratedSqlTestDatabaseTemplate.CreateRestoredOrEmptyAsync();
         await using var db = CreateDbContext(database.TargetConnectionString);
         await db.Database.MigrateAsync();
 
@@ -185,7 +186,7 @@ public sealed class Stage2WorkPackages05To08Tests
     [Fact]
     public async Task WP0205_IssuerRevocation_AutoRevokes_PendingInvitations_With_IssuerAuthorityLost()
     {
-        await using var database = await DisposableSqlTestDatabase.CreateAsync();
+        await using var database = await MigratedSqlTestDatabaseTemplate.CreateRestoredOrEmptyAsync();
         await using var db = CreateDbContext(database.TargetConnectionString);
         await db.Database.MigrateAsync();
 
@@ -236,7 +237,7 @@ public sealed class Stage2WorkPackages05To08Tests
     [Fact]
     public async Task WP0206_Handlers_Enforce_ActiveHierarchy_PlatformAdminDenied_And_CustomerOnlyDenied()
     {
-        await using var database = await DisposableSqlTestDatabase.CreateAsync();
+        await using var database = await MigratedSqlTestDatabaseTemplate.CreateRestoredOrEmptyAsync();
         await using var db = CreateDbContext(database.TargetConnectionString);
         await db.Database.MigrateAsync();
 
@@ -321,7 +322,7 @@ public sealed class Stage2WorkPackages05To08Tests
     [Fact]
     public async Task WP0207_UserSessionLock_Allows_ConcurrentShared_Locks()
     {
-        await using var database = await DisposableSqlTestDatabase.CreateAsync();
+        await using var database = await MigratedSqlTestDatabaseTemplate.CreateRestoredOrEmptyAsync();
         await using var db1 = CreateDbContext(database.TargetConnectionString);
         await using var db2 = CreateDbContext(database.TargetConnectionString);
         await db1.Database.MigrateAsync();
@@ -340,7 +341,7 @@ public sealed class Stage2WorkPackages05To08Tests
     [Fact]
     public async Task WP0208_NotificationOutbox_Filters_By_Active_StoreMemberships()
     {
-        await using var database = await DisposableSqlTestDatabase.CreateAsync();
+        await using var database = await MigratedSqlTestDatabaseTemplate.CreateRestoredOrEmptyAsync();
         await using var db = CreateDbContext(database.TargetConnectionString);
         await db.Database.MigrateAsync();
 
@@ -394,7 +395,7 @@ public sealed class Stage2WorkPackages05To08Tests
     [Fact]
     public async Task WP0205_Accept_Rejects_EmailMismatch_And_Revoke_Enforces_IssuerAuthority()
     {
-        await using var database = await DisposableSqlTestDatabase.CreateAsync();
+        await using var database = await MigratedSqlTestDatabaseTemplate.CreateRestoredOrEmptyAsync();
         await using var db = CreateDbContext(database.TargetConnectionString);
         await db.Database.MigrateAsync();
 
