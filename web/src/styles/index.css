@@ -15,6 +15,7 @@
 
 /* Platform Admin Console - scoped to html[data-console] and .rf-app-header--console. */
 @import "./features/platform-admin-console.css";
+@import "./features/console-shell.css";
 
 /* Clean universal storefront overrides — strictly scoped to .rf-app-shell--store-customer. */
 @import "./themes/storefront/clean-universal-storefront.css";

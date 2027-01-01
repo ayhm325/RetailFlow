@@ -1,25 +1,31 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { describe, expect, it, vi, beforeEach } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { AppPreferencesProvider } from '@/lib/i18n';
 import { companyApi } from '../api/company-api';
 import { CompanyDashboardPage } from './CompanyDashboardPage';
 
-vi.mock('@/components/effects/LiquidEther', () => ({
-  default: () => <div data-testid="liquid-ether-mock" />,
-}));
-
 vi.mock('../api/company-api', () => ({
   companyApi: {
     getOverview: vi.fn(),
+    listInvitations: vi.fn(),
     renameCompany: vi.fn(),
     createPendingStore: vi.fn(),
     appointOrReplaceStoreManager: vi.fn(),
+    inviteStoreManager: vi.fn(),
+    resendStoreManagerInvitation: vi.fn(),
+    revokeStoreManagerInvitation: vi.fn(),
+    createAccountInvitation: vi.fn(),
+    resendAccountInvitation: vi.fn(),
+    revokeAccountInvitation: vi.fn(),
+    revokeMembership: vi.fn(),
+    reactivateMembership: vi.fn(),
   },
 }));
 
 describe('CompanyDashboardPage', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    vi.mocked(companyApi.listInvitations).mockResolvedValue([]);
     vi.mocked(companyApi.getOverview).mockResolvedValue({
       account: {
         id: 'acct-12345678',
@@ -79,7 +85,7 @@ describe('CompanyDashboardPage', () => {
     expect(onNavigate).toHaveBeenCalledWith('/s/flagship/merchant/overview');
   });
 
-  it('renders Company hero and renames the company', async () => {
+  it('renders Company settings and renames the company', async () => {
     vi.mocked(companyApi.renameCompany).mockResolvedValueOnce({
       id: 'acct-12345678',
       name: 'ABC Trading Co.',
@@ -89,12 +95,16 @@ describe('CompanyDashboardPage', () => {
 
     render(
       <AppPreferencesProvider>
-        <CompanyDashboardPage merchantAccountId="acct-12345678" initialCompanyName="Company-DEFAULT" />
+        <CompanyDashboardPage
+          merchantAccountId="acct-12345678"
+          section="settings"
+          initialCompanyName="Company-DEFAULT"
+        />
       </AppPreferencesProvider>
     );
 
     await waitFor(() => {
-      expect(screen.getByRole('heading', { name: 'Company-DEFAULT' })).toBeInTheDocument();
+      expect(screen.getByDisplayValue('Company-DEFAULT')).toBeInTheDocument();
     });
 
     const input = screen.getByLabelText(/Company Name|اسم الشركة/);
@@ -104,10 +114,9 @@ describe('CompanyDashboardPage', () => {
     await waitFor(() => {
       expect(companyApi.renameCompany).toHaveBeenCalledWith('acct-12345678', 'ABC Trading Co.');
     });
-    expect(screen.getByRole('heading', { name: 'ABC Trading Co.' })).toBeInTheDocument();
   });
 
-  it('creates a new store starting in Pending Approval', async () => {
+  it('opens New Store sheet and creates a new store starting in Pending Approval', async () => {
     vi.mocked(companyApi.createPendingStore).mockResolvedValueOnce({
       id: 'store-1',
       merchantAccountId: 'acct-12345678',
@@ -120,7 +129,7 @@ describe('CompanyDashboardPage', () => {
 
     render(
       <AppPreferencesProvider>
-        <CompanyDashboardPage merchantAccountId="acct-12345678" />
+        <CompanyDashboardPage merchantAccountId="acct-12345678" section="stores" />
       </AppPreferencesProvider>
     );
 
@@ -128,14 +137,61 @@ describe('CompanyDashboardPage', () => {
       expect(companyApi.getOverview).toHaveBeenCalledWith('acct-12345678', expect.anything());
     });
 
-    fireEvent.change(screen.getByLabelText(/Store Name|اسم المتجر/), { target: { value: 'ABC Electronics' } });
-    fireEvent.change(screen.getByLabelText(/Slug|الرابط المختصر/), { target: { value: 'abc-electronics' } });
+    fireEvent.click(screen.getByRole('button', { name: /New Store|متجر جديد/ }));
+    fireEvent.change(screen.getByLabelText(/Store Name|اسم المتجر/), {
+      target: { value: 'ABC Electronics' },
+    });
+    fireEvent.change(screen.getByLabelText(/Slug|الرابط المختصر/), {
+      target: { value: 'abc-electronics' },
+    });
     fireEvent.click(screen.getByRole('button', { name: /Create Store|إنشاء المتجر/ }));
 
     await waitFor(() => {
       expect(companyApi.createPendingStore).toHaveBeenCalledWith(
         'acct-12345678',
         expect.objectContaining({ name: 'ABC Electronics', slug: 'abc-electronics' })
+      );
+    });
+  });
+
+  it('renders Company Team and sends a StoreManager invitation', async () => {
+    vi.mocked(companyApi.inviteStoreManager).mockResolvedValueOnce({
+      id: 'inv-1',
+      scope: 'Store',
+      targetMerchantAccountId: 'acct-12345678',
+      storeId: 'store-existing-1',
+      merchantAccountRole: 'Member',
+      storeMembershipRole: 'StoreManager',
+      intendedEmail: 'newmgr@company.test',
+      invitedByUserId: 'u-1',
+      status: 'Pending',
+      createdAtUtc: '2026-12-31T10:00:00Z',
+      expiresAtUtc: '2027-01-07T10:00:00Z',
+      acceptedAtUtc: null,
+      acceptedUserId: null,
+      revokedAtUtc: null,
+    });
+
+    render(
+      <AppPreferencesProvider>
+        <CompanyDashboardPage merchantAccountId="acct-12345678" section="managers" />
+      </AppPreferencesProvider>
+    );
+
+    await waitFor(() => {
+      expect(screen.getByLabelText(/Manager Email|البريد الإلكتروني/)).toBeInTheDocument();
+    });
+
+    fireEvent.change(screen.getByLabelText(/Manager Email|البريد الإلكتروني/), {
+      target: { value: 'newmgr@company.test' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: /^Invite$|^دعوة$/ }));
+
+    await waitFor(() => {
+      expect(companyApi.inviteStoreManager).toHaveBeenCalledWith(
+        'acct-12345678',
+        'store-existing-1',
+        'newmgr@company.test'
       );
     });
   });

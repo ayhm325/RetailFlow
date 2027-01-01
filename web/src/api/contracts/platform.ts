@@ -209,3 +209,25 @@ export interface PlatformAdminAccountDto {
 export interface UpdatePlatformAdminRolesCommand {
   roles: string[];
 }
+
+export interface PlatformUserSessionDto {
+  sessionId: string;
+  storeId: string | null;
+  createdAtUtc: string;
+  lastSeenAtUtc: string;
+  expiresAtUtc: string;
+}
+
+export interface PlatformRevokeSessionsResultDto {
+  revokedCount: number;
+}
+
+export interface PlatformTwoFactorSetupDto {
+  sharedKey: string;
+  authenticatorUri: string;
+  expiresAtUtc: string;
+}
+
+export interface PlatformTwoFactorRecoveryCodesDto {
+  recoveryCodes: string[];
+}

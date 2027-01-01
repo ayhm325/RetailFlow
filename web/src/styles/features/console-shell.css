@@ -1,0 +1,62 @@
+/* -------------------------------------------------------------------------- */
+/* Operator console shell (Platform Admin + Company consoles).                */
+/* Scoped to .rf-console so storefront and merchant themes are untouched.     */
+/* -------------------------------------------------------------------------- */
+
+/* Variables live on the sidebar itself because the mobile sheet is portaled. */
+.rf-console-sidebar {
+  --console-sidebar-bg: #0f1424;
+  --console-sidebar-fg: #e6e8f5;
+  --console-sidebar-muted: #8e95b3;
+  --console-sidebar-hover: rgba(255, 255, 255, 0.06);
+  --console-sidebar-active-bg: rgba(99, 102, 241, 0.2);
+  --console-sidebar-active-fg: #ffffff;
+  --console-sidebar-border: rgba(255, 255, 255, 0.08);
+  background:
+    radial-gradient(120% 60% at 0% 0%, rgba(99, 102, 241, 0.16) 0%, transparent 60%),
+    var(--console-sidebar-bg);
+  color: var(--console-sidebar-fg);
+}
+
+.rf-console-sidebar [data-slot="sheet-close"] {
+  color: var(--console-sidebar-fg);
+}
+
+.rf-console-nav-item {
+  color: var(--console-sidebar-muted);
+}
+
+.rf-console-nav-item:hover {
+  background: var(--console-sidebar-hover);
+  color: var(--console-sidebar-fg);
+}
+
+.rf-console-nav-item[data-active="true"] {
+  position: relative;
+  background: var(--console-sidebar-active-bg);
+  color: var(--console-sidebar-active-fg);
+}
+
+.rf-console-nav-item[data-active="true"]::before {
+  content: "";
+  position: absolute;
+  inset-block: 8px;
+  inset-inline-start: -12px;
+  width: 3px;
+  border-radius: 999px;
+  background: #818cf8;
+}
+
+/* Tables inside console panels: calm header, comfortable rows. */
+.rf-console [data-slot="console-panel"] [data-slot="table-head"] {
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--muted-foreground);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .rf-console-sidebar,
+  .rf-console-nav-item {
+    transition: none !important;
+  }
+}
