@@ -206,18 +206,6 @@ public sealed class CustomerReturn
         CompletedAtUtc = nowUtc.ToUniversalTime();
         UpdatedAtUtc = nowUtc.ToUniversalTime();
     }
-
-    public void CompleteWithoutRefund(DateTimeOffset nowUtc)
-    {
-        if (Status != ReturnRequestStatus.Inspected)
-        {
-            throw new InvalidOperationException($"Cannot complete return in status '{Status}'.");
-        }
-
-        Status = ReturnRequestStatus.Completed;
-        CompletedAtUtc = nowUtc.ToUniversalTime();
-        UpdatedAtUtc = nowUtc.ToUniversalTime();
-    }
 }
 
 public sealed class CustomerReturnItem

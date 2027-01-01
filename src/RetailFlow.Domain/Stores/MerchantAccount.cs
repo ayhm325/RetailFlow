@@ -132,19 +132,6 @@ public sealed class MerchantAccount
         return normalized;
     }
 
-    public void UpdateProfile(string name, string slug, string? logoUrl)
-    {
-        if (Status != MerchantAccountStatus.Active)
-        {
-            throw new InvalidOperationException(
-                $"Cannot update merchant account profile from status '{Status}'.");
-        }
-
-        Rename(name);
-        Slug = NormalizeSlug(slug);
-        LogoUrl = NormalizeLogoUrl(logoUrl);
-    }
-
     public void Suspend(string reason)
     {
         if (Status != MerchantAccountStatus.Active)

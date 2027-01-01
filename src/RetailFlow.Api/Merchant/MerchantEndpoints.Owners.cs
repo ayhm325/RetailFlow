@@ -8,9 +8,6 @@ namespace RetailFlow.Api.Merchant;
 
 public static partial class MerchantEndpoints
 {
-    public sealed record MerchantInviteOwnerRequest(string Email, string TwoFactorCode);
-    public sealed record MerchantOwnerStepUpRequest(string TwoFactorCode, string? Reason = null);
-
     private static void MapOwnerEndpoints(RouteGroupBuilder rootGroup)
     {
         var readGroup = rootGroup.MapGroup("")
@@ -131,62 +128,4 @@ public static partial class MerchantEndpoints
         actor = new PlatformAuditActor(actorId, user.FindFirstValue(ClaimTypes.Email), correlationId, ipAddress);
         return true;
     }
-
-    private static IResult MapFreshTotpFailure(HttpContext httpContext, FreshTotpVerificationStatus status) => status switch
-    {
-        FreshTotpVerificationStatus.MfaNotEnrolled => TypedResults.Problem(
-            statusCode: StatusCodes.Status403Forbidden,
-            title: "MFA Enrollment Required",
-            detail: "Fresh TOTP authentication requires an enrolled authenticator app.",
-            type: "about:blank",
-            instance: httpContext.Request.Path,
-            extensions: new Dictionary<string, object?> { ["code"] = "mfa_enrollment_required" }),
-        FreshTotpVerificationStatus.LockedOut => TypedResults.Problem(
-            statusCode: StatusCodes.Status429TooManyRequests,
-            title: "MFA Temporarily Locked",
-            detail: "Too many failed verification attempts. Try again later.",
-            type: "about:blank",
-            instance: httpContext.Request.Path,
-            extensions: new Dictionary<string, object?> { ["code"] = "mfa_locked_out" }),
-        FreshTotpVerificationStatus.Replayed => TypedResults.Problem(
-            statusCode: StatusCodes.Status403Forbidden,
-            title: "Verification Code Already Used",
-            detail: "Wait for a fresh authenticator code and try again.",
-            type: "about:blank",
-            instance: httpContext.Request.Path,
-            extensions: new Dictionary<string, object?> { ["code"] = "totp_replayed" }),
-        FreshTotpVerificationStatus.Forbidden => TypedResults.Forbid(),
-        _ => TypedResults.Problem(
-            statusCode: StatusCodes.Status403Forbidden,
-            title: "Fresh TOTP Required",
-            detail: "A valid fresh authenticator code is required for this ownership operation.",
-            type: "about:blank",
-            instance: httpContext.Request.Path,
-            extensions: new Dictionary<string, object?> { ["code"] = "invalid_totp" })
-    };
-
-    private static IResult MapMerchantGovernanceResult(AccountGovernanceStatus status) => status switch
-    {
-        AccountGovernanceStatus.Succeeded => TypedResults.NoContent(),
-        AccountGovernanceStatus.NotFound => TypedResults.NotFound(),
-        AccountGovernanceStatus.Forbidden => TypedResults.Forbid(),
-        AccountGovernanceStatus.SelfDeactivationBlocked => TypedResults.Problem(
-            statusCode: StatusCodes.Status409Conflict,
-            title: "Self-deactivation Blocked",
-            detail: "You cannot deactivate your own active account.",
-            extensions: new Dictionary<string, object?> { ["code"] = "self_deactivation_blocked" }),
-        AccountGovernanceStatus.LastActiveOwnerBlocked => TypedResults.Problem(
-            statusCode: StatusCodes.Status409Conflict,
-            title: "Last Active Owner Protected",
-            detail: "An Active store must retain at least one active MerchantOwner account.",
-            extensions: new Dictionary<string, object?> { ["code"] = "last_active_owner_blocked" }),
-        AccountGovernanceStatus.FoundingOwnerProtected => TypedResults.Problem(
-            statusCode: StatusCodes.Status409Conflict,
-            title: "Founding Owner Protected",
-            detail: "The designated Founding Owner cannot be deactivated through this operation.",
-            extensions: new Dictionary<string, object?> { ["code"] = MerchantGovernanceErrors.FoundingOwnerProtected }),
-        _ => TypedResults.Problem(
-            statusCode: StatusCodes.Status409Conflict,
-            title: "Ownership Governance Operation Failed")
-    };
 }

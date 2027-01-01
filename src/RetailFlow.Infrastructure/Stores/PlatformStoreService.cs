@@ -1,5 +1,4 @@
 using System.Data;
-using System.Net.Mail;
 using System.Security.Cryptography;
 
 using Microsoft.AspNetCore.DataProtection;
@@ -1051,34 +1050,5 @@ public sealed class PlatformStoreService : IPlatformStoreService
         var protector = dataProtectionProvider.CreateProtector(OutboxTokenProtectorPurpose);
         var protectedToken = protector.Protect(rawToken);
         return (tokenHash, protectedToken);
-    }
-
-    internal static string ValidateEmail(string? rawEmail)
-    {
-        if (string.IsNullOrWhiteSpace(rawEmail))
-        {
-            throw new StoreOperationException("Email address is required.");
-        }
-
-        var trimmed = rawEmail.Trim();
-        if (trimmed.Length > 256)
-        {
-            throw new StoreOperationException("Email address cannot exceed 256 characters.");
-        }
-
-        try
-        {
-            var addr = new MailAddress(trimmed);
-            if (!string.Equals(addr.Address, trimmed, StringComparison.Ordinal))
-            {
-                throw new StoreOperationException("A valid email address is required.");
-            }
-        }
-        catch (FormatException)
-        {
-            throw new StoreOperationException("A valid email address is required.");
-        }
-
-        return trimmed;
     }
 }

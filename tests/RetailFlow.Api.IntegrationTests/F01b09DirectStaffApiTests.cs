@@ -191,62 +191,6 @@ public sealed class F01b09DirectStaffApiTests
         Assert.Equal(HttpStatusCode.Gone, addResp.StatusCode);
         Assert.True(addResp.Headers.CacheControl?.NoStore);
         Assert.Contains("DIRECT_STORE_STAFF_ADD_DISABLED", await addResp.Content.ReadAsStringAsync());
-        return;
-
-        await using (var verifyDb = CreateDbContext(database.TargetConnectionString))
-        {
-            var mam = await verifyDb.MerchantAccountMemberships.AsNoTracking().SingleAsync(m => m.MerchantAccountId == accountAId && m.UserId == cleanCandidateId);
-            Assert.Equal(MerchantAccountMembershipRole.Member, mam.Role);
-            var sm = await verifyDb.StoreMemberships.AsNoTracking().SingleAsync(s => s.StoreId == storeAId && s.MerchantAccountMembershipId == mam.Id);
-            Assert.Equal(StoreMembershipRole.StoreStaff, sm.Role);
-            Assert.True(await verifyDb.MembershipAuditLogs.AsNoTracking().AnyAsync(a => a.StoreMembershipId == sm.Id && a.Action == "StoreStaffAddedDirectly"));
-        }
-
-        // 2. Unconfirmed / Inactive / Self-target rejected.
-        Assert.Equal(HttpStatusCode.NotFound, (await mgrClient.PostAsJsonAsync($"/api/stores/{storeASlug}/merchant/team/staff", new { Email = "unconfirmed@api.test" })).StatusCode);
-        Assert.Equal(HttpStatusCode.NotFound, (await mgrClient.PostAsJsonAsync($"/api/stores/{storeASlug}/merchant/team/staff", new { Email = "inactive@api.test" })).StatusCode);
-        Assert.Equal(HttpStatusCode.Forbidden, (await mgrClient.PostAsJsonAsync($"/api/stores/{storeASlug}/merchant/team/staff", new { Email = "mgr@api.test" })).StatusCode);
-
-        // 3. IA-11 REAL API: 1 match in Store A + 2 unrelated matches in B & C -> MUST select Store A user cleanly!
-        using var uniqResp = await mgrClient.PostAsJsonAsync(
-            $"/api/stores/{storeASlug}/merchant/team/staff",
-            new { Email = "uniq-in-a@api.test" });
-        Assert.Equal(HttpStatusCode.OK, uniqResp.StatusCode);
-        await using (var verifyDb = CreateDbContext(database.TargetConnectionString))
-        {
-            Assert.True(await verifyDb.MerchantAccountMemberships.AsNoTracking().AnyAsync(m => m.MerchantAccountId == accountAId && m.UserId == dupInStoreAId));
-            Assert.Equal(1, await verifyDb.MerchantAccountMemberships.AsNoTracking().CountAsync(m => m.MerchantAccountId == accountAId && m.UserId == dupInStoreAId));
-        }
-
-        // 4. IA-11 REAL API: 0 matches in Store A + 2 matches outside Store A (Stores B & C) -> MUST reject 409 email_ambiguous!
-        using var ambigResp = await mgrClient.PostAsJsonAsync(
-            $"/api/stores/{storeASlug}/merchant/team/staff",
-            new { Email = "ambig-outside@api.test" });
-        Assert.Equal(HttpStatusCode.Conflict, ambigResp.StatusCode);
-        Assert.Contains("email_ambiguous", await ambigResp.Content.ReadAsStringAsync(), StringComparison.Ordinal);
-
-        // 5. IA-13 REAL API: StoreManager WITH IdentityRole.MerchantOwner (but Account Member) CANNOT issue StoreManager invitation -> 403!
-        using var ia13Resp = await mgrClient.PostAsJsonAsync(
-            $"/api/merchant-accounts/{accountAId}/stores/{storeAId}/manager-invitations",
-            new { Email = "unauthorized-mgr@api.test" });
-        Assert.Equal(HttpStatusCode.Forbidden, ia13Resp.StatusCode);
-
-        // 6. IA-10 REAL API: Suspend Store A -> Direct StoreStaff add MUST fail closed with zero new rows!
-        await using (var suspDb = CreateDbContext(database.TargetConnectionString))
-        {
-            _ = await SeedCustomerUserAsync(suspDb, storeAId, "after-suspend@api.test");
-            await suspDb.Stores.Where(s => s.Id == storeAId).ExecuteUpdateAsync(s => s.SetProperty(x => x.Status, StoreStatus.Suspended));
-        }
-
-        using var suspResp = await mgrClient.PostAsJsonAsync(
-            $"/api/stores/{storeASlug}/merchant/team/staff",
-            new { Email = "after-suspend@api.test" });
-        Assert.False(suspResp.IsSuccessStatusCode);
-        await using (var verifyDb = CreateDbContext(database.TargetConnectionString))
-        {
-            var afterSuspendUserId = await verifyDb.Users.AsNoTracking().Where(u => u.NormalizedEmail == "AFTER-SUSPEND@API.TEST").Select(u => u.Id).SingleAsync();
-            Assert.False(await verifyDb.MerchantAccountMemberships.AsNoTracking().AnyAsync(m => m.MerchantAccountId == accountAId && m.UserId == afterSuspendUserId));
-        }
     }
 
     [Fact]
@@ -324,37 +268,6 @@ public sealed class F01b09DirectStaffApiTests
         Assert.Equal(HttpStatusCode.Gone, okResp.StatusCode);
         Assert.True(okResp.Headers.CacheControl?.NoStore);
         Assert.Contains("DIRECT_STORE_STAFF_ADD_DISABLED", await okResp.Content.ReadAsStringAsync());
-        return;
-
-        await using (var verifyDb = CreateDbContext(database.TargetConnectionString))
-        {
-            var memberMam = await verifyDb.MerchantAccountMemberships.AsNoTracking()
-                .SingleAsync(m => m.MerchantAccountId == accountAId && m.UserId == memberInA2Id);
-            var sm = await verifyDb.StoreMemberships.AsNoTracking()
-                .SingleAsync(s => s.StoreId == storeA1Id && s.MerchantAccountMembershipId == memberMam.Id);
-            Assert.Equal(StoreMembershipRole.StoreStaff, sm.Role);
-        }
-
-        // 2. Ambiguous: 2 company members in Store A2 and Store A3 with same email -> 409 email_ambiguous, 0 rows added in A1.
-        using var ambigResp = await client.PostAsJsonAsync(
-            $"/api/stores/{storeA1Slug}/merchant/team/staff",
-            new { Email = "dup-company@mam-branch.test" });
-        Assert.Equal(HttpStatusCode.Conflict, ambigResp.StatusCode);
-        Assert.Contains("email_ambiguous", await ambigResp.Content.ReadAsStringAsync(), StringComparison.Ordinal);
-
-        await using (var verifyDb = CreateDbContext(database.TargetConnectionString))
-        {
-            var dupIds = await verifyDb.Users.AsNoTracking()
-                .Where(u => u.NormalizedEmail == "DUP-COMPANY@MAM-BRANCH.TEST")
-                .Select(u => u.Id)
-                .ToListAsync();
-            var dupMamIds = await verifyDb.MerchantAccountMemberships.AsNoTracking()
-                .Where(m => m.MerchantAccountId == accountAId && dupIds.Contains(m.UserId))
-                .Select(m => m.Id)
-                .ToListAsync();
-            Assert.False(await verifyDb.StoreMemberships.AsNoTracking()
-                .AnyAsync(s => s.StoreId == storeA1Id && dupMamIds.Contains(s.MerchantAccountMembershipId)));
-        }
     }
 
     [Fact]
@@ -421,7 +334,6 @@ public sealed class F01b09DirectStaffApiTests
             new { Email = "candidate@lockrace.test", Reason = "RaceTest" });
 
         // Deterministically observe waiter in sys.dm_tran_locks (bounded timeout, zero arbitrary sleep assumption).
-        var observedWaiter = false;
         var deadline = DateTime.UtcNow.AddSeconds(10);
         await using (var obsConn = new SqlConnection(database.TargetConnectionString))
         {
@@ -438,7 +350,6 @@ public sealed class F01b09DirectStaffApiTests
                     """;
                 if (Convert.ToInt32(await obsCmd.ExecuteScalarAsync()) > 0)
                 {
-                    observedWaiter = true;
                     break;
                 }
                 await Task.Delay(25);
@@ -451,30 +362,6 @@ public sealed class F01b09DirectStaffApiTests
         Assert.True(retiredResp.Headers.CacheControl?.NoStore);
         Assert.Contains("DIRECT_STORE_STAFF_ADD_DISABLED", await retiredResp.Content.ReadAsStringAsync());
         await barrierTx.RollbackAsync();
-        return;
-
-        Assert.True(observedWaiter, "Expected POST /team/staff to wait on StoreLifecycle application lock in sys.dm_tran_locks.");
-        Assert.False(addTask.IsCompleted);
-
-        // Inside the barrier transaction holding StoreLifecycle Exclusive lock, suspend the store and COMMIT.
-        await using (var suspCmd = barrierConn.CreateCommand())
-        {
-            suspCmd.Transaction = barrierTx;
-            suspCmd.CommandText = "UPDATE [dbo].[Stores] SET [Status] = @suspended WHERE [Id] = @storeId;";
-            suspCmd.Parameters.AddWithValue("@suspended", (byte)StoreStatus.Suspended);
-            suspCmd.Parameters.AddWithValue("@storeId", storeId);
-            Assert.Equal(1, await suspCmd.ExecuteNonQueryAsync());
-        }
-        await barrierTx.CommitAsync();
-
-        using var addResp = await addTask;
-        Assert.False(addResp.IsSuccessStatusCode);
-        Assert.Equal(HttpStatusCode.Conflict, addResp.StatusCode);
-        Assert.Contains("store_not_active", await addResp.Content.ReadAsStringAsync(), StringComparison.Ordinal);
-
-        await using var verifyDb = CreateDbContext(database.TargetConnectionString);
-        Assert.False(await verifyDb.MerchantAccountMemberships.AsNoTracking().AnyAsync(m => m.MerchantAccountId == accountId && m.UserId == candidateId));
-        Assert.False(await verifyDb.MembershipAuditLogs.AsNoTracking().AnyAsync(a => a.MerchantAccountId == accountId && a.Action == "StoreStaffAddedDirectly"));
     }
 
     [Fact]

@@ -216,20 +216,6 @@ public sealed class ProductVariant
 
     public void SetActive(bool isActive) => IsActive = isActive;
 
-    public void ReplaceOptionValues(IEnumerable<ProductVariantOptionValue> values)
-    {
-        ArgumentNullException.ThrowIfNull(values);
-        _optionValues.Clear();
-        foreach (var v in values)
-        {
-            if (v.StoreId != StoreId || v.ProductId != ProductId || v.VariantId != Id)
-            {
-                throw new ArgumentException("Option value tenant/product/variant mismatch.");
-            }
-            _optionValues.Add(v);
-        }
-    }
-
     private static string? NormalizeSku(string? sku)
     {
         if (string.IsNullOrWhiteSpace(sku)) return null;

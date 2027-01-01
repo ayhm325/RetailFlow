@@ -96,19 +96,6 @@ internal static class MerchantGovernanceAuthorization
                 sm.Role == StoreMembershipRole.StoreManager,
                 cancellationToken);
 
-    public static Task<bool> HasActiveStoreMembershipAsync(
-        RetailFlowDbContext dbContext,
-        Guid storeId,
-        Guid merchantAccountMembershipId,
-        CancellationToken cancellationToken) =>
-        dbContext.StoreMemberships
-            .AsNoTracking()
-            .AnyAsync(sm =>
-                sm.StoreId == storeId &&
-                sm.MerchantAccountMembershipId == merchantAccountMembershipId &&
-                sm.Status == MembershipStatus.Active,
-                cancellationToken);
-
     /// <summary>
     /// Evaluates whether the actor is permitted to execute a Founding Owner-only governance action.
     /// Returns <c>null</c> when authorized, or a stable (ErrorCode, ErrorMessage) failure tuple.

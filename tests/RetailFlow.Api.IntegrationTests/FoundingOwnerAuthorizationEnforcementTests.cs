@@ -21,7 +21,7 @@ namespace RetailFlow.Api.IntegrationTests;
 /// <summary>
 /// Phase 2.3 comprehensive authorization enforcement regression suite:
 /// - Founding Owner cross-Store StoreStaff governance within own MerchantAccount.
-/// - Additional Owner, Admin, StoreManager, StoreStaff bounded permissions.
+/// - Secondary Admin, StoreManager (Member parent), and StoreStaff bounded permissions.
 /// - Fail-closed NULL FoundingOwnerMembershipId behavior (founding_owner_designation_missing).
 /// - Founding Owner protection against revocation, suspension, demotion, and legacy deactivation.
 /// - Owner invitation governance (Founding Owner required, issuer authority revalidation, no silent reactivation).
@@ -196,13 +196,13 @@ public sealed class FoundingOwnerAuthorizationEnforcementTests
         Assert.False(foSuspend.Succeeded);
         Assert.Equal(MerchantGovernanceErrors.FoundingOwnerProtected, foSuspend.ErrorCode);
 
-        // Additional Owner CAN still be revoked cleanly by the Founding Owner.
+        // Secondary Admin CAN still be revoked cleanly by the Founding Owner.
         var revokeAdd = await foSvc.RevokeAsync(addAm.Id, foUserId, "RevokeAdditional", CancellationToken.None);
         Assert.True(revokeAdd.Succeeded);
     }
 
     [Fact]
-    public async Task Service_LegacyDeactivateMerchantOwner_BlocksFoundingOwner_EvenWithTwoLegacyOwners()
+    public async Task LegacyDeactivate_BlocksFoundingOwner_AndRejectsStoreManagerActor()
     {
         await using var database = await DisposableSqlTestDatabase.CreateAsync();
         await using (var db = CreateDbContext(database.TargetConnectionString))
@@ -237,7 +237,7 @@ public sealed class FoundingOwnerAuthorizationEnforcementTests
 
         Assert.Equal(AccountGovernanceStatus.FoundingOwnerProtected, status);
 
-        // And a non-PlatformAdmin Additional Owner is rejected with Forbidden (F-01).
+        // And a non-PlatformAdmin StoreManager (Member parent, not Founding Owner) is rejected with Forbidden (F-01).
         var nonAdminStatus = await auth.DeactivateMerchantOwnerAsync(
             store1Id,
             foDto.UserId,
@@ -323,7 +323,7 @@ public sealed class FoundingOwnerAuthorizationEnforcementTests
         // ADR-024: FoundingOwner cannot issue StoreStaff invitations (only active StoreManager may).
         Assert.Equal("Forbidden", staffDisabled.ErrorCode);
 
-        // 4. Additional Owner CANNOT issue StoreManager invite on store2 (founding_owner_required).
+        // 4. Secondary Admin CANNOT issue StoreManager invite on store2 (founding_owner_required).
         var addCrossStore = await invSvc.CreateAsync(
             accountId,
             addOwnerId,
@@ -332,7 +332,7 @@ public sealed class FoundingOwnerAuthorizationEnforcementTests
         Assert.False(addCrossStore.Succeeded);
         Assert.Equal(MerchantGovernanceErrors.FoundingOwnerRequired, addCrossStore.ErrorCode);
 
-        // 5. Additional Owner CANNOT revoke/resend Founding Owner's StoreManager invitation.
+        // 5. Secondary Admin CANNOT revoke/resend Founding Owner's StoreManager invitation.
         var addRevokeOwnerInv = await invSvc.RevokeAsync(accountId, foCrossStore.Value!.Invitation.Id, addOwnerId, CancellationToken.None);
         Assert.False(addRevokeOwnerInv.Succeeded);
         Assert.Equal(MerchantGovernanceErrors.FoundingOwnerRequired, addRevokeOwnerInv.ErrorCode);
@@ -391,7 +391,7 @@ public sealed class FoundingOwnerAuthorizationEnforcementTests
     }
 
     [Fact]
-    public async Task Http_FoundingOwner_Vs_AdditionalOwner_And_NullDesignation_Matrix()
+    public async Task Http_FoundingOwner_Vs_StoreManager_And_NullDesignation_Matrix()
     {
         await using var database = await DisposableSqlTestDatabase.CreateAsync();
         await using (var db = CreateDbContext(database.TargetConnectionString))
@@ -506,7 +506,7 @@ public sealed class FoundingOwnerAuthorizationEnforcementTests
             new { TwoFactorCode = "000000", Reason = "TryReactivate" });
         Assert.Equal(HttpStatusCode.Forbidden, addA007.StatusCode);
 
-        // Additional Owner CANNOT grant StoreStaff on unassigned store2Id (403).
+        // StoreManager (Member parent, not Founding Owner) CANNOT grant StoreStaff on unassigned store2Id (403).
         var addA008Unassigned = await addClient.PostAsJsonAsync(
             $"/api/merchant-accounts/{accountId}/stores/{store2Id}/memberships",
             new { MerchantAccountMembershipId = targetMemberAmId, Role = StoreMembershipRole.StoreStaff, TwoFactorCode = "000000" });
@@ -682,12 +682,13 @@ public sealed class FoundingOwnerAuthorizationEnforcementTests
 
         await ReplaceSeededMemberWithFoundingOwnerAsync(dbCtx, accountId, foDto.UserId, designate: true);
 
-        // Seed a legacy store-scoped invitation issued by Additional Owner (non-PlatformAdmin, non-FoundingOwner).
+        // Seed a legacy store-scoped invitation issued by StoreManager (Member parent, non-PlatformAdmin, non-FoundingOwner).
         var rawToken = "p23-legacy-inv-token-" + Guid.NewGuid().ToString("N");
         var tokenBytes = System.Text.Encoding.UTF8.GetBytes(rawToken);
         var tokenHash = System.Security.Cryptography.SHA256.HashData(tokenBytes);
         var protectedToken = dp.CreateProtector("RetailFlow.MerchantInvitations.v1").Protect(rawToken);
         var now = DateTimeOffset.UtcNow;
+#pragma warning disable CS0618 // Intentional test for retired legacy MerchantInvitation.Create factory.
         var invitation = MerchantInvitation.Create(
             Guid.NewGuid(),
             store1Id,
@@ -697,6 +698,7 @@ public sealed class FoundingOwnerAuthorizationEnforcementTests
             protectedToken,
             now,
             now.AddHours(24));
+#pragma warning restore CS0618
         dbCtx.MerchantInvitations.Add(invitation);
         await dbCtx.SaveChangesAsync();
 
@@ -725,7 +727,7 @@ public sealed class FoundingOwnerAuthorizationEnforcementTests
 
         Guid accountXId, storeXId, accountYId, storeYId;
         string storeXSlug;
-        Guid foXUserId, multiUserId, multiMemXId, multiStoreXId, multiMemYId, multiStoreYId, platformAdminId;
+        Guid foXUserId, multiUserId, multiMemXId, multiStoreXId, platformAdminId;
 
         await using var factory = CreateFactory(database.TargetConnectionString);
         await using (var scope = factory.Services.CreateAsyncScope())
@@ -765,7 +767,7 @@ public sealed class FoundingOwnerAuthorizationEnforcementTests
             Assert.Equal("CrossCompanyIdentityConflict", crossCompanyBlocked.ErrorCode);
         }
 
-        // 1. Additional Owner cannot invoke merchant-side global deactivation/reactivation (403 Forbidden).
+        // 1. StoreManager (Member parent, not Founding Owner) cannot invoke merchant-side global deactivation/reactivation (403 Forbidden).
         using var addClient = factory.CreateClient(new WebApplicationFactoryClientOptions { BaseAddress = new Uri("https://localhost"), HandleCookies = true });
         addClient.DefaultRequestHeaders.Add("X-CSRF", "1");
         addClient.DefaultRequestHeaders.Add("Origin", "https://localhost");
