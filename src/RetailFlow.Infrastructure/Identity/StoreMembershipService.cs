@@ -432,23 +432,6 @@ public sealed class StoreMembershipService : IStoreMembershipService, IStoreMemb
 
             if (enforceInteractiveActor)
             {
-                // F02: Revalidate AspNetUsers.IsActive under lock for direct service-layer calls.
-                var actorUserActive = await _dbContext.Users
-                    .AsNoTracking()
-                    .AnyAsync(u => u.Id == actorUserId && u.IsActive, cancellationToken);
-
-                if (!actorUserActive)
-                {
-                    if (ownsTx)
-                    {
-                        await activeTx.RollbackAsync(cancellationToken);
-                    }
-
-                    return MembershipOperationResult<StoreMembership>.Failure(
-                        "Forbidden",
-                        "Inactive users cannot manage store memberships.");
-                }
-
                 var authzError = await MerchantGovernanceAuthorization.AuthorizeStoreMembershipMutationAsync(
                     _dbContext,
                     merchantAccountId,

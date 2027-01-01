@@ -236,6 +236,7 @@ internal static class MerchantGovernanceAuthorization
         var context = await GetContextAsync(dbContext, merchantAccountId, actorUserId, cancellationToken);
         if (context is null ||
             !context.IsActiveAccount ||
+            !context.IsActorUserActive ||
             context.ActorStatus != MembershipStatus.Active ||
             !context.ActorMembershipId.HasValue)
         {
