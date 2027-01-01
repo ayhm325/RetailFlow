@@ -122,7 +122,7 @@ public sealed class Stage2WorkPackages05To08Tests
         var foUserId = await SeedUserAsync(db, null, "owner@wp0205.test", IdentityCategory.FoundingOwner);
         var now = DateTimeOffset.UtcNow;
 
-        var ownerMembership = MerchantAccountMembership.Create(Guid.NewGuid(), accountId, foUserId, MerchantAccountMembershipRole.Owner, now);
+        var ownerMembership = MerchantAccountMembership.CreateInitialFoundingOwner(Guid.NewGuid(), accountId, foUserId, now);
         db.MerchantAccountMemberships.Add(ownerMembership);
         await db.SaveChangesAsync();
 
@@ -195,7 +195,7 @@ public sealed class Stage2WorkPackages05To08Tests
         var inviteeId = await SeedUserAsync(db, storeId, "invitee@revoke.test", IdentityCategory.StoreStaff);
         var now = DateTimeOffset.UtcNow;
 
-        var ownerMem = MerchantAccountMembership.Create(Guid.NewGuid(), accountId, ownerId, MerchantAccountMembershipRole.Owner, now);
+        var ownerMem = MerchantAccountMembership.CreateInitialFoundingOwner(Guid.NewGuid(), accountId, ownerId, now);
         var adminMem = MerchantAccountMembership.Create(Guid.NewGuid(), accountId, adminId, MerchantAccountMembershipRole.Admin, now);
         db.MerchantAccountMemberships.AddRange(ownerMem, adminMem);
         await db.SaveChangesAsync();
@@ -252,7 +252,7 @@ public sealed class Stage2WorkPackages05To08Tests
         var mgrStore = StoreMembership.Create(Guid.NewGuid(), accountId, storeId, mgrMem.Id, StoreMembershipRole.StoreManager, now);
         var staffMem = MerchantAccountMembership.Create(Guid.NewGuid(), accountId, staffId, MerchantAccountMembershipRole.Member, now);
         var staffStore = StoreMembership.Create(Guid.NewGuid(), accountId, storeId, staffMem.Id, StoreMembershipRole.StoreStaff, now);
-        var suspMem = MerchantAccountMembership.Create(Guid.NewGuid(), suspendedAccountId, managerId, MerchantAccountMembershipRole.Owner, now);
+        var suspMem = MerchantAccountMembership.CreateInitialFoundingOwner(Guid.NewGuid(), suspendedAccountId, managerId, now);
         var suspStore = StoreMembership.Create(Guid.NewGuid(), suspendedAccountId, suspendedStoreId, suspMem.Id, StoreMembershipRole.StoreManager, now);
         db.MerchantAccountMemberships.AddRange(mgrMem, staffMem, suspMem);
         db.StoreMemberships.AddRange(mgrStore, staffStore, suspStore);
@@ -349,7 +349,7 @@ public sealed class Stage2WorkPackages05To08Tests
         var revokedUserId = await SeedUserAsync(db, storeId, "revoked@wp0208.test", IdentityCategory.StoreManager);
         var now = DateTimeOffset.UtcNow;
 
-        var activeParent = MerchantAccountMembership.Create(Guid.NewGuid(), accountId, activeUserId, MerchantAccountMembershipRole.Owner, now);
+        var activeParent = MerchantAccountMembership.CreateInitialFoundingOwner(Guid.NewGuid(), accountId, activeUserId, now);
         var activeStore = StoreMembership.Create(Guid.NewGuid(), accountId, storeId, activeParent.Id, StoreMembershipRole.StoreManager, now);
         var revokedParent = MerchantAccountMembership.Create(Guid.NewGuid(), accountId, revokedUserId, MerchantAccountMembershipRole.Member, now);
         var revokedStore = StoreMembership.Create(Guid.NewGuid(), accountId, storeId, revokedParent.Id, StoreMembershipRole.StoreStaff, now);
@@ -405,7 +405,7 @@ public sealed class Stage2WorkPackages05To08Tests
         var outsiderId = await SeedUserAsync(db, storeId, "outsider@sec.test", IdentityCategory.Customer);
         var now = DateTimeOffset.UtcNow;
 
-        var ownerMem = MerchantAccountMembership.Create(Guid.NewGuid(), accountId, ownerId, MerchantAccountMembershipRole.Owner, now);
+        var ownerMem = MerchantAccountMembership.CreateInitialFoundingOwner(Guid.NewGuid(), accountId, ownerId, now);
         var adminMem = MerchantAccountMembership.Create(Guid.NewGuid(), accountId, adminId, MerchantAccountMembershipRole.Admin, now);
         db.MerchantAccountMemberships.AddRange(ownerMem, adminMem);
         await db.SaveChangesAsync();
@@ -567,9 +567,9 @@ public sealed class Stage2MerchantAccountHttpTests : IClassFixture<CatalogSqlTes
             Assert.True((await userManager.CreateAsync(ownerB, password)).Succeeded);
             Assert.True((await userManager.AddToRoleAsync(ownerB, IdentityRoleNames.MerchantOwner)).Succeeded);
 
-            var ownerAMem = MerchantAccountMembership.Create(Guid.NewGuid(), accountAId, ownerA.Id, MerchantAccountMembershipRole.Owner, now);
+            var ownerAMem = MerchantAccountMembership.CreateInitialFoundingOwner(Guid.NewGuid(), accountAId, ownerA.Id, now);
             var staffAMem = MerchantAccountMembership.Create(Guid.NewGuid(), accountAId, staffA.Id, MerchantAccountMembershipRole.Member, now);
-            var ownerBMem = MerchantAccountMembership.Create(Guid.NewGuid(), accountBId, ownerB.Id, MerchantAccountMembershipRole.Owner, now);
+            var ownerBMem = MerchantAccountMembership.CreateInitialFoundingOwner(Guid.NewGuid(), accountBId, ownerB.Id, now);
             ownerBMembershipId = ownerBMem.Id;
 
             db.MerchantAccountMemberships.AddRange(ownerAMem, staffAMem, ownerBMem);

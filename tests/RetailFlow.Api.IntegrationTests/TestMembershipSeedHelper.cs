@@ -15,6 +15,30 @@ namespace RetailFlow.Api.IntegrationTests;
 /// </summary>
 internal static class TestMembershipSeedHelper
 {
+    /// <summary>
+    /// Creates an undesignated suspended Owner membership strictly for negative tests
+    /// (e.g., verifying Company Login rejects a suspended, non-designated legacy Owner).
+    /// Do NOT use this helper for normal FoundingOwner fixtures.
+    /// </summary>
+    public static async Task<MerchantAccountMembership> SeedLegacySuspendedOwnerAsync(
+        RetailFlowDbContext db,
+        Guid merchantAccountId,
+        Guid userId,
+        string reason = "Suspended for negative test",
+        CancellationToken cancellationToken = default)
+    {
+        var now = DateTimeOffset.UtcNow;
+        var membership = MerchantAccountMembership.CreateInitialFoundingOwner(
+            Guid.NewGuid(),
+            merchantAccountId,
+            userId,
+            now);
+        membership.Suspend(reason, now);
+        db.MerchantAccountMemberships.Add(membership);
+        await db.SaveChangesAsync(cancellationToken);
+        return membership;
+    }
+
     public static async Task<MerchantAccountMembership> SeedFoundingOwnerMembershipOnlyAsync(
         RetailFlowDbContext db,
         Guid merchantAccountId,

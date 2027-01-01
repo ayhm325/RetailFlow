@@ -651,7 +651,7 @@ public sealed class MerchantOwnershipLifecycleTests
                 SecurityStamp = Guid.NewGuid().ToString("N"),
                 ConcurrencyStamp = Guid.NewGuid().ToString("N")
             });
-            var foMam = MerchantAccountMembership.Create(Guid.NewGuid(), storeAccountId, foUserId, MerchantAccountMembershipRole.Owner, nowFo);
+            var foMam = MerchantAccountMembership.CreateInitialFoundingOwner(Guid.NewGuid(), storeAccountId, foUserId, nowFo);
             db.MerchantAccountMemberships.Add(foMam);
             await db.SaveChangesAsync();
             var trackedAccount = await db.MerchantAccounts.SingleAsync(a => a.Id == storeAccountId);

@@ -65,6 +65,25 @@ public sealed class F01b09DirectStaffApiTests
         return client;
     }
 
+    private static async Task<MerchantAccountMembership> ReplaceSeededMemberWithFoundingOwnerAsync(
+        RetailFlowDbContext db,
+        MerchantAccount account,
+        Guid userId,
+        DateTimeOffset now)
+    {
+        await db.MerchantAccountMemberships
+            .Where(m => m.MerchantAccountId == account.Id && m.UserId == userId)
+            .ExecuteUpdateAsync(s => s.SetProperty(m => m.Role, MerchantAccountMembershipRole.Owner));
+
+        var foAm = await db.MerchantAccountMemberships
+            .SingleAsync(m => m.MerchantAccountId == account.Id && m.UserId == userId);
+        await db.Entry(foAm).ReloadAsync();
+
+        account.DesignateInitialFoundingOwner(foAm);
+        await db.SaveChangesAsync();
+        return foAm;
+    }
+
     private static async Task<Guid> SeedCustomerUserAsync(
         RetailFlowDbContext db,
         Guid storeId,
@@ -144,14 +163,8 @@ public sealed class F01b09DirectStaffApiTests
             await TestAuthRegistrationHelper.ConfirmEmailByAddressAsync(scope.ServiceProvider, storeAId, "fo@api.test");
             await TestAuthRegistrationHelper.ConfirmEmailByAddressAsync(scope.ServiceProvider, storeAId, "mgr@api.test");
 
-            // Designate Founding Owner; demote mgrDto to Account Member (still retains IdentityRole.MerchantOwner + StoreManager!).
-            var foAm = await db.MerchantAccountMemberships.SingleAsync(m => m.UserId == foUserId);
-            accountA.DesignateInitialFoundingOwner(foAm);
-            await db.SaveChangesAsync();
-
-            var mgrAm = await db.MerchantAccountMemberships.SingleAsync(m => m.UserId == mgrUserId);
-            mgrAm.ChangeRole(MerchantAccountMembershipRole.Member, now, "IA13Setup");
-            await db.SaveChangesAsync();
+            // Designate Founding Owner; mgrDto already holds Member parent + IdentityRole.MerchantOwner + StoreManager!
+            _ = await ReplaceSeededMemberWithFoundingOwnerAsync(db, accountA, foUserId, now);
 
             // Seed candidate users:
             cleanCandidateId = await SeedCustomerUserAsync(db, storeAId, "clean-staff@api.test", emailConfirmed: true, isActive: true);
@@ -283,9 +296,7 @@ public sealed class F01b09DirectStaffApiTests
             var auth = scope.ServiceProvider.GetRequiredService<IAuthService>();
             var mgrDto = await TestIdentityProvisioner.CreateMerchantOwnerAsync(scope.ServiceProvider, storeA1Id, new CreateMerchantUserCommand("mgr@mam-branch.test", "Mgr", password), CancellationToken.None);
             await TestAuthRegistrationHelper.ConfirmEmailByAddressAsync(scope.ServiceProvider, storeA1Id, "mgr@mam-branch.test");
-            var mgrAm = await db.MerchantAccountMemberships.SingleAsync(m => m.UserId == mgrDto.UserId);
-            accountA.DesignateInitialFoundingOwner(mgrAm);
-            await db.SaveChangesAsync();
+            _ = await ReplaceSeededMemberWithFoundingOwnerAsync(db, accountA, mgrDto.UserId, now);
 
             // Positive case: user registered in Store A2 (NOT A1) with active MAM in Company A,
             // plus an unrelated duplicate email in external Company B / Store B.
@@ -380,9 +391,7 @@ public sealed class F01b09DirectStaffApiTests
             var auth = scope.ServiceProvider.GetRequiredService<IAuthService>();
             var mgrDto = await TestIdentityProvisioner.CreateMerchantOwnerAsync(scope.ServiceProvider, storeId, new CreateMerchantUserCommand("mgr@lockrace.test", "Mgr", password), CancellationToken.None);
             await TestAuthRegistrationHelper.ConfirmEmailByAddressAsync(scope.ServiceProvider, storeId, "mgr@lockrace.test");
-            var mgrAm = await db.MerchantAccountMemberships.SingleAsync(m => m.UserId == mgrDto.UserId);
-            account.DesignateInitialFoundingOwner(mgrAm);
-            await db.SaveChangesAsync();
+            _ = await ReplaceSeededMemberWithFoundingOwnerAsync(db, account, mgrDto.UserId, now);
 
             candidateId = await SeedCustomerUserAsync(db, storeId, "candidate@lockrace.test");
         }
@@ -503,9 +512,7 @@ public sealed class F01b09DirectStaffApiTests
             var foDto = await TestIdentityProvisioner.CreateMerchantOwnerAsync(scope.ServiceProvider, storeId, new CreateMerchantUserCommand("fo@disabled.test", "FO", password), CancellationToken.None);
             foUserId = foDto.UserId;
             await TestAuthRegistrationHelper.ConfirmEmailByAddressAsync(scope.ServiceProvider, storeId, "fo@disabled.test");
-            var foAm = await db.MerchantAccountMemberships.SingleAsync(m => m.UserId == foUserId);
-            account.DesignateInitialFoundingOwner(foAm);
-            await db.SaveChangesAsync();
+            _ = await ReplaceSeededMemberWithFoundingOwnerAsync(db, account, foUserId, now);
         }
 
         // Login while active to obtain a valid session cookie/principal carrying IdentityRole.MerchantOwner.

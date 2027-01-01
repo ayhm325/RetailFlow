@@ -663,16 +663,13 @@ public sealed class Adr024ExclusivityRemediationTests
         nonDesigUser.PasswordHash = hasher.HashPassword(nonDesigUser, StrongPassword);
         db.Users.Add(nonDesigUser);
         db.UserRoles.Add(new IdentityUserRole<Guid> { UserId = nonDesigId, RoleId = merchantRoleId });
+        await db.SaveChangesAsync();
 
-        var nonDesigMam = MerchantAccountMembership.Create(
-            Guid.NewGuid(),
+        _ = await TestMembershipSeedHelper.SeedLegacySuspendedOwnerAsync(
+            db,
             account.Id,
             nonDesigId,
-            MerchantAccountMembershipRole.Owner,
-            DateTimeOffset.UtcNow);
-        nonDesigMam.Suspend("Suspended for test", DateTimeOffset.UtcNow);
-        db.MerchantAccountMemberships.Add(nonDesigMam);
-        await db.SaveChangesAsync();
+            "Suspended for test");
 
         var scopeAccessor = scope.ServiceProvider.GetRequiredService<IIdentityLookupScopeAccessor>();
         var auth = scope.ServiceProvider.GetRequiredService<IAuthService>();

@@ -65,11 +65,10 @@ public sealed class F01b09InvitationAndTeamModelTests
         db.Stores.Add(store);
         await db.SaveChangesAsync();
 
-        var foMam = MerchantAccountMembership.Create(
+        var foMam = MerchantAccountMembership.CreateInitialFoundingOwner(
             Guid.NewGuid(),
             account.Id,
             foUserId,
-            MerchantAccountMembershipRole.Owner,
             now);
         db.MerchantAccountMemberships.Add(foMam);
         await db.SaveChangesAsync();

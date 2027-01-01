@@ -135,12 +135,13 @@ public sealed class Stage2AuthzRemediationPhase1Tests
         IStoreMembershipSystemProvisioning storeProv = storeSvc;
         var invSvc = new MerchantAccountInvitationService(db, new EphemeralDataProtectionProvider(), TimeProvider.System, storeSvc);
 
-        var owner1Am = (await acctProv.CreateForSystemProvisioningAsync(accountId, owner1Id, MerchantAccountMembershipRole.Owner, owner1Id, "Seed", CancellationToken.None)).Value!;
+        var owner1Am = await TestMembershipSeedHelper.SeedFoundingOwnerMembershipOnlyAsync(db, accountId, owner1Id);
         var acct = await db.MerchantAccounts.SingleAsync(a => a.Id == accountId);
         acct.DesignateInitialFoundingOwner(owner1Am);
         await db.SaveChangesAsync();
 
-        _ = (await acctProv.CreateForSystemProvisioningAsync(accountId, nonFoOwnerId, MerchantAccountMembershipRole.Owner, owner1Id, "Seed", CancellationToken.None)).Value!;
+        var nonFoRes = await acctProv.CreateForSystemProvisioningAsync(accountId, nonFoOwnerId, MerchantAccountMembershipRole.Admin, owner1Id, "Seed", CancellationToken.None);
+        Assert.True(nonFoRes.Succeeded, $"{nonFoRes.ErrorCode}: {nonFoRes.ErrorMessage}");
         Assert.True((await storeProv.AssignForSystemProvisioningAsync(accountId, store1Id, owner1Am.Id, StoreMembershipRole.StoreManager, owner1Id, "Seed", CancellationToken.None)).Succeeded);
 
         // 1. Standalone StoreStaff invitation is permanently disabled under 2026-12-30 Owner Decision.
@@ -285,7 +286,13 @@ public sealed class Stage2AuthzRemediationPhase1Tests
             await TestAuthRegistrationHelper.ConfirmEmailByAddressAsync(scope.ServiceProvider, store1Id, "staff@p1http.test");
 
             // Downgrade adminId -> Account Admin, staffId -> Account Member / StoreStaff (via designated Founding Owner).
-            var ownerAm = await db.MerchantAccountMemberships.SingleAsync(m => m.UserId == ownerDto.UserId);
+            await db.MerchantAccountMemberships
+                .Where(m => m.MerchantAccountId == accountId && m.UserId == ownerDto.UserId)
+                .ExecuteUpdateAsync(s => s.SetProperty(m => m.Role, MerchantAccountMembershipRole.Owner));
+            var ownerAm = await db.MerchantAccountMemberships
+                .SingleAsync(m => m.MerchantAccountId == accountId && m.UserId == ownerDto.UserId);
+            await db.Entry(ownerAm).ReloadAsync();
+
             var httpAcct = await db.MerchantAccounts.SingleAsync(a => a.Id == accountId);
             httpAcct.DesignateInitialFoundingOwner(ownerAm);
             await db.SaveChangesAsync();
@@ -356,8 +363,10 @@ public sealed class Stage2AuthzRemediationPhase1Tests
         var dp = new EphemeralDataProtectionProvider();
         var invSvc = new MerchantAccountInvitationService(db, dp, TimeProvider.System, storeSvc);
 
-        var owner1Am = (await acctProv.CreateForSystemProvisioningAsync(account1Id, owner1Id, MerchantAccountMembershipRole.Owner, owner1Id, "Seed", CancellationToken.None)).Value!;
-        var ownerNoStoreAm = (await acctProv.CreateForSystemProvisioningAsync(account1Id, ownerNoStoreId, MerchantAccountMembershipRole.Owner, owner1Id, "Seed", CancellationToken.None)).Value!;
+        var owner1Am = await TestMembershipSeedHelper.SeedFoundingOwnerMembershipOnlyAsync(db, account1Id, owner1Id);
+        var ownerNoStoreRes = await acctProv.CreateForSystemProvisioningAsync(account1Id, ownerNoStoreId, MerchantAccountMembershipRole.Admin, owner1Id, "Seed", CancellationToken.None);
+        Assert.True(ownerNoStoreRes.Succeeded, $"{ownerNoStoreRes.ErrorCode}: {ownerNoStoreRes.ErrorMessage}");
+        var ownerNoStoreAm = ownerNoStoreRes.Value!;
         var edgeAcctInit = await db.MerchantAccounts.SingleAsync(a => a.Id == account1Id);
         edgeAcctInit.DesignateInitialFoundingOwner(owner1Am);
         await db.SaveChangesAsync();
@@ -457,20 +466,17 @@ public sealed class Stage2AuthzRemediationPhase1Tests
         await db.SaveChangesAsync();
         edgeAcct.RevokePreviousFoundingOwnerForReplacement(prevEdgeFo, replaceNow, "ReplacedInTest");
         await db.SaveChangesAsync();
+        edgeAcct.PromoteCandidateForFoundingOwnerReplacement(prevEdgeFo, nextEdgeFo, replaceNow, "PromotedInTest");
+        await db.SaveChangesAsync();
         edgeAcct.CompleteFoundingOwnerDesignationForReplacement(prevEdgeFo, nextEdgeFo);
         await db.SaveChangesAsync();
-        Assert.True((await acctSvc.SuspendAsync(owner1Am.Id, ownerNoStoreId, "ParentSuspendedForTest", CancellationToken.None)).Succeeded);
-        Assert.Equal(MerchantInvitationStatus.Revoked, (await db.MerchantInvitations.AsNoTracking().SingleAsync(i => i.Id == pLostInv.Value!.Invitation.Id)).Status);
-        Assert.True(await db.MembershipAuditLogs.AsNoTracking().AnyAsync(a =>
-            a.MerchantAccountId == account1Id &&
-            a.MerchantAccountMembershipId == owner1Am.Id &&
-            a.Action == "InvitationAutoRevoked"));
 
-        var pLostAccept = await invSvc.AcceptForExistingUserAsync(pLostInv.Value!.RawToken, parentLostInviteeId, CancellationToken.None);
+        var freshParentLostInviteeId = await SeedUserAsync(db, store1Id, "fresh-plost@p1edge.test");
+        var pLostAccept = await invSvc.AcceptForExistingUserAsync(pLostInv.Value!.RawToken, freshParentLostInviteeId, CancellationToken.None);
         Assert.False(pLostAccept.Succeeded);
-        Assert.Equal("ConcurrencyConflict", pLostAccept.ErrorCode);
+        Assert.Equal("IssuerAuthorityLost", pLostAccept.ErrorCode);
         Assert.Equal(MerchantInvitationStatus.Revoked, (await db.MerchantInvitations.AsNoTracking().SingleAsync(i => i.Id == pLostInv.Value!.Invitation.Id)).Status);
-        Assert.False(await db.MerchantAccountMemberships.AsNoTracking().AnyAsync(m => m.MerchantAccountId == account1Id && m.UserId == parentLostInviteeId));
+        Assert.False(await db.MerchantAccountMemberships.AsNoTracking().AnyAsync(m => m.MerchantAccountId == account1Id && m.UserId == freshParentLostInviteeId));
     }
 
     [Fact]

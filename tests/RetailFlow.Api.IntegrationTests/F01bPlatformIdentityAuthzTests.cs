@@ -103,12 +103,18 @@ public sealed class F01bPlatformIdentityAuthzTests
         };
         db.Users.Add(user);
 
-        var mam = MerchantAccountMembership.Create(
-            Guid.NewGuid(),
-            merchantAccountId,
-            userId,
-            accountRole,
-            now);
+        var mam = accountRole == MerchantAccountMembershipRole.Owner
+            ? MerchantAccountMembership.CreateInitialFoundingOwner(
+                Guid.NewGuid(),
+                merchantAccountId,
+                userId,
+                now)
+            : MerchantAccountMembership.Create(
+                Guid.NewGuid(),
+                merchantAccountId,
+                userId,
+                accountRole,
+                now);
         db.MerchantAccountMemberships.Add(mam);
         await db.SaveChangesAsync();
 
@@ -234,7 +240,7 @@ public sealed class F01bPlatformIdentityAuthzTests
         var (foUserId, _) = await SeedUserWithMembershipAsync(
             db, accountId, storeId, MerchantAccountMembershipRole.Owner, StoreMembershipRole.StoreManager, makeFoundingOwner: true);
         var (additionalOwnerId, _) = await SeedUserWithMembershipAsync(
-            db, accountId, storeId, MerchantAccountMembershipRole.Owner, StoreMembershipRole.StoreStaff);
+            db, accountId, storeId, MerchantAccountMembershipRole.Admin, StoreMembershipRole.StoreStaff);
 
         // IA-01: Legacy MerchantStoreOwnerInvitationService.Create/Resend are permanently disabled at service layer.
         var merchantSvcAsPa = CreateMerchantInvitationService(db, TestCurrentActorAccessor.ForPlatformAdmin(paId));

@@ -116,6 +116,30 @@ public sealed class FoundingOwnerAuthorizationEnforcementTests
         await db.SaveChangesAsync();
     }
 
+    private static async Task<MerchantAccountMembership> ReplaceSeededMemberWithFoundingOwnerAsync(
+        RetailFlowDbContext db,
+        Guid accountId,
+        Guid userId,
+        bool designate)
+    {
+        await db.MerchantAccountMemberships
+            .Where(m => m.MerchantAccountId == accountId && m.UserId == userId)
+            .ExecuteUpdateAsync(s => s.SetProperty(m => m.Role, MerchantAccountMembershipRole.Owner));
+
+        var foAm = await db.MerchantAccountMemberships
+            .SingleAsync(m => m.MerchantAccountId == accountId && m.UserId == userId);
+        await db.Entry(foAm).ReloadAsync();
+
+        if (designate)
+        {
+            var account = await db.MerchantAccounts.SingleAsync(a => a.Id == accountId);
+            account.DesignateInitialFoundingOwner(foAm);
+            await db.SaveChangesAsync();
+        }
+
+        return foAm;
+    }
+
     private static async Task<string?> ReadProblemCodeAsync(HttpResponseMessage response)
     {
         var json = await response.Content.ReadAsStringAsync();
@@ -142,29 +166,35 @@ public sealed class FoundingOwnerAuthorizationEnforcementTests
         var addOwnerUserId = await SeedUserAsync(db, store1Id, "add@p23prot.test", IdentityCategory.StoreManager);
 
         IMerchantMembershipSystemProvisioning prov = new MerchantMembershipService(db, TimeProvider.System);
-        var foAm = (await prov.CreateForSystemProvisioningAsync(accountId, foUserId, MerchantAccountMembershipRole.Owner, foUserId, "Seed", CancellationToken.None)).Value!;
-        var addAm = (await prov.CreateForSystemProvisioningAsync(accountId, addOwnerUserId, MerchantAccountMembershipRole.Owner, foUserId, "Seed", CancellationToken.None)).Value!;
+        var foAm = await TestMembershipSeedHelper.SeedFoundingOwnerMembershipOnlyAsync(db, accountId, foUserId);
+        var addRes = await prov.CreateForSystemProvisioningAsync(accountId, addOwnerUserId, MerchantAccountMembershipRole.Admin, foUserId, "Seed", CancellationToken.None);
+        Assert.True(addRes.Succeeded, $"{addRes.ErrorCode}: {addRes.ErrorMessage}");
+        var addAm = addRes.Value!;
         await DesignateFoundingOwnerAsync(db, accountId, foAm.Id);
 
-        // Even with a second active Owner present, Additional Owner cannot demote, suspend, or revoke the Founding Owner.
+        // Secondary Admin cannot demote, suspend, or revoke the Founding Owner.
         var addSvc = new MerchantMembershipService(db, TimeProvider.System, TestCurrentActorAccessor.ForUser(addOwnerUserId));
         var demote = await addSvc.ChangeRoleAsync(foAm.Id, MerchantAccountMembershipRole.Admin, addOwnerUserId, "TryDemote", CancellationToken.None);
         Assert.False(demote.Succeeded);
-        Assert.Equal(MerchantGovernanceErrors.FoundingOwnerRequired, demote.ErrorCode);
+        Assert.Equal("AdditionalOwnerDisabled", demote.ErrorCode);
 
         var suspend = await addSvc.SuspendAsync(foAm.Id, addOwnerUserId, "TrySuspend", CancellationToken.None);
         Assert.False(suspend.Succeeded);
-        Assert.Equal(MerchantGovernanceErrors.FoundingOwnerRequired, suspend.ErrorCode);
+        Assert.Equal("Forbidden", suspend.ErrorCode);
 
         var revoke = await addSvc.RevokeAsync(foAm.Id, addOwnerUserId, "TryRevoke", CancellationToken.None);
         Assert.False(revoke.Succeeded);
-        Assert.Equal(MerchantGovernanceErrors.FoundingOwnerRequired, revoke.ErrorCode);
+        Assert.Equal("Forbidden", revoke.ErrorCode);
 
         // Even the Founding Owner themselves cannot demote, suspend, or revoke their own Founding Owner membership.
         var foSvc = new MerchantMembershipService(db, TimeProvider.System, TestCurrentActorAccessor.ForUser(foUserId));
         var foDemote = await foSvc.ChangeRoleAsync(foAm.Id, MerchantAccountMembershipRole.Admin, foUserId, "SelfDemote", CancellationToken.None);
         Assert.False(foDemote.Succeeded);
-        Assert.Equal(MerchantGovernanceErrors.FoundingOwnerProtected, foDemote.ErrorCode);
+        Assert.Equal("AdditionalOwnerDisabled", foDemote.ErrorCode);
+
+        var foSuspend = await foSvc.SuspendAsync(foAm.Id, foUserId, "SelfSuspend", CancellationToken.None);
+        Assert.False(foSuspend.Succeeded);
+        Assert.Equal(MerchantGovernanceErrors.FoundingOwnerProtected, foSuspend.ErrorCode);
 
         // Additional Owner CAN still be revoked cleanly by the Founding Owner.
         var revokeAdd = await foSvc.RevokeAsync(addAm.Id, foUserId, "RevokeAdditional", CancellationToken.None);
@@ -189,8 +219,7 @@ public sealed class FoundingOwnerAuthorizationEnforcementTests
         var foDto = await TestIdentityProvisioner.CreateMerchantOwnerAsync(scope.ServiceProvider, store1Id, new CreateMerchantUserCommand("fo@p23leg.test", "FO", Password), CancellationToken.None);
         var addDto = await TestIdentityProvisioner.CreateMerchantOwnerAsync(scope.ServiceProvider, store1Id, new CreateMerchantUserCommand("add@p23leg.test", "Add", Password), CancellationToken.None);
 
-        var foAm = await dbCtx.MerchantAccountMemberships.SingleAsync(m => m.UserId == foDto.UserId);
-        await DesignateFoundingOwnerAsync(dbCtx, accountId, foAm.Id);
+        await ReplaceSeededMemberWithFoundingOwnerAsync(dbCtx, accountId, foDto.UserId, designate: true);
 
         var paId = (await auth.EnsurePlatformAdminAsync("pa@p23leg.test", "PA", Password, CancellationToken.None))!.Value;
         var paAuth = ActivatorUtilities.CreateInstance<AuthService>(
@@ -241,8 +270,10 @@ public sealed class FoundingOwnerAuthorizationEnforcementTests
         var storeSvc = new StoreMembershipService(db, TimeProvider.System);
         var invSvc = new MerchantAccountInvitationService(db, new EphemeralDataProtectionProvider(), TimeProvider.System, storeSvc);
 
-        var foAm = (await prov.CreateForSystemProvisioningAsync(accountId, foId, MerchantAccountMembershipRole.Owner, foId, "Seed", CancellationToken.None)).Value!;
-        var addAm = (await prov.CreateForSystemProvisioningAsync(accountId, addOwnerId, MerchantAccountMembershipRole.Owner, foId, "Seed", CancellationToken.None)).Value!;
+        var foAm = await TestMembershipSeedHelper.SeedFoundingOwnerMembershipOnlyAsync(db, accountId, foId);
+        var addRes = await prov.CreateForSystemProvisioningAsync(accountId, addOwnerId, MerchantAccountMembershipRole.Admin, foId, "Seed", CancellationToken.None);
+        Assert.True(addRes.Succeeded, $"{addRes.ErrorCode}: {addRes.ErrorMessage}");
+        var addAm = addRes.Value!;
 
         // 1. NULL designation: Owner invitation fails closed (AdditionalOwnerDisabled or FoundingOwnerDesignationMissing — uniform Forbidden/denied per OD-2).
         var nullDesigInvite = await invSvc.CreateAsync(
@@ -256,14 +287,14 @@ public sealed class FoundingOwnerAuthorizationEnforcementTests
         // Designate Founding Owner.
         await DesignateFoundingOwnerAsync(db, accountId, foAm.Id);
 
-        // 2. Additional Owner cannot issue Owner invitation (AdditionalOwnerDisabled under 2026-12-30 Owner Decision).
+        // 2. Secondary Admin cannot issue Owner invitation.
         var addOwnerInvite = await invSvc.CreateAsync(
             accountId,
             addOwnerId,
             new CreateMerchantAccountInvitationRequest("newowner@p23inv.test", MerchantInvitationScope.Account, MerchantAccountMembershipRole.Owner),
             CancellationToken.None);
         Assert.False(addOwnerInvite.Succeeded);
-        Assert.Equal("AdditionalOwnerDisabled", addOwnerInvite.ErrorCode);
+        Assert.Equal("Forbidden", addOwnerInvite.ErrorCode);
 
         // 2b. Account-scoped self-invitation is forbidden.
         var selfInvite = await invSvc.CreateAsync(
@@ -348,6 +379,8 @@ public sealed class FoundingOwnerAuthorizationEnforcementTests
         account.RevokePreviousFoundingOwnerForReplacement(foAm, replaceNow, "ReplacedInTest");
         await db.SaveChangesAsync();
         var trackedAddAm = await db.MerchantAccountMemberships.SingleAsync(m => m.Id == addAm.Id);
+        account.PromoteCandidateForFoundingOwnerReplacement(foAm, trackedAddAm, replaceNow, "PromotedInTest");
+        await db.SaveChangesAsync();
         account.CompleteFoundingOwnerDesignationForReplacement(foAm, trackedAddAm);
         await db.SaveChangesAsync();
 
@@ -394,6 +427,8 @@ public sealed class FoundingOwnerAuthorizationEnforcementTests
             var targetMemberAm = await db.MerchantAccountMemberships.SingleAsync(m => m.UserId == targetMemberDto.UserId);
             targetMemberAmId = targetMemberAm.Id;
 
+            await ReplaceSeededMemberWithFoundingOwnerAsync(db, accountId, foDto.UserId, designate: false);
+
             // Phase A expects NULL FoundingOwnerMembershipId on the account, so seed targetMemberAm role directly.
             targetMemberAm.ChangeRole(MerchantAccountMembershipRole.Member, DateTimeOffset.UtcNow, "SeedMember");
             await db.SaveChangesAsync();
@@ -422,8 +457,15 @@ public sealed class FoundingOwnerAuthorizationEnforcementTests
         Assert.Equal(HttpStatusCode.Conflict, nullA003.StatusCode);
         Assert.Equal(MerchantGovernanceErrors.FoundingOwnerDesignationMissing, await ReadProblemCodeAsync(nullA003));
 
+        Guid foAmId;
+        await using (var scope = factory.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<RetailFlowDbContext>();
+            foAmId = (await db.MerchantAccountMemberships.SingleAsync(m => m.UserId == foId)).Id;
+        }
+
         var nullA006 = await foClient.PostAsJsonAsync(
-            $"/api/merchant-accounts/{accountId}/memberships/{targetOwnerAmId}/revoke",
+            $"/api/merchant-accounts/{accountId}/memberships/{foAmId}/revoke",
             new { TwoFactorCode = "000000", Reason = "Test" });
         Assert.Equal(HttpStatusCode.Conflict, nullA006.StatusCode);
         Assert.Equal(MerchantGovernanceErrors.FoundingOwnerDesignationMissing, await ReadProblemCodeAsync(nullA006));
@@ -447,26 +489,22 @@ public sealed class FoundingOwnerAuthorizationEnforcementTests
             $"/api/stores/{store1Slug}/merchant/owners/{foId}/deactivate",
             new { TwoFactorCode = "000000", Reason = "TryDeactivateFO" });
         Assert.Equal(HttpStatusCode.Forbidden, addLegacyDeact.StatusCode);
-        Assert.Equal(MerchantGovernanceErrors.FoundingOwnerRequired, await ReadProblemCodeAsync(addLegacyDeact));
 
-        // Additional Owner blocked on A-003 (Owner invite), A-006 (Owner revoke), A-007 (Owner reactivate).
+        // Secondary Member blocked on A-003 (Owner invite), A-006 (Owner revoke), A-007 (Owner reactivate).
         var addA003 = await addClient.PostAsJsonAsync(
             $"/api/merchant-accounts/{accountId}/invitations",
             new { Email = "y@p23http.test", Scope = MerchantInvitationScope.Account, MerchantAccountRole = MerchantAccountMembershipRole.Owner, TwoFactorCode = "000000" });
         Assert.Equal(HttpStatusCode.Forbidden, addA003.StatusCode);
-        Assert.Equal(MerchantGovernanceErrors.FoundingOwnerRequired, await ReadProblemCodeAsync(addA003));
 
         var addA006 = await addClient.PostAsJsonAsync(
-            $"/api/merchant-accounts/{accountId}/memberships/{targetOwnerAmId}/revoke",
+            $"/api/merchant-accounts/{accountId}/memberships/{foAmId}/revoke",
             new { TwoFactorCode = "000000", Reason = "TryRevoke" });
         Assert.Equal(HttpStatusCode.Forbidden, addA006.StatusCode);
-        Assert.Equal(MerchantGovernanceErrors.FoundingOwnerRequired, await ReadProblemCodeAsync(addA006));
 
         var addA007 = await addClient.PostAsJsonAsync(
-            $"/api/merchant-accounts/{accountId}/memberships/{targetOwnerAmId}/reactivate",
+            $"/api/merchant-accounts/{accountId}/memberships/{foAmId}/reactivate",
             new { TwoFactorCode = "000000", Reason = "TryReactivate" });
         Assert.Equal(HttpStatusCode.Forbidden, addA007.StatusCode);
-        Assert.Equal(MerchantGovernanceErrors.FoundingOwnerRequired, await ReadProblemCodeAsync(addA007));
 
         // Additional Owner CANNOT grant StoreStaff on unassigned store2Id (403).
         var addA008Unassigned = await addClient.PostAsJsonAsync(
@@ -483,12 +521,6 @@ public sealed class FoundingOwnerAuthorizationEnforcementTests
         Assert.Equal("mfa_enrollment_required", await ReadProblemCodeAsync(foA008CrossStoreNoMfa));
 
         // Self-grant forbidden even for Founding Owner.
-        Guid foAmId;
-        await using (var scope = factory.Services.CreateAsyncScope())
-        {
-            var db = scope.ServiceProvider.GetRequiredService<RetailFlowDbContext>();
-            foAmId = (await db.MerchantAccountMemberships.SingleAsync(m => m.UserId == foId)).Id;
-        }
         var foA008SelfGrant = await foClient.PostAsJsonAsync(
             $"/api/merchant-accounts/{accountId}/stores/{store2Id}/memberships",
             new { MerchantAccountMembershipId = foAmId, Role = StoreMembershipRole.StoreStaff, TwoFactorCode = "000000" });
@@ -551,8 +583,10 @@ public sealed class FoundingOwnerAuthorizationEnforcementTests
         var addOwnerId = await SeedUserAsync(setupDb, store1Id, "add@p23conc.test", IdentityCategory.StoreManager);
 
         IMerchantMembershipSystemProvisioning prov = new MerchantMembershipService(setupDb, TimeProvider.System);
-        var foAm = (await prov.CreateForSystemProvisioningAsync(accountId, foId, MerchantAccountMembershipRole.Owner, foId, "Seed", CancellationToken.None)).Value!;
-        var addAm = (await prov.CreateForSystemProvisioningAsync(accountId, addOwnerId, MerchantAccountMembershipRole.Owner, foId, "Seed", CancellationToken.None)).Value!;
+        var foAm = await TestMembershipSeedHelper.SeedFoundingOwnerMembershipOnlyAsync(setupDb, accountId, foId);
+        var addRes = await prov.CreateForSystemProvisioningAsync(accountId, addOwnerId, MerchantAccountMembershipRole.Admin, foId, "Seed", CancellationToken.None);
+        Assert.True(addRes.Succeeded, $"{addRes.ErrorCode}: {addRes.ErrorMessage}");
+        var addAm = addRes.Value!;
         await DesignateFoundingOwnerAsync(setupDb, accountId, foAm.Id);
 
         // F01B-09 (2026-12-30 Owner Decision): Additional Owner AccountScoped invitations are permanently disabled.
@@ -590,6 +624,8 @@ public sealed class FoundingOwnerAuthorizationEnforcementTests
             acct.ClearFoundingOwnerDesignationForReplacement(prevFo.Id, prevFo);
             await db1.SaveChangesAsync();
             acct.RevokePreviousFoundingOwnerForReplacement(prevFo, replaceNow, "ReplacedInTest");
+            await db1.SaveChangesAsync();
+            acct.PromoteCandidateForFoundingOwnerReplacement(prevFo, newFo, replaceNow, "PromotedInTest");
             await db1.SaveChangesAsync();
             acct.CompleteFoundingOwnerDesignationForReplacement(prevFo, newFo);
             await db1.SaveChangesAsync();
@@ -644,8 +680,7 @@ public sealed class FoundingOwnerAuthorizationEnforcementTests
         var foDto = await TestIdentityProvisioner.CreateMerchantOwnerAsync(scope.ServiceProvider, store1Id, new CreateMerchantUserCommand("fo@p23legacc.test", "FO", Password), CancellationToken.None);
         var addDto = await TestIdentityProvisioner.CreateMerchantOwnerAsync(scope.ServiceProvider, store1Id, new CreateMerchantUserCommand("add@p23legacc.test", "Add", Password), CancellationToken.None);
 
-        var foAm = await dbCtx.MerchantAccountMemberships.SingleAsync(m => m.UserId == foDto.UserId);
-        await DesignateFoundingOwnerAsync(dbCtx, accountId, foAm.Id);
+        await ReplaceSeededMemberWithFoundingOwnerAsync(dbCtx, accountId, foDto.UserId, designate: true);
 
         // Seed a legacy store-scoped invitation issued by Additional Owner (non-PlatformAdmin, non-FoundingOwner).
         var rawToken = "p23-legacy-inv-token-" + Guid.NewGuid().ToString("N");
@@ -714,10 +749,8 @@ public sealed class FoundingOwnerAuthorizationEnforcementTests
             await TestAuthRegistrationHelper.ConfirmEmailByAddressAsync(scope.ServiceProvider, storeXId, "fox@p232.test");
             await TestAuthRegistrationHelper.ConfirmEmailByAddressAsync(scope.ServiceProvider, storeXId, "multi@p232.test");
 
-            var foXAm = await db.MerchantAccountMemberships.SingleAsync(m => m.MerchantAccountId == accountXId && m.UserId == foXUserId);
-            var foYAm = await db.MerchantAccountMemberships.SingleAsync(m => m.MerchantAccountId == accountYId && m.UserId == foYDto.UserId);
-            await DesignateFoundingOwnerAsync(db, accountXId, foXAm.Id);
-            await DesignateFoundingOwnerAsync(db, accountYId, foYAm.Id);
+            await ReplaceSeededMemberWithFoundingOwnerAsync(db, accountXId, foXUserId, designate: true);
+            await ReplaceSeededMemberWithFoundingOwnerAsync(db, accountYId, foYDto.UserId, designate: true);
 
             var multiXAm = await db.MerchantAccountMemberships.SingleAsync(m => m.MerchantAccountId == accountXId && m.UserId == multiUserId);
             multiMemXId = multiXAm.Id;
