@@ -96,19 +96,6 @@ internal static class MerchantGovernanceAuthorization
                 sm.Role == StoreMembershipRole.StoreManager,
                 cancellationToken);
 
-    public static Task<bool> HasActiveStoreMembershipAsync(
-        RetailFlowDbContext dbContext,
-        Guid storeId,
-        Guid merchantAccountMembershipId,
-        CancellationToken cancellationToken) =>
-        dbContext.StoreMemberships
-            .AsNoTracking()
-            .AnyAsync(sm =>
-                sm.StoreId == storeId &&
-                sm.MerchantAccountMembershipId == merchantAccountMembershipId &&
-                sm.Status == MembershipStatus.Active,
-                cancellationToken);
-
     /// <summary>
     /// Evaluates whether the actor is permitted to execute a Founding Owner-only governance action.
     /// Returns <c>null</c> when authorized, or a stable (ErrorCode, ErrorMessage) failure tuple.
@@ -329,6 +316,16 @@ internal static class MerchantGovernanceAuthorization
             {
                 errorCode = MerchantGovernanceErrors.InvalidFoundingOwnerDesignation;
                 errorMessage = "The specified membership is not eligible to be designated as Founding Owner.";
+                return true;
+            }
+
+            if (sqlEx.Number is 2601 or 2627 &&
+                sqlEx.Message.Contains(
+                    "UX_MerchantAccountMemberships_MerchantAccountId_ActiveOwner",
+                    StringComparison.OrdinalIgnoreCase))
+            {
+                errorCode = "AdditionalOwnerDisabled";
+                errorMessage = "Only one active Founding Owner membership is permitted per merchant account.";
                 return true;
             }
         }

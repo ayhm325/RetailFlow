@@ -63,8 +63,6 @@ public sealed class Product
 
     public void SetHasVariants(bool hasVariants) => HasVariants = hasVariants;
 
-    public decimal GetEffectivePrice(ProductVariant? variant) => variant?.Price ?? Price;
-
     public void AddSpecification(ProductSpecification specification)
     {
         ArgumentNullException.ThrowIfNull(specification);

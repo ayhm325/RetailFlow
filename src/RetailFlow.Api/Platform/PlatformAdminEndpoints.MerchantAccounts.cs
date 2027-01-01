@@ -12,16 +12,19 @@ public static partial class PlatformAdminEndpoints
         string? Reason = null,
         string? FoundingOwnerEmail = null,
         string? Slug = null,
-        string? LogoUrl = null);
+        string? LogoUrl = null,
+        string? TwoFactorCode = null);
 
     public sealed record DesignateFoundingOwnerHttpRequest(
         Guid MembershipId,
-        string? Reason = null);
+        string? Reason = null,
+        string? TwoFactorCode = null);
 
     public sealed record ReplaceFoundingOwnerHttpRequest(
         Guid ExpectedPreviousMembershipId,
         Guid NewMembershipId,
-        string? Reason = null);
+        string? Reason = null,
+        string? TwoFactorCode = null);
 
     public sealed record MerchantAccountLifecycleHttpRequest(string? Reason = null);
 
@@ -61,7 +64,8 @@ public static partial class PlatformAdminEndpoints
                     Reason: request.Reason?.Trim(),
                     FoundingOwnerEmail: request.FoundingOwnerEmail,
                     Slug: request.Slug,
-                    LogoUrl: request.LogoUrl),
+                    LogoUrl: request.LogoUrl,
+                    TwoFactorCode: request.TwoFactorCode),
                 actor,
                 ct);
 
@@ -89,7 +93,8 @@ public static partial class PlatformAdminEndpoints
                 request.MembershipId,
                 reason,
                 actor,
-                ct);
+                ct,
+                request.TwoFactorCode);
 
             return result.Succeeded
                 ? TypedResults.Ok(result.Value)
@@ -116,7 +121,8 @@ public static partial class PlatformAdminEndpoints
                 request.NewMembershipId,
                 reason,
                 actor,
-                ct);
+                ct,
+                request.TwoFactorCode);
 
             return result.Succeeded
                 ? TypedResults.Ok(result.Value)
@@ -172,6 +178,21 @@ public static partial class PlatformAdminEndpoints
             statusCode: StatusCodes.Status404NotFound,
             extensions: new Dictionary<string, object?> { ["code"] = errorCode }),
         "Forbidden" => TypedResults.Forbid(),
+        "MfaNotEnrolled" => TypedResults.Problem(
+            title: "MFA enrollment required",
+            detail: errorMessage,
+            statusCode: StatusCodes.Status403Forbidden,
+            extensions: new Dictionary<string, object?> { ["code"] = errorCode }),
+        "InvalidTotpCode" => TypedResults.Problem(
+            title: "Invalid verification code",
+            detail: errorMessage,
+            statusCode: StatusCodes.Status401Unauthorized,
+            extensions: new Dictionary<string, object?> { ["code"] = errorCode }),
+        "TotpLockedOut" => TypedResults.Problem(
+            title: "Verification temporarily locked",
+            detail: errorMessage,
+            statusCode: StatusCodes.Status429TooManyRequests,
+            extensions: new Dictionary<string, object?> { ["code"] = errorCode }),
         "InvalidArgument" => TypedResults.Problem(
             title: "Invalid request",
             detail: errorMessage,

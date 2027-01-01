@@ -1,11 +1,11 @@
 # RetailFlow — Engineering Documentation
 
 **Document set:** Project documentation index  
-**Current repository HEAD:** `main` @ `e33f3a7ac3bc2100b136216d0733454b8426e1d3` *(Phase 1.4.3 verified; delta vs. `dcedfe40` is `/web` `motion` dependency bump `15.0.2 -> 15.0.3` only — Domain, Backend, and Database architecture facts unchanged)*
-**Architecture source review baseline:** `main` @ `dcedfe40c5f0656a5e61fe27f29702c6c612fb42` *(documentation updates remain uncommitted working-tree changes; prior baseline `fbbd62453d36ec22afc750218a45bc04ea510e40` retained for historical reference)*
-**Date:** 2026-12-28
-**Status:** Current index; `ADR-018` (amended in D6–D12 by accepted `ADR-019`) **Accepted** by Project Owner on `2026-12-27`; `M0-OP4=CLOSED`. `M0=HOLD`; `M1=BLOCKED`; `PRODUCTION_READINESS=BLOCKED`.
-**Documents under `doc/`:** **263** tracked Markdown files verified via `git ls-files "doc/**/*.md" "doc/*.md"` on branch `docs/model-c-domain-and-db-architecture-design` (`0ab91dd14018767e171f848bc6a0716ee1ccc696`; adds `doc/05-data/Model-C-Database-Architecture-Design-Draft.md` vs. `262` on `main` @ `e33f3a7ac3bc2100b136216d0733454b8426e1d3`).
+**Current repository HEAD:** `main` @ `46d4c21438a0a517e03aea93649f94714013dc90` *(PR #164 merged — `ADR-024` Identity Exclusivity, Four-Portal Separation & Invitation Security Remediation; `RetailFlow Security #53018394107` `completed/success` (`3/3` runnable, `2` PR-only skipped), `Push on main` `#53018393390` `completed/success`, `RetailFlow CI #53018394047` `in_progress` at check time; PR head `c0791fe` `RetailFlow CI #53014548471` `completed/success` (`15/15`))*
+**Architecture source review baseline:** `main` @ `46d4c21438a0a517e03aea93649f94714013dc90` *(documentation sync on top of `46d4c21`; prior baselines `dcedfe40` and `fbbd6245` retained as historical references)*
+**Date:** 2026-12-31
+**Status:** Current index; `ADR-018` (amended in D6–D12 by accepted `ADR-019`) **Accepted** by Project Owner on `2026-12-27`; `M0-OP4=CLOSED`; `ADR-024` **Merged (Pending Owner Formal Sign-Off — `OD-PORTAL-02` & `ADR-023` `OD-5` still pending)**. `Model C Stage 3=PROHIBITED`; `M0=HOLD`; `M1=BLOCKED`; `PRODUCTION_READINESS=BLOCKED`.
+**Documents under `doc/`:** **271** tracked Markdown files verified via `git ls-files "doc/*.md" "doc/**/*.md"` on `main` @ `46d4c21438a0a517e03aea93649f94714013dc90`.
 
 > **Phase 1.4 documentation alignment (`2026-12-28`, `main` @ `dcedfe40c5f0656a5e61fe27f29702c6c612fb42`):** The canonical target specification [ADR-018-Target-Domain-Model.md](./00-governance/ADR-018-Target-Domain-Model.md) (Section 5) now consolidates the validated Commerce Domain Specification v1 extensions with explicit `ACCEPTED ADR` / `RECOMMENDED — OWNER APPROVAL REQUIRED` / `ADR AMENDMENT REQUIRED` / `OPEN` / `DEFERRED` / `REJECTED` statuses. Merchant Dashboard and Platform Admin Dashboard remain frozen; Typography and Color Palette (`web/src/styles/base/tokens.css`) remain locked; any experimental storefront is not a domain constraint. `ADR-018`/`ADR-019` remain **Accepted**, `M0-OP4` remains **`CLOSED`**, and `M0 = HOLD`, `M1 = BLOCKED`, `PRODUCTION_READINESS = BLOCKED`.
 >

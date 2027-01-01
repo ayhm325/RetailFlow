@@ -248,7 +248,9 @@ public sealed class Adr024ExclusivityRemediationTests
             auditSvc,
             membershipSvc,
             TimeProvider.System,
-            TestCurrentActorAccessor.ForPlatformAdmin(adminId));
+            TestCurrentActorAccessor.ForPlatformAdmin(adminId),
+            dataProtectionProvider: null,
+            authService: Helpers.TestPlatformAuthServiceStub.CreateForActor(adminId));
         var actor = new PlatformAuditActor(adminId, adminEmail);
 
         // 1. Existing FoundingOwner from Company 1 MUST be rejected for Company 2.
@@ -258,7 +260,8 @@ public sealed class Adr024ExclusivityRemediationTests
                 FoundingOwnerUserId: fo1Id,
                 FoundingOwnerEmail: null,
                 Reason: "Test cross-company block",
-                Slug: $"blk-{Guid.NewGuid():N}"[..16]),
+                Slug: $"blk-{Guid.NewGuid():N}"[..16],
+                TwoFactorCode: Helpers.TestPlatformAuthServiceStub.AcceptedCode),
             actor,
             CancellationToken.None);
         Assert.False(crossCompany.Succeeded);
@@ -271,7 +274,8 @@ public sealed class Adr024ExclusivityRemediationTests
                 FoundingOwnerUserId: fo1Id,
                 FoundingOwnerEmail: "different@example.test",
                 Reason: "Test mismatch",
-                Slug: $"msm-{Guid.NewGuid():N}"[..16]),
+                Slug: $"msm-{Guid.NewGuid():N}"[..16],
+                TwoFactorCode: Helpers.TestPlatformAuthServiceStub.AcceptedCode),
             actor,
             CancellationToken.None);
         Assert.False(mismatch.Succeeded);
@@ -659,16 +663,13 @@ public sealed class Adr024ExclusivityRemediationTests
         nonDesigUser.PasswordHash = hasher.HashPassword(nonDesigUser, StrongPassword);
         db.Users.Add(nonDesigUser);
         db.UserRoles.Add(new IdentityUserRole<Guid> { UserId = nonDesigId, RoleId = merchantRoleId });
+        await db.SaveChangesAsync();
 
-        var nonDesigMam = MerchantAccountMembership.Create(
-            Guid.NewGuid(),
+        _ = await TestMembershipSeedHelper.SeedLegacySuspendedOwnerAsync(
+            db,
             account.Id,
             nonDesigId,
-            MerchantAccountMembershipRole.Owner,
-            DateTimeOffset.UtcNow);
-        nonDesigMam.Suspend("Suspended for test", DateTimeOffset.UtcNow);
-        db.MerchantAccountMemberships.Add(nonDesigMam);
-        await db.SaveChangesAsync();
+            "Suspended for test");
 
         var scopeAccessor = scope.ServiceProvider.GetRequiredService<IIdentityLookupScopeAccessor>();
         var auth = scope.ServiceProvider.GetRequiredService<IAuthService>();

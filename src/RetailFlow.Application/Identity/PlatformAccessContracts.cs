@@ -11,9 +11,6 @@ public sealed record PlatformAdminAccountDto(
     bool MfaEnabled,
     DateTimeOffset CreatedAtUtc);
 
-public sealed record UpdatePlatformAdminRolesCommand(
-    IReadOnlyList<string> Roles);
-
 public enum PlatformRoleUpdateStatus
 {
     Succeeded = 0,

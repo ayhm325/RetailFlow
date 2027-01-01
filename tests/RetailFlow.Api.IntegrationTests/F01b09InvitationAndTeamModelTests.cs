@@ -65,11 +65,10 @@ public sealed class F01b09InvitationAndTeamModelTests
         db.Stores.Add(store);
         await db.SaveChangesAsync();
 
-        var foMam = MerchantAccountMembership.Create(
+        var foMam = MerchantAccountMembership.CreateInitialFoundingOwner(
             Guid.NewGuid(),
             account.Id,
             foUserId,
-            MerchantAccountMembershipRole.Owner,
             now);
         db.MerchantAccountMemberships.Add(foMam);
         await db.SaveChangesAsync();
@@ -482,14 +481,22 @@ public sealed class F01b09InvitationAndTeamModelTests
         var actorAccessor = F01bTestActorHelper.ForPlatformAdmin(paUserId);
         var auditSvc = new PlatformAuditLogService(db, TimeProvider.System);
         var membershipSvc = new MerchantMembershipService(db, TimeProvider.System, actorAccessor);
-        var platformAccountSvc = new PlatformMerchantAccountService(db, auditSvc, membershipSvc, TimeProvider.System, actorAccessor, dp);
+        var platformAccountSvc = new PlatformMerchantAccountService(
+            db,
+            auditSvc,
+            membershipSvc,
+            TimeProvider.System,
+            actorAccessor,
+            dp,
+            Helpers.TestPlatformAuthServiceStub.CreateForActor(paUserId));
 
         var createResult = await platformAccountSvc.CreateAsync(
             new CreatePlatformMerchantAccountCommand(
                 Name: "Onboarding Co",
                 FoundingOwnerUserId: null,
                 Reason: "Initial onboarding test",
-                FoundingOwnerEmail: foEmail),
+                FoundingOwnerEmail: foEmail,
+                TwoFactorCode: Helpers.TestPlatformAuthServiceStub.AcceptedCode),
             new PlatformAuditActor(paUserId, paEmail, null, null),
             CancellationToken.None);
         Assert.True(createResult.Succeeded, createResult.ErrorMessage);
@@ -550,7 +557,7 @@ public sealed class F01b09InvitationAndTeamModelTests
         var accountAfter = await verifyDb.MerchantAccounts.AsNoTracking().SingleAsync(a => a.Id == accountId);
         Assert.Equal(acceptResult.Value.MerchantAccountMembership.Id, accountAfter.FoundingOwnerMembershipId);
         Assert.True(await verifyDb.MembershipAuditLogs.AsNoTracking().AnyAsync(
-            l => l.MerchantAccountId == accountId && l.Action == "InitialFoundingOwnerDesignatedByInvitation"));
+            l => l.MerchantAccountId == accountId && l.Action == "InitialFoundingOwnerDesignated"));
 
         // Replay MUST fail.
         await using var replayDb = CreateDbContext(testDb.TargetConnectionString);

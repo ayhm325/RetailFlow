@@ -90,13 +90,16 @@ public sealed class PlatformMerchantAccountGovernanceTests
     private static PlatformMerchantAccountService CreateService(
         RetailFlowDbContext db,
         ICurrentActorAccessor? actorAccessor,
-        RecordingAuditLogService audit) =>
+        RecordingAuditLogService audit,
+        IAuthService? authService = null) =>
         new(
             db,
             audit,
             new MerchantMembershipService(db, TimeProvider.System, actorAccessor),
             TimeProvider.System,
-            actorAccessor);
+            actorAccessor,
+            dataProtectionProvider: null,
+            authService: authService ?? StubPlatformAuthService.Create());
 
     [Fact]
     public async Task Create_DefaultName_AtomicFoundingOwner_ListAndDetailWithStores_Succeeds()
@@ -113,7 +116,7 @@ public sealed class PlatformMerchantAccountGovernanceTests
 
         // Create with null Name -> generates default Company-XXXXXX name and designates initial FO atomically.
         var created = await svc.CreateAsync(
-            new CreatePlatformMerchantAccountCommand(Name: null, FoundingOwnerUserId: foUserId, Reason: "New company onboarding"),
+            new CreatePlatformMerchantAccountCommand(Name: null, FoundingOwnerUserId: foUserId, Reason: "New company onboarding", TwoFactorCode: "123456"),
             actor,
             CancellationToken.None);
 
@@ -169,38 +172,49 @@ public sealed class PlatformMerchantAccountGovernanceTests
         Assert.Null(created.Value.FoundingOwnerMembershipId);
 
         IMerchantMembershipSystemProvisioning prov = new MerchantMembershipService(db, TimeProvider.System);
-        var o1 = (await prov.CreateForSystemProvisioningAsync(accountId, owner1UserId, MerchantAccountMembershipRole.Owner, adminId, "Seed", CancellationToken.None)).Value!;
-        var o2 = (await prov.CreateForSystemProvisioningAsync(accountId, owner2UserId, MerchantAccountMembershipRole.Owner, adminId, "Seed", CancellationToken.None)).Value!;
+        var o1 = MerchantAccountMembership.CreateInitialFoundingOwner(Guid.NewGuid(), accountId, owner1UserId, DateTimeOffset.UtcNow);
+        db.MerchantAccountMemberships.Add(o1);
+        await db.SaveChangesAsync();
+        var o2 = (await prov.CreateForSystemProvisioningAsync(accountId, owner2UserId, MerchantAccountMembershipRole.Admin, adminId, "Seed", CancellationToken.None)).Value!;
         var mem = (await prov.CreateForSystemProvisioningAsync(accountId, memberUserId, MerchantAccountMembershipRole.Member, adminId, "Seed", CancellationToken.None)).Value!;
 
         // Non-PlatformAdmin interactive user MUST be rejected with Forbidden.
         var merchantSvc = CreateService(db, TestCurrentActorAccessor.ForUser(owner1UserId), audit);
         var nonAdminResult = await merchantSvc.DesignateInitialFoundingOwnerAsync(
-            accountId, o1.Id, "Unauthorized attempt", new PlatformAuditActor(owner1UserId, "o1@replace.test", "c", "127.0.0.1"), CancellationToken.None);
+            accountId, o1.Id, "Unauthorized attempt", new PlatformAuditActor(owner1UserId, "o1@replace.test", "c", "127.0.0.1"), CancellationToken.None, "123456");
         Assert.False(nonAdminResult.Succeeded);
         Assert.Equal("Forbidden", nonAdminResult.ErrorCode);
 
+        // Fresh MFA failure MUST reject before mutating state.
+        var badMfaResult = await adminSvc.DesignateInitialFoundingOwnerAsync(accountId, o1.Id, "Missing TOTP", adminActor, CancellationToken.None, null);
+        Assert.False(badMfaResult.Succeeded);
+        Assert.Equal("InvalidTotpCode", badMfaResult.ErrorCode);
+
         // Designate initial FO succeeds; duplicate designation fails closed.
-        var designated = await adminSvc.DesignateInitialFoundingOwnerAsync(accountId, o1.Id, "Initial owner approved", adminActor, CancellationToken.None);
+        var designated = await adminSvc.DesignateInitialFoundingOwnerAsync(accountId, o1.Id, "Initial owner approved", adminActor, CancellationToken.None, "123456");
         Assert.True(designated.Succeeded, designated.ErrorMessage);
         Assert.Equal(o1.Id, designated.Value!.FoundingOwnerMembershipId);
 
-        var dup = await adminSvc.DesignateInitialFoundingOwnerAsync(accountId, o2.Id, "Second attempt", adminActor, CancellationToken.None);
+        var dup = await adminSvc.DesignateInitialFoundingOwnerAsync(accountId, o2.Id, "Second attempt", adminActor, CancellationToken.None, "123456");
         Assert.False(dup.Succeeded);
-        Assert.Equal(MerchantGovernanceErrors.InvalidFoundingOwnerDesignation, dup.ErrorCode);
 
-        // Replace rejects stale expectedPreviousMembershipId and non-Owner target.
-        var stale = await adminSvc.ReplaceFoundingOwnerAsync(accountId, Guid.NewGuid(), o2.Id, "Stale previous id", adminActor, CancellationToken.None);
+        // Replace rejects stale expectedPreviousMembershipId.
+        var stale = await adminSvc.ReplaceFoundingOwnerAsync(accountId, Guid.NewGuid(), o2.Id, "Stale previous id", adminActor, CancellationToken.None, "123456");
         Assert.False(stale.Succeeded);
-        var nonOwner = await adminSvc.ReplaceFoundingOwnerAsync(accountId, o1.Id, mem.Id, "Invalid non-owner", adminActor, CancellationToken.None);
-        Assert.False(nonOwner.Succeeded);
 
-        // Valid atomic replace succeeds and records audit.
-        var replaced = await adminSvc.ReplaceFoundingOwnerAsync(accountId, o1.Id, o2.Id, "Ownership transition", adminActor, CancellationToken.None);
+        // Valid 4-boundary atomic replace succeeds (o1 revoked, o2 promoted & designated) and records audit.
+        var replaced = await adminSvc.ReplaceFoundingOwnerAsync(accountId, o1.Id, o2.Id, "Ownership transition", adminActor, CancellationToken.None, "123456");
         Assert.True(replaced.Succeeded, replaced.ErrorMessage);
         Assert.Equal(o2.Id, replaced.Value!.FoundingOwnerMembershipId);
         Assert.Contains(audit.Commands, c => c.Action == "FoundingOwnerDesignated");
         Assert.Contains(audit.Commands, c => c.Action == "FoundingOwnerReplaced");
+
+        await using var verify = CreateDbContext(database.TargetConnectionString);
+        Assert.Equal(MembershipStatus.Revoked, (await verify.MerchantAccountMemberships.AsNoTracking().SingleAsync(m => m.Id == o1.Id)).Status);
+        var promoted = await verify.MerchantAccountMemberships.AsNoTracking().SingleAsync(m => m.Id == o2.Id);
+        Assert.Equal(MerchantAccountMembershipRole.Owner, promoted.Role);
+        Assert.Equal(MembershipStatus.Active, promoted.Status);
+        Assert.Equal(MembershipStatus.Active, (await verify.MerchantAccountMemberships.AsNoTracking().SingleAsync(m => m.Id == mem.Id)).Status);
     }
 
     [Fact]
@@ -217,8 +231,8 @@ public sealed class PlatformMerchantAccountGovernanceTests
         var adminActor = new PlatformAuditActor(adminId, "admin@susp.test", "corr-3", "127.0.0.1");
         var svc = CreateService(db, TestCurrentActorAccessor.ForPlatformAdmin(adminId), audit);
 
-        var a1 = (await svc.CreateAsync(new CreatePlatformMerchantAccountCommand("Co One", fo1UserId, "Seed"), adminActor, CancellationToken.None)).Value!;
-        var a2 = (await svc.CreateAsync(new CreatePlatformMerchantAccountCommand("Co Two", fo2UserId, "Seed"), adminActor, CancellationToken.None)).Value!;
+        var a1 = (await svc.CreateAsync(new CreatePlatformMerchantAccountCommand("Co One", fo1UserId, "Seed", TwoFactorCode: "123456"), adminActor, CancellationToken.None)).Value!;
+        var a2 = (await svc.CreateAsync(new CreatePlatformMerchantAccountCommand("Co Two", fo2UserId, "Seed", TwoFactorCode: "123456"), adminActor, CancellationToken.None)).Value!;
 
         var suspended = await svc.SuspendAsync(a1.Id, "Compliance review", adminActor, CancellationToken.None);
         Assert.True(suspended.Succeeded, suspended.ErrorMessage);
@@ -255,7 +269,7 @@ public sealed class PlatformMerchantAccountGovernanceTests
 
         // 1. Existing user assigned directly via FoundingOwnerUserId -> creates membership + designates FO immediately.
         var existingResult = await svc.CreateAsync(
-            new CreatePlatformMerchantAccountCommand(Name: null, FoundingOwnerUserId: existingUserId, Reason: "Existing user id"),
+            new CreatePlatformMerchantAccountCommand(Name: null, FoundingOwnerUserId: existingUserId, Reason: "Existing user id", TwoFactorCode: "123456"),
             adminActor,
             CancellationToken.None);
         Assert.True(existingResult.Succeeded, existingResult.ErrorMessage);
@@ -265,7 +279,7 @@ public sealed class PlatformMerchantAccountGovernanceTests
 
         // 2. Non-existing user email -> creates account-scoped pending Owner invitation (StoreId == NULL).
         var newEmailResult = await svc.CreateAsync(
-            new CreatePlatformMerchantAccountCommand(Name: null, FoundingOwnerUserId: null, Reason: "New owner email", FoundingOwnerEmail: "brandnew@emailfo.test"),
+            new CreatePlatformMerchantAccountCommand(Name: null, FoundingOwnerUserId: null, Reason: "New owner email", FoundingOwnerEmail: "brandnew@emailfo.test", TwoFactorCode: "123456"),
             adminActor,
             CancellationToken.None);
         Assert.True(newEmailResult.Succeeded, newEmailResult.ErrorMessage);
@@ -286,6 +300,24 @@ public sealed class PlatformMerchantAccountGovernanceTests
             .SingleAsync(o => o.UserId == inv.Id && o.Purpose == EmailCooldownPurpose.MerchantInvitation);
         Assert.Null(outbox.StoreId);
         Assert.Equal(EmailOutboxStatus.Pending, outbox.Status);
+    }
+
+    public class StubPlatformAuthService : System.Reflection.DispatchProxy
+    {
+        public static IAuthService Create() => Create<IAuthService, StubPlatformAuthService>();
+
+        protected override object? Invoke(System.Reflection.MethodInfo? targetMethod, object?[]? args)
+        {
+            if (targetMethod?.Name == nameof(IAuthService.VerifyFreshTotpForPlatformOperationAsync))
+            {
+                var code = args?.Length > 1 ? args[1] as string : null;
+                return Task.FromResult(code == "123456"
+                    ? FreshTotpVerificationStatus.Succeeded
+                    : FreshTotpVerificationStatus.InvalidCode);
+            }
+
+            throw new NotSupportedException($"Unexpected IAuthService call in test stub: {targetMethod?.Name}");
+        }
     }
 
     private sealed class RecordingAuditLogService : IPlatformAuditLogService

@@ -15,6 +15,55 @@ namespace RetailFlow.Api.IntegrationTests;
 /// </summary>
 internal static class TestMembershipSeedHelper
 {
+    /// <summary>
+    /// Creates an undesignated suspended Owner membership strictly for negative tests
+    /// (e.g., verifying Company Login rejects a suspended, non-designated legacy Owner).
+    /// Do NOT use this helper for normal FoundingOwner fixtures.
+    /// </summary>
+    public static async Task<MerchantAccountMembership> SeedLegacySuspendedOwnerAsync(
+        RetailFlowDbContext db,
+        Guid merchantAccountId,
+        Guid userId,
+        string reason = "Suspended for negative test",
+        CancellationToken cancellationToken = default)
+    {
+        var now = DateTimeOffset.UtcNow;
+        var membership = MerchantAccountMembership.CreateInitialFoundingOwner(
+            Guid.NewGuid(),
+            merchantAccountId,
+            userId,
+            now);
+        membership.Suspend(reason, now);
+        db.MerchantAccountMemberships.Add(membership);
+        await db.SaveChangesAsync(cancellationToken);
+        return membership;
+    }
+
+    public static async Task<MerchantAccountMembership> SeedFoundingOwnerMembershipOnlyAsync(
+        RetailFlowDbContext db,
+        Guid merchantAccountId,
+        Guid userId,
+        CancellationToken cancellationToken = default)
+    {
+        var existing = await db.MerchantAccountMemberships
+            .SingleOrDefaultAsync(
+                m => m.MerchantAccountId == merchantAccountId && m.UserId == userId,
+                cancellationToken);
+        if (existing is not null)
+        {
+            return existing;
+        }
+
+        var membership = MerchantAccountMembership.CreateInitialFoundingOwner(
+            Guid.NewGuid(),
+            merchantAccountId,
+            userId,
+            DateTimeOffset.UtcNow);
+        db.MerchantAccountMemberships.Add(membership);
+        await db.SaveChangesAsync(cancellationToken);
+        return membership;
+    }
+
     public static async Task EnsureOwnerMembershipAsync(
         RetailFlowDbContext db,
         Guid storeId,
@@ -41,10 +90,10 @@ internal static class TestMembershipSeedHelper
                     $"Test seeder refused to use non-active MerchantAccountMembership '{accountMembership.Id}' (Status={accountMembership.Status}) for user '{userId}'.");
             }
 
-            if (accountMembership.Role != MerchantAccountMembershipRole.Owner)
+            if (accountMembership.Role != MerchantAccountMembershipRole.Member)
             {
                 throw new InvalidOperationException(
-                    $"Test seeder refused to use MerchantAccountMembership '{accountMembership.Id}' with unexpected role '{accountMembership.Role}' (expected Owner).");
+                    $"Test seeder refused to reuse MerchantAccountMembership '{accountMembership.Id}' with role '{accountMembership.Role}' as a StoreManager parent (expected Member; never reuse Owner).");
             }
         }
 
@@ -138,10 +187,12 @@ internal static class TestMembershipSeedHelper
 
         if (accountMembership is null)
         {
+            // StoreManager parent membership MUST be Member (never Owner) and provisioned via
+            // CreateForSystemProvisioningAsync so MembershipAuditLog attribution is preserved.
             var acctResult = await accountService.CreateForSystemProvisioningAsync(
                 merchantAccountId,
                 userId,
-                MerchantAccountMembershipRole.Owner,
+                MerchantAccountMembershipRole.Member,
                 candidateHumanActorUserId: null,
                 reason: null,
                 cancellationToken);
@@ -153,7 +204,7 @@ internal static class TestMembershipSeedHelper
                 }
 
                 throw new InvalidOperationException(
-                    $"Test seeder failed to create MerchantAccountMembership ({acctResult.ErrorCode}): {acctResult.ErrorMessage}");
+                    $"Test seeder failed to create Member MerchantAccountMembership ({acctResult.ErrorCode}): {acctResult.ErrorMessage}");
             }
 
             accountMembership = acctResult.Value!;

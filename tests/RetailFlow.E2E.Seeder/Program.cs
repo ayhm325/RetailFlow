@@ -491,21 +491,30 @@ static async Task EnsureFoundingOwnerAsync(
 
     if (accountMembership is null)
     {
-        var acctResult = await accountService.CreateForSystemProvisioningAsync(
+        // Canonical lock order: L0 -> L2 (acquired earlier) -> L2b Exclusive.
+        await AppLockResourceFactory.AcquireAsync(
+            db,
+            tx,
+            AppLockResourceFactory.MerchantAccountUser(merchantAccountId, user.Id),
+            AppLockMode.Exclusive,
+            CancellationToken.None);
+
+        var acctResult = await accountService.ProvisionInitialFoundingOwnerWithinLockedTransactionAsync(
+            tx.TransactionId,
             merchantAccountId,
             user.Id,
-            MerchantAccountMembershipRole.Owner,
             candidateHumanActorUserId: null,
-            reason: null,
+            reason: "E2ESeederInitialFoundingOwner",
             CancellationToken.None);
         if (!acctResult.Succeeded)
         {
             await tx.RollbackAsync();
             throw new InvalidOperationException(
-                $"E2E seeder failed to create FoundingOwner MerchantAccountMembership ({acctResult.ErrorCode}): {acctResult.ErrorMessage}");
+                $"E2E seeder failed to provision FoundingOwner MerchantAccountMembership ({acctResult.ErrorCode}): {acctResult.ErrorMessage}");
         }
 
-        accountMembership = acctResult.Value!;
+        await tx.CommitAsync();
+        return;
     }
 
     account.DesignateInitialFoundingOwner(accountMembership);

@@ -70,14 +70,6 @@ public sealed class CheckoutRequest
         };
     }
 
-    public void MarkCompleted(Guid orderId, int responseStatusCode, DateTimeOffset? completedAtUtc = null)
-    {
-        OrderId = orderId;
-        ResponseStatusCode = responseStatusCode;
-        Status = CheckoutRequestStatus.Completed;
-        CompletedAtUtc = completedAtUtc ?? DateTimeOffset.UtcNow;
-    }
-
     public void MarkFailed(int responseStatusCode)
     {
         ResponseStatusCode = responseStatusCode;

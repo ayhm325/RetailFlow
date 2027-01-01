@@ -21,8 +21,6 @@ public sealed class MaintenanceBackgroundService : BackgroundService
     public const int MaxCheckoutCleanupBatchesPerSweep = 10;
     public const int SecurityTokenCleanupBatchSize = 500;
     public const int MaxSecurityTokenCleanupBatchesPerSweep = 10;
-    public const int CartAddOperationCleanupBatchSize = 500;
-    public const int MaxCartAddOperationCleanupBatchesPerSweep = 10;
     // Conservative 7-day retention (7x Stripe v1 24h standard and RetailFlow CheckoutRequest 24h transient retention).
     public static readonly TimeSpan CartAddOperationRetention = TimeSpan.FromDays(7);
 
@@ -289,33 +287,6 @@ public sealed class MaintenanceBackgroundService : BackgroundService
             totalDeleted += deleted;
 
             if (candidateIds.Count < SecurityTokenCleanupBatchSize)
-            {
-                break;
-            }
-        }
-
-        return totalDeleted;
-    }
-
-    internal static async Task<int> DeleteExpiredCartAddOperationsAsync(
-        RetailFlowDbContext db,
-        DateTimeOffset cutoff,
-        CancellationToken cancellationToken)
-    {
-        ArgumentNullException.ThrowIfNull(db);
-
-        var totalDeleted = 0;
-        for (var batch = 0; batch < MaxCartAddOperationCleanupBatchesPerSweep; batch++)
-        {
-            var deleted = await db.Database.ExecuteSqlInterpolatedAsync($"""
-                DELETE TOP ({CartAddOperationCleanupBatchSize})
-                FROM dbo.CartAddOperations
-                WHERE CreatedAtUtc <= {cutoff};
-                """, cancellationToken);
-
-            totalDeleted += deleted;
-
-            if (deleted < CartAddOperationCleanupBatchSize)
             {
                 break;
             }

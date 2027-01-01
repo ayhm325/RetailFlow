@@ -129,11 +129,10 @@ public sealed class RouteAuthorizationMatrixTests : IClassFixture<CatalogSqlTest
 
                 var matrixDb = scope.ServiceProvider.GetRequiredService<RetailFlow.Infrastructure.Persistence.RetailFlowDbContext>();
                 var matrixStoreA = await matrixDb.Stores.AsNoTracking().SingleAsync(s => s.Id == storeA.Id);
-                var merchAccountMem = MerchantAccountMembership.Create(
+                var merchAccountMem = MerchantAccountMembership.CreateInitialFoundingOwner(
                     Guid.NewGuid(),
                     matrixStoreA.MerchantAccountId,
                     merchUser.Id,
-                    MerchantAccountMembershipRole.Owner,
                     DateTimeOffset.UtcNow);
                 var merchStoreMem = StoreMembership.Create(
                     Guid.NewGuid(),

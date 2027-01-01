@@ -51,7 +51,8 @@ public sealed record CreatePlatformMerchantAccountCommand(
     string? Reason = null,
     string? FoundingOwnerEmail = null,
     string? Slug = null,
-    string? LogoUrl = null);
+    string? LogoUrl = null,
+    string? TwoFactorCode = null);
 
 public sealed record PlatformMerchantAccountOperationResult<T>(
     bool Succeeded,
@@ -85,7 +86,8 @@ public interface IPlatformMerchantAccountService
         Guid membershipId,
         string reason,
         PlatformAuditActor? actor,
-        CancellationToken cancellationToken);
+        CancellationToken cancellationToken,
+        string? twoFactorCode = null);
 
     Task<PlatformMerchantAccountOperationResult<PlatformMerchantAccountDetailDto>> ReplaceFoundingOwnerAsync(
         Guid merchantAccountId,
@@ -93,7 +95,8 @@ public interface IPlatformMerchantAccountService
         Guid newMembershipId,
         string reason,
         PlatformAuditActor? actor,
-        CancellationToken cancellationToken);
+        CancellationToken cancellationToken,
+        string? twoFactorCode = null);
 
     Task<PlatformMerchantAccountOperationResult<PlatformMerchantAccountDetailDto>> SuspendAsync(
         Guid merchantAccountId,

@@ -660,6 +660,7 @@ public sealed class F06EmailOutboxRetentionTests : IClassFixture<CatalogSqlTestF
     public async Task RET06_RetentionMigration_UpDownAndReapply_BackfillsAndPreservesActiveRows()
     {
         const string predecessor = "20261129102029_F06_AddEmailOutboxMessages";
+        const string target = "20261129113438_F06_AddEmailOutboxRetention";
 
         await using var tempDb = await DisposableSqlTestDatabase.CreateAsync();
         var connStr = tempDb.TargetConnectionString;
@@ -710,7 +711,7 @@ public sealed class F06EmailOutboxRetentionTests : IClassFixture<CatalogSqlTestF
         // Up to latest (retention migration)
         await using (var db = new RetailFlowDbContext(dbOptions))
         {
-            await db.GetService<IMigrator>().MigrateAsync();
+            await db.GetService<IMigrator>().MigrateAsync(target);
         }
 
         await using (var conn = new SqlConnection(connStr))
@@ -780,7 +781,7 @@ public sealed class F06EmailOutboxRetentionTests : IClassFixture<CatalogSqlTestF
         // Reapply
         await using (var db = new RetailFlowDbContext(dbOptions))
         {
-            await db.GetService<IMigrator>().MigrateAsync();
+            await db.GetService<IMigrator>().MigrateAsync(target);
         }
     }
 

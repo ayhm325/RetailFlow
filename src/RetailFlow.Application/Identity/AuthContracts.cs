@@ -236,6 +236,11 @@ public interface IAuthService
         string? twoFactorCode,
         CancellationToken cancellationToken);
 
+    Task<FreshTotpVerificationStatus> VerifyFreshTotpForPlatformOperationAsync(
+        Guid actorUserId,
+        string? twoFactorCode,
+        CancellationToken cancellationToken);
+
     Task<AccountGovernanceStatus> DeactivatePlatformAdminAsync(
         Guid userId,
         Guid? actorUserId,

@@ -57,12 +57,55 @@ public sealed class MerchantAccountMembership
             throw new ArgumentException("Invalid merchant account membership role.", nameof(role));
         }
 
+        if (role == MerchantAccountMembershipRole.Owner)
+        {
+            throw new InvalidOperationException(
+                "AdditionalOwnerDisabled: Additional Owner memberships cannot be created via the generic factory. Use CreateInitialFoundingOwner via the Founding Owner governance workflow.");
+        }
+
         return new MerchantAccountMembership
         {
             Id = id,
             MerchantAccountId = merchantAccountId,
             UserId = userId,
             Role = role,
+            Status = MembershipStatus.Active,
+            CreatedAtUtc = createdAtUtc.ToUniversalTime()
+        };
+    }
+
+    /// <summary>
+    /// Explicit governance factory for creating the sole initial Founding Owner membership.
+    /// This method is not a standalone security boundary; production callers must route exclusively
+    /// through <c>IMerchantMembershipSystemProvisioning.ProvisionInitialFoundingOwnerWithinLockedTransactionAsync</c>.
+    /// </summary>
+    public static MerchantAccountMembership CreateInitialFoundingOwner(
+        Guid id,
+        Guid merchantAccountId,
+        Guid userId,
+        DateTimeOffset createdAtUtc)
+    {
+        if (id == Guid.Empty)
+        {
+            throw new ArgumentException("Membership id cannot be empty.", nameof(id));
+        }
+
+        if (merchantAccountId == Guid.Empty)
+        {
+            throw new ArgumentException("MerchantAccountId cannot be empty.", nameof(merchantAccountId));
+        }
+
+        if (userId == Guid.Empty)
+        {
+            throw new ArgumentException("UserId cannot be empty.", nameof(userId));
+        }
+
+        return new MerchantAccountMembership
+        {
+            Id = id,
+            MerchantAccountId = merchantAccountId,
+            UserId = userId,
+            Role = MerchantAccountMembershipRole.Owner,
             Status = MembershipStatus.Active,
             CreatedAtUtc = createdAtUtc.ToUniversalTime()
         };
@@ -93,10 +136,48 @@ public sealed class MerchantAccountMembership
             return false;
         }
 
+        if (newRole == MerchantAccountMembershipRole.Owner || Role == MerchantAccountMembershipRole.Owner)
+        {
+            throw new InvalidOperationException(
+                "AdditionalOwnerDisabled: Changing membership roles to or from Owner is disabled outside the Founding Owner replacement workflow.");
+        }
+
         Role = newRole;
         StatusReason = NormalizeOptionalReason(reason);
         StatusChangedAtUtc = changedAtUtc.ToUniversalTime();
         return true;
+    }
+
+    internal void RevokeForGovernanceReplacement(DateTimeOffset changedAtUtc, string reason)
+    {
+        if (Role != MerchantAccountMembershipRole.Owner || Status != MembershipStatus.Active)
+        {
+            throw new InvalidOperationException(
+                "Only an active Owner membership can be revoked via Founding Owner replacement.");
+        }
+
+        Status = MembershipStatus.Revoked;
+        StatusReason = RequireReason(reason);
+        StatusChangedAtUtc = changedAtUtc.ToUniversalTime();
+    }
+
+    internal void PromoteToOwnerForGovernanceReplacement(DateTimeOffset changedAtUtc, string reason)
+    {
+        if (Status != MembershipStatus.Active)
+        {
+            throw new InvalidOperationException(
+                "Only an active membership can be promoted via Founding Owner replacement.");
+        }
+
+        if (Role is not (MerchantAccountMembershipRole.Admin or MerchantAccountMembershipRole.Member))
+        {
+            throw new InvalidOperationException(
+                "Only Admin or Member memberships can be promoted via Founding Owner replacement.");
+        }
+
+        Role = MerchantAccountMembershipRole.Owner;
+        StatusReason = RequireReason(reason);
+        StatusChangedAtUtc = changedAtUtc.ToUniversalTime();
     }
 
     /// <summary>
@@ -147,6 +228,12 @@ public sealed class MerchantAccountMembership
     /// </summary>
     public bool Reactivate(DateTimeOffset changedAtUtc, string? reason = null)
     {
+        if (Role == MerchantAccountMembershipRole.Owner)
+        {
+            throw new InvalidOperationException(
+                "AdditionalOwnerDisabled: Owner memberships cannot be reactivated outside the Founding Owner governance workflow.");
+        }
+
         if (Status == MembershipStatus.Active)
         {
             return false;

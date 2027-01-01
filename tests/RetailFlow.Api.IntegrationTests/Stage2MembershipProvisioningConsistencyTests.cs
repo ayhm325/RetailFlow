@@ -68,7 +68,7 @@ public sealed class Stage2MembershipProvisioningConsistencyTests : IClassFixture
             var acctMembership = await db.MerchantAccountMemberships
                 .AsNoTracking()
                 .SingleAsync(m => m.MerchantAccountId == accountId && m.UserId == created.UserId);
-            Assert.Equal(MerchantAccountMembershipRole.Owner, acctMembership.Role);
+            Assert.Equal(MerchantAccountMembershipRole.Member, acctMembership.Role);
             Assert.Equal(MembershipStatus.Active, acctMembership.Status);
 
             var storeMembership = await db.StoreMemberships
@@ -261,28 +261,56 @@ public sealed class Stage2MembershipProvisioningConsistencyTests : IClassFixture
         }
         await dbSetup.SaveChangesAsync();
 
-        IMerchantMembershipSystemProvisioning setupProv = new MerchantMembershipService(dbSetup, TimeProvider.System);
-        var owner1Created = await setupProv.CreateForSystemProvisioningAsync(accountId, owner1Id, MerchantAccountMembershipRole.Owner, null, "Seed", CancellationToken.None);
-        Assert.True(owner1Created.Succeeded);
-        var acct = await dbSetup.MerchantAccounts.SingleAsync(a => a.Id == accountId);
-        acct.DesignateInitialFoundingOwner(owner1Created.Value!);
-        await dbSetup.SaveChangesAsync();
+        // Two concurrent initial FoundingOwner provisioning attempts race under L0 -> L2 -> L2b.
+        // Exactly one succeeds, one fails with AdditionalOwnerDisabled, and DB holds 1 Owner matching pointer.
+        async Task<MembershipOperationResult<MerchantAccountMembership>> TryProvisionAsync(Guid candidateUserId, string email)
+        {
+            await using var db = CreateDbContext(database.TargetConnectionString);
+            IMerchantMembershipSystemProvisioning prov = new MerchantMembershipService(db, TimeProvider.System);
+            await using var tx = await db.Database.BeginTransactionAsync();
+            await AppLockResourceFactory.AcquireOrderedIdentityEmailsAsync(db, tx, [email.ToUpperInvariant()], AppLockMode.Exclusive, CancellationToken.None);
+            await AppLockResourceFactory.AcquireAsync(db, tx, AppLockResourceFactory.MerchantAccountOwnerSet(accountId), AppLockMode.Exclusive, CancellationToken.None);
+            await AppLockResourceFactory.AcquireAsync(db, tx, AppLockResourceFactory.MerchantAccountUser(accountId, candidateUserId), AppLockMode.Exclusive, CancellationToken.None);
+            var res = await prov.ProvisionInitialFoundingOwnerWithinLockedTransactionAsync(
+                tx.TransactionId, accountId, candidateUserId, null, "ConcurrentInitialFounder", CancellationToken.None);
+            if (res.Succeeded)
+            {
+                await tx.CommitAsync();
+            }
+            else
+            {
+                await tx.RollbackAsync();
+            }
+            return res;
+        }
 
-        await using var db1 = CreateDbContext(database.TargetConnectionString);
-        await using var db2 = CreateDbContext(database.TargetConnectionString);
-        var svc1 = new MerchantMembershipService(db1, TimeProvider.System, TestCurrentActorAccessor.ForUser(owner1Id));
-        var svc2 = new MerchantMembershipService(db2, TimeProvider.System, TestCurrentActorAccessor.ForUser(owner1Id));
+        // Ensure both test users have FoundingOwner category, EmailConfirmed, StoreId == null.
+        await dbSetup.Users
+            .Where(u => u.Id == owner1Id || u.Id == owner2Id)
+            .ExecuteUpdateAsync(s => s
+                .SetProperty(u => u.IdentityCategory, IdentityCategory.FoundingOwner)
+                .SetProperty(u => u.StoreId, (Guid?)null)
+                .SetProperty(u => u.EmailConfirmed, true));
 
-        var createOwner2 = svc1.CreateAsync(accountId, owner2Id, MerchantAccountMembershipRole.Owner, owner1Id, "ConcurrentCreate", CancellationToken.None);
-        var revokeOwner1 = svc2.RevokeAsync(owner1Created.Value!.Id, owner1Id, "ConcurrentRevoke", CancellationToken.None);
+        var emails = await dbSetup.Users.AsNoTracking()
+            .Where(u => u.Id == owner1Id || u.Id == owner2Id)
+            .ToDictionaryAsync(u => u.Id, u => u.Email!);
 
-        var results = await Task.WhenAll(createOwner2, revokeOwner1);
-        Assert.True(results[0].Succeeded, $"Expected Owner2 creation to succeed, got {results[0].ErrorCode}: {results[0].ErrorMessage}");
+        var results = await Task.WhenAll(
+            TryProvisionAsync(owner1Id, emails[owner1Id]),
+            TryProvisionAsync(owner2Id, emails[owner2Id]));
+
+        Assert.Equal(1, results.Count(r => r.Succeeded));
+        Assert.Equal(1, results.Count(r => !r.Succeeded && r.ErrorCode == "AdditionalOwnerDisabled"));
 
         await using var dbVerify = CreateDbContext(database.TargetConnectionString);
         var activeOwners = await dbVerify.MerchantAccountMemberships
-            .CountAsync(m => m.MerchantAccountId == accountId && m.Role == MerchantAccountMembershipRole.Owner && m.Status == MembershipStatus.Active);
-        Assert.True(activeOwners >= 1, $"Invariant violated: found {activeOwners} active Owners.");
+            .AsNoTracking()
+            .Where(m => m.MerchantAccountId == accountId && m.Role == MerchantAccountMembershipRole.Owner && m.Status == MembershipStatus.Active)
+            .ToListAsync();
+        Assert.Single(activeOwners);
+        var finalAccount = await dbVerify.MerchantAccounts.AsNoTracking().SingleAsync(a => a.Id == accountId);
+        Assert.Equal(activeOwners[0].Id, finalAccount.FoundingOwnerMembershipId);
     }
 
     [Fact]
@@ -405,11 +433,10 @@ public sealed class Stage2MembershipProvisioningConsistencyTests : IClassFixture
         // Tampering by assigning a MerchantAccountMembership fails closed.
         var account = MerchantAccount.Create(Guid.NewGuid(), $"sys-tamper-{Guid.NewGuid():N}"[..20], DateTimeOffset.UtcNow);
         db.MerchantAccounts.Add(account);
-        var membership = MerchantAccountMembership.Create(
+        var membership = MerchantAccountMembership.CreateInitialFoundingOwner(
             Guid.NewGuid(),
             account.Id,
             SystemProvisioningActor.UserId,
-            MerchantAccountMembershipRole.Owner,
             DateTimeOffset.UtcNow);
         db.MerchantAccountMemberships.Add(membership);
         await db.SaveChangesAsync();

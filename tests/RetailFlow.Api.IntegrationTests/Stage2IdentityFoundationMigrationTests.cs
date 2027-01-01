@@ -661,12 +661,20 @@ public sealed class Stage2IdentityFoundationMigrationTests
             var storeService = new StoreMembershipService(db, TimeProvider.System, TestCurrentActorAccessor.ForUser(owner1Id));
             IStoreMembershipSystemProvisioning storeProv = storeService;
 
-            var r1 = await merchantProv.CreateForSystemProvisioningAsync(accountId, owner1Id, MerchantAccountMembershipRole.Owner, adminId, "Bootstrap", CancellationToken.None);
-            var r2 = await merchantProv.CreateForSystemProvisioningAsync(accountId, owner2Id, MerchantAccountMembershipRole.Owner, adminId, "Second owner", CancellationToken.None);
-            var r3 = await merchantService.CreateAsync(accountId, staffId, MerchantAccountMembershipRole.Member, owner1Id, "Hire", CancellationToken.None);
-            Assert.True(r1.Succeeded && r2.Succeeded && r3.Succeeded);
+            var r1Mem = await TestMembershipSeedHelper.SeedFoundingOwnerMembershipOnlyAsync(db, accountId, owner1Id);
+            var acctToDesignate = await db.MerchantAccounts.SingleAsync(a => a.Id == accountId);
+            acctToDesignate.DesignateInitialFoundingOwner(r1Mem);
+            await db.SaveChangesAsync();
 
-            owner1MemId = r1.Value!.Id;
+            var secondOwnerBlocked = await merchantProv.CreateForSystemProvisioningAsync(accountId, owner2Id, MerchantAccountMembershipRole.Owner, adminId, "Second owner", CancellationToken.None);
+            Assert.False(secondOwnerBlocked.Succeeded);
+            Assert.Equal("AdditionalOwnerDisabled", secondOwnerBlocked.ErrorCode);
+
+            var r2 = await merchantProv.CreateForSystemProvisioningAsync(accountId, owner2Id, MerchantAccountMembershipRole.Admin, adminId, "Secondary admin", CancellationToken.None);
+            var r3 = await merchantService.CreateAsync(accountId, staffId, MerchantAccountMembershipRole.Member, owner1Id, "Hire", CancellationToken.None);
+            Assert.True(r2.Succeeded && r3.Succeeded);
+
+            owner1MemId = r1Mem.Id;
             owner2MemId = r2.Value!.Id;
             staffMemId = r3.Value!.Id;
 
@@ -715,13 +723,6 @@ public sealed class Stage2IdentityFoundationMigrationTests
 
         // 4. OwnerSet concurrent last-Owner removal protection (with an authorized Founding Owner actor)
         var foActorId = owner1Id;
-        await using (var dbFo = CreateDbContext(database.TargetConnectionString))
-        {
-            var acct = await dbFo.MerchantAccounts.SingleAsync(a => a.Id == accountId);
-            var foMem = await dbFo.MerchantAccountMemberships.SingleAsync(m => m.Id == owner1MemId);
-            acct.DesignateInitialFoundingOwner(foMem);
-            await dbFo.SaveChangesAsync();
-        }
         var task1 = Task.Run(async () =>
         {
             await using var db1 = CreateDbContext(database.TargetConnectionString);

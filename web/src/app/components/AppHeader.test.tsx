@@ -6,10 +6,6 @@ import PillNav from '@/components/effects/PillNav';
 import { AppPreferencesProvider } from '@/lib/i18n';
 import { AppHeader } from './AppHeader';
 
-vi.mock('@/components/effects/Silk', () => ({
-  default: () => <div data-testid="merchant-silk-webgl" aria-hidden="true" />,
-}));
-
 describe('AppHeader & PillNav hardening', () => {
   afterEach(() => {
     vi.unstubAllGlobals();

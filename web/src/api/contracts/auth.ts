@@ -4,8 +4,6 @@ export interface AuthMessageResponse {
   message: string;
 }
 
-export type RegisterCustomerResponse = AuthMessageResponse;
-
 export interface ConfirmEmailCommand {
   userId: string;
   token: string;

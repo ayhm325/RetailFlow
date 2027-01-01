@@ -1,12 +1,8 @@
 import {
   EmptyState,
-  type EmptyStateAction,
   type EmptyStateProps,
-  type EmptyStateVariant,
 } from '@/components/shared/EmptyState';
 
-export type MerchantEmptyStateVariant = EmptyStateVariant;
-export type MerchantEmptyStateAction = EmptyStateAction;
 export type MerchantEmptyStateProps = Omit<EmptyStateProps, 'dataSlot'>;
 
 /**

@@ -1066,6 +1066,11 @@ namespace RetailFlow.Infrastructure.Persistence.Migrations
                     b.HasAlternateKey("MerchantAccountId", "Id")
                         .HasName("AK_MerchantAccountMemberships_AccountId_Id");
 
+                    b.HasIndex("MerchantAccountId")
+                        .IsUnique()
+                        .HasDatabaseName("UX_MerchantAccountMemberships_MerchantAccountId_ActiveOwner")
+                        .HasFilter("[Role] = 1 AND [Status] = 1");
+
                     b.HasIndex("MerchantAccountId", "UserId")
                         .IsUnique()
                         .HasDatabaseName("UX_MerchantAccountMemberships_MerchantAccountId_UserId");

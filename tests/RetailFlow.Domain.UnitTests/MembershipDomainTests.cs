@@ -34,13 +34,15 @@ public sealed class MembershipDomainTests
     public void MerchantAccountMembership_Create_ValidatesOwnershipKeys()
     {
         Assert.Throws<ArgumentException>(() =>
-            MerchantAccountMembership.Create(Guid.Empty, Guid.NewGuid(), Guid.NewGuid(), MerchantAccountMembershipRole.Owner, T0));
+            MerchantAccountMembership.Create(Guid.Empty, Guid.NewGuid(), Guid.NewGuid(), MerchantAccountMembershipRole.Admin, T0));
         Assert.Throws<ArgumentException>(() =>
-            MerchantAccountMembership.Create(Guid.NewGuid(), Guid.Empty, Guid.NewGuid(), MerchantAccountMembershipRole.Owner, T0));
+            MerchantAccountMembership.Create(Guid.NewGuid(), Guid.Empty, Guid.NewGuid(), MerchantAccountMembershipRole.Admin, T0));
         Assert.Throws<ArgumentException>(() =>
-            MerchantAccountMembership.Create(Guid.NewGuid(), Guid.NewGuid(), Guid.Empty, MerchantAccountMembershipRole.Owner, T0));
+            MerchantAccountMembership.Create(Guid.NewGuid(), Guid.NewGuid(), Guid.Empty, MerchantAccountMembershipRole.Admin, T0));
         Assert.Throws<ArgumentException>(() =>
             MerchantAccountMembership.Create(Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), (MerchantAccountMembershipRole)99, T0));
+        Assert.Throws<InvalidOperationException>(() =>
+            MerchantAccountMembership.Create(Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), MerchantAccountMembershipRole.Owner, T0));
 
         var m = MerchantAccountMembership.Create(Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), MerchantAccountMembershipRole.Admin, T0);
         Assert.Equal(MembershipStatus.Active, m.Status);

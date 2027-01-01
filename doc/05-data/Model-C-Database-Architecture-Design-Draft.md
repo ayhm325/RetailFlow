@@ -6,6 +6,7 @@
 > **Governance Status (unchanged):** `ADR-018 = ACCEPTED (2026-12-27)` | `ADR-019 = ACCEPTED (2026-12-24; D3 UNCHANGED)` | `M0-OP4 = CLOSED` | `M0 = HOLD` | `M1 = BLOCKED` | `PRODUCTION_READINESS = BLOCKED`
 > **Architecture Findings (`DB-12`):** `F-02 = OWNER-RESOLVED — DESIGN APPROVED; IMPLEMENTATION VALIDATION PENDING` | `F-03 = OWNER-RESOLVED — DESIGN APPROVED; IMPLEMENTATION VALIDATION PENDING` | `F-04 = OWNER-RESOLVED — DESIGN APPROVED; IMPLEMENTATION VALIDATION PENDING`
 > **Important:** This is an **owner-approved target design specification**, NOT executable DDL, NOT an EF Core migration, NOT a formal new ADR acceptance, and NOT authorization to modify source code or any database. Live database schema state remains **Unverified**.
+> **Greenfield / Empty-DB Qualification (`2026-12-31`):** For the clean local development database `localhost/RetailFlowProduct` (`2026-12-29 15:58:48.917`, `0` tenant/experimental rows; reference rows only: `AspNetRoles=3`, `Currencies=8`), legacy-data backfill/reconciliation risks are **`Conditional / Not Applicable to Current Empty Database`** (not permanently closed; re-evaluated for any non-empty environment or Production). Do **not** generalize to other environments/Production. All schema, FK, trigger, concurrency, security, and tenant-isolation requirements remain unchanged; **`Model C Stage 3 = PROHIBITED`**, **`M0 = HOLD`**, **`M1 = BLOCKED`**, **`PRODUCTION_READINESS = BLOCKED`**.
 
 ---
 

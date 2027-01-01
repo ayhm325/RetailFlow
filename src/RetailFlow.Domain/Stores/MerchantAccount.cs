@@ -132,19 +132,6 @@ public sealed class MerchantAccount
         return normalized;
     }
 
-    public void UpdateProfile(string name, string slug, string? logoUrl)
-    {
-        if (Status != MerchantAccountStatus.Active)
-        {
-            throw new InvalidOperationException(
-                $"Cannot update merchant account profile from status '{Status}'.");
-        }
-
-        Rename(name);
-        Slug = NormalizeSlug(slug);
-        LogoUrl = NormalizeLogoUrl(logoUrl);
-    }
-
     public void Suspend(string reason)
     {
         if (Status != MerchantAccountStatus.Active)
@@ -224,14 +211,12 @@ public sealed class MerchantAccount
     }
 
     /// <summary>
-    /// Replaces the currently designated Founding Owner membership after verifying the expected previous id.
-    /// Validates same-account, active, <c>Owner</c> role invariants in the domain.
-    /// Callers must execute under the canonical transaction lock (<c>L2</c>);
-    /// SQL Server composite FK and triggers enforce the invariant at persistence time.
+    /// Replacement Boundary 1: Clears the current Founding Owner designation before revoking the previous membership
+    /// (satisfies SQL Trigger 52121 when executed in its own SaveChangesAsync boundary inside one SQL transaction).
     /// </summary>
-    public void ReplaceFoundingOwner(
+    public void ClearFoundingOwnerDesignationForReplacement(
         Guid expectedPreviousMembershipId,
-        MerchantAccountMembership newMembership)
+        MerchantAccountMembership previousMembership)
     {
         if (expectedPreviousMembershipId == Guid.Empty)
         {
@@ -240,24 +225,200 @@ public sealed class MerchantAccount
                 nameof(expectedPreviousMembershipId));
         }
 
-        ValidateEligibleFoundingOwner(newMembership, nameof(newMembership));
+        ArgumentNullException.ThrowIfNull(previousMembership);
 
-        if (!FoundingOwnerMembershipId.HasValue)
-        {
-            throw new InvalidOperationException(
-                "No Founding Owner is currently designated for this merchant account. Use DesignateInitialFoundingOwner instead.");
-        }
-
-        if (FoundingOwnerMembershipId.Value != expectedPreviousMembershipId)
+        if (!FoundingOwnerMembershipId.HasValue || FoundingOwnerMembershipId.Value != expectedPreviousMembershipId)
         {
             throw new InvalidOperationException(
                 "Expected previous Founding Owner membership id does not match the current designation.");
         }
 
-        if (newMembership.Id == FoundingOwnerMembershipId.Value)
+        if (previousMembership.MerchantAccountId != Id)
         {
             throw new InvalidOperationException(
-                "New Founding Owner membership id must be different from the current designation.");
+                "Previous Founding Owner membership must belong to this merchant account.");
+        }
+
+        if (previousMembership.Id != expectedPreviousMembershipId)
+        {
+            throw new InvalidOperationException(
+                "Previous Founding Owner membership does not match the expected membership id.");
+        }
+
+        if (previousMembership.Role != MerchantAccountMembershipRole.Owner)
+        {
+            throw new InvalidOperationException(
+                "Previous Founding Owner membership must have the Owner role.");
+        }
+
+        if (previousMembership.Status != MembershipStatus.Active)
+        {
+            throw new InvalidOperationException(
+                "Previous Founding Owner membership must be active.");
+        }
+
+        FoundingOwnerMembershipId = null;
+    }
+
+    /// <summary>
+    /// Replacement Boundary 2: Revokes the previous Founding Owner membership after the designation has been cleared
+    /// (frees the filtered unique index slot UX_MerchantAccountMemberships_MerchantAccountId_ActiveOwner on save).
+    /// </summary>
+    public void RevokePreviousFoundingOwnerForReplacement(
+        MerchantAccountMembership previousMembership,
+        DateTimeOffset changedAtUtc,
+        string reason)
+    {
+        ArgumentNullException.ThrowIfNull(previousMembership);
+
+        if (FoundingOwnerMembershipId.HasValue)
+        {
+            throw new InvalidOperationException(
+                "Founding Owner designation must be cleared before revoking the previous membership.");
+        }
+
+        if (previousMembership.MerchantAccountId != Id)
+        {
+            throw new InvalidOperationException(
+                "Previous Founding Owner membership must belong to this merchant account.");
+        }
+
+        if (previousMembership.Role != MerchantAccountMembershipRole.Owner)
+        {
+            throw new InvalidOperationException(
+                "Previous Founding Owner membership must have the Owner role.");
+        }
+
+        if (previousMembership.Status != MembershipStatus.Active)
+        {
+            throw new InvalidOperationException(
+                "Previous Founding Owner membership must be active prior to revocation.");
+        }
+
+        previousMembership.RevokeForGovernanceReplacement(changedAtUtc, reason);
+    }
+
+    /// <summary>
+    /// Replacement Boundary 3: Promotes an eligible candidate membership to Owner after the previous Owner is revoked
+    /// (creates the active Owner row required by SQL Trigger 52120 before setting FoundingOwnerMembershipId).
+    /// </summary>
+    public void PromoteCandidateForFoundingOwnerReplacement(
+        MerchantAccountMembership previousMembership,
+        MerchantAccountMembership newMembership,
+        DateTimeOffset changedAtUtc,
+        string reason)
+    {
+        ArgumentNullException.ThrowIfNull(previousMembership);
+        ArgumentNullException.ThrowIfNull(newMembership);
+
+        if (FoundingOwnerMembershipId.HasValue)
+        {
+            throw new InvalidOperationException(
+                "Founding Owner designation must be cleared before promoting the replacement candidate.");
+        }
+
+        if (previousMembership.MerchantAccountId != Id)
+        {
+            throw new InvalidOperationException(
+                "Previous Founding Owner membership must belong to this merchant account.");
+        }
+
+        if (previousMembership.Status != MembershipStatus.Revoked)
+        {
+            throw new InvalidOperationException(
+                "Previous Founding Owner membership must be revoked before promoting the replacement candidate.");
+        }
+
+        if (newMembership.MerchantAccountId != Id)
+        {
+            throw new InvalidOperationException(
+                "Replacement candidate membership must belong to this merchant account.");
+        }
+
+        if (newMembership.Id == previousMembership.Id)
+        {
+            throw new InvalidOperationException(
+                "Replacement candidate membership id must differ from the previous Founding Owner membership id.");
+        }
+
+        if (newMembership.UserId == previousMembership.UserId)
+        {
+            throw new InvalidOperationException(
+                "Replacement candidate user id must differ from the previous Founding Owner user id.");
+        }
+
+        if (newMembership.Status != MembershipStatus.Active)
+        {
+            throw new InvalidOperationException(
+                "Replacement candidate membership must be active.");
+        }
+
+        if (newMembership.Role is not (MerchantAccountMembershipRole.Admin or MerchantAccountMembershipRole.Member))
+        {
+            throw new InvalidOperationException(
+                "Replacement candidate membership must have the Admin or Member role.");
+        }
+
+        newMembership.PromoteToOwnerForGovernanceReplacement(changedAtUtc, reason);
+    }
+
+    /// <summary>
+    /// Replacement Boundary 4: Completes the Founding Owner designation pointing to the newly promoted active Owner
+    /// (validated by SQL Trigger 52120 and protected by SQL Trigger 52121 on save).
+    /// </summary>
+    public void CompleteFoundingOwnerDesignationForReplacement(
+        MerchantAccountMembership previousMembership,
+        MerchantAccountMembership newMembership)
+    {
+        ArgumentNullException.ThrowIfNull(previousMembership);
+        ArgumentNullException.ThrowIfNull(newMembership);
+
+        if (FoundingOwnerMembershipId.HasValue)
+        {
+            throw new InvalidOperationException(
+                "Founding Owner designation is already set.");
+        }
+
+        if (previousMembership.MerchantAccountId != Id)
+        {
+            throw new InvalidOperationException(
+                "Previous Founding Owner membership must belong to this merchant account.");
+        }
+
+        if (previousMembership.Status != MembershipStatus.Revoked)
+        {
+            throw new InvalidOperationException(
+                "Previous Founding Owner membership must be revoked before completing replacement.");
+        }
+
+        if (newMembership.MerchantAccountId != Id)
+        {
+            throw new InvalidOperationException(
+                "Replacement Founding Owner membership must belong to this merchant account.");
+        }
+
+        if (newMembership.Id == previousMembership.Id)
+        {
+            throw new InvalidOperationException(
+                "Replacement Founding Owner membership id must differ from the previous Founding Owner membership id.");
+        }
+
+        if (newMembership.UserId == previousMembership.UserId)
+        {
+            throw new InvalidOperationException(
+                "Replacement Founding Owner user id must differ from the previous Founding Owner user id.");
+        }
+
+        if (newMembership.Status != MembershipStatus.Active)
+        {
+            throw new InvalidOperationException(
+                "Replacement Founding Owner membership must be active.");
+        }
+
+        if (newMembership.Role != MerchantAccountMembershipRole.Owner)
+        {
+            throw new InvalidOperationException(
+                "Replacement Founding Owner membership must have the Owner role.");
         }
 
         FoundingOwnerMembershipId = newMembership.Id;
