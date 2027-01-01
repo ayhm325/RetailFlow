@@ -73,17 +73,50 @@ export interface CompanyOverviewDto {
   members: CompanyOverviewMemberDto[];
 }
 
+export interface CompanyInvitationDto {
+  id: string;
+  scope: number | string | null;
+  targetMerchantAccountId: string | null;
+  storeId: string | null;
+  merchantAccountRole: number | string | null;
+  storeMembershipRole: number | string | null;
+  intendedEmail: string;
+  invitedByUserId: string;
+  status: number | string;
+  createdAtUtc: string;
+  expiresAtUtc: string;
+  acceptedAtUtc: string | null;
+  acceptedUserId: string | null;
+  revokedAtUtc: string | null;
+}
+
+export interface CreateAccountInvitationPayload {
+  email: string;
+  scope: 1 | 2;
+  merchantAccountRole: 1 | 2 | 3;
+  twoFactorCode: string;
+  storeId?: string | null;
+  storeMembershipRole?: 1 | 2 | null;
+}
+
+export interface AccountStepUpPayload {
+  twoFactorCode: string;
+  reason?: string;
+}
+
+const enc = encodeURIComponent;
+
 export const companyApi = {
   getOverview(merchantAccountId: string, signal?: AbortSignal): Promise<CompanyOverviewDto> {
     return apiRequest<CompanyOverviewDto>(
-      `/api/merchant-accounts/${encodeURIComponent(merchantAccountId)}/overview`,
+      `/api/merchant-accounts/${enc(merchantAccountId)}/overview`,
       { signal }
     );
   },
 
   renameCompany(merchantAccountId: string, name: string): Promise<CompanyAccountDto> {
     return apiRequest<CompanyAccountDto>(
-      `/api/merchant-accounts/${encodeURIComponent(merchantAccountId)}`,
+      `/api/merchant-accounts/${enc(merchantAccountId)}`,
       {
         method: 'PATCH',
         body: { name },
@@ -96,7 +129,7 @@ export const companyApi = {
     payload: CreateCompanyStorePayload
   ): Promise<CompanyStoreDto> {
     return apiRequest<CompanyStoreDto>(
-      `/api/merchant-accounts/${encodeURIComponent(merchantAccountId)}/stores`,
+      `/api/merchant-accounts/${enc(merchantAccountId)}/stores`,
       {
         method: 'POST',
         body: payload,
@@ -110,11 +143,116 @@ export const companyApi = {
     payload: AppointStoreManagerPayload
   ): Promise<CompanyStoreManagerDto> {
     return apiRequest<CompanyStoreManagerDto>(
-      `/api/merchant-accounts/${encodeURIComponent(merchantAccountId)}/stores/${encodeURIComponent(storeId)}/store-manager`,
+      `/api/merchant-accounts/${enc(merchantAccountId)}/stores/${enc(storeId)}/store-manager`,
       {
         method: 'POST',
         body: payload,
       }
+    );
+  },
+
+  listInvitations(merchantAccountId: string, signal?: AbortSignal): Promise<CompanyInvitationDto[]> {
+    return apiRequest<CompanyInvitationDto[]>(
+      `/api/merchant-accounts/${enc(merchantAccountId)}/invitations`,
+      { signal }
+    );
+  },
+
+  createAccountInvitation(
+    merchantAccountId: string,
+    payload: CreateAccountInvitationPayload
+  ): Promise<CompanyInvitationDto> {
+    return apiRequest<CompanyInvitationDto>(
+      `/api/merchant-accounts/${enc(merchantAccountId)}/invitations`,
+      {
+        method: 'POST',
+        body: payload,
+      }
+    );
+  },
+
+  resendAccountInvitation(
+    merchantAccountId: string,
+    invitationId: string,
+    payload: AccountStepUpPayload
+  ): Promise<CompanyInvitationDto> {
+    return apiRequest<CompanyInvitationDto>(
+      `/api/merchant-accounts/${enc(merchantAccountId)}/invitations/${enc(invitationId)}/resend`,
+      {
+        method: 'POST',
+        body: payload,
+      }
+    );
+  },
+
+  revokeAccountInvitation(merchantAccountId: string, invitationId: string): Promise<void> {
+    return apiRequest<void>(
+      `/api/merchant-accounts/${enc(merchantAccountId)}/invitations/${enc(invitationId)}/revoke`,
+      { method: 'POST' }
+    );
+  },
+
+  revokeMembership(
+    merchantAccountId: string,
+    membershipId: string,
+    payload: AccountStepUpPayload
+  ): Promise<void> {
+    return apiRequest<void>(
+      `/api/merchant-accounts/${enc(merchantAccountId)}/memberships/${enc(membershipId)}/revoke`,
+      {
+        method: 'POST',
+        body: payload,
+      }
+    );
+  },
+
+  reactivateMembership(
+    merchantAccountId: string,
+    membershipId: string,
+    payload: AccountStepUpPayload
+  ): Promise<void> {
+    return apiRequest<void>(
+      `/api/merchant-accounts/${enc(merchantAccountId)}/memberships/${enc(membershipId)}/reactivate`,
+      {
+        method: 'POST',
+        body: payload,
+      }
+    );
+  },
+
+  inviteStoreManager(
+    merchantAccountId: string,
+    storeId: string,
+    email: string
+  ): Promise<CompanyInvitationDto> {
+    return apiRequest<CompanyInvitationDto>(
+      `/api/merchant-accounts/${enc(merchantAccountId)}/stores/${enc(storeId)}/manager-invitations`,
+      {
+        method: 'POST',
+        body: { email },
+      }
+    );
+  },
+
+  resendStoreManagerInvitation(
+    merchantAccountId: string,
+    storeId: string,
+    invitationId: string
+  ): Promise<CompanyInvitationDto> {
+    return apiRequest<CompanyInvitationDto>(
+      `/api/merchant-accounts/${enc(merchantAccountId)}/stores/${enc(storeId)}/manager-invitations/${enc(invitationId)}/resend`,
+      { method: 'POST' }
+    );
+  },
+
+  revokeStoreManagerInvitation(
+    merchantAccountId: string,
+    storeId: string,
+    invitationId: string
+  ): Promise<void> {
+    return apiRequest<void>(
+      `/api/merchant-accounts/${enc(merchantAccountId)}/stores/${enc(storeId)}/manager-invitations/${enc(invitationId)}/revoke`,
+      { method: 'POST' }
     );
   },
 };

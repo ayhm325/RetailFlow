@@ -293,7 +293,7 @@ describe('Corrected backend contract integration', () => {
 
     render(
       <AppPreferencesProvider>
-        <PlatformAdminPage />
+        <PlatformAdminPage section="companies" />
       </AppPreferencesProvider>
     );
 

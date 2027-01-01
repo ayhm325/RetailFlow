@@ -226,15 +226,21 @@ describe('PlatformAdminPage', () => {
     );
 
     fireEvent.click(document.getElementById('platToggleLang')!);
-    await waitFor(() => expect(screen.getByText('Platform Admin')).toBeTruthy());
-    await waitFor(() => expect(screen.getByText('No matching stores')).toBeTruthy());
+    await waitFor(() => expect(screen.getAllByText('Platform Admin').length).toBeGreaterThan(0));
+    await waitFor(() => expect(screen.getByText('No pending store approvals')).toBeTruthy());
+
+    // Navigate to Companies section via sidebar
+    fireEvent.click(screen.getAllByRole('button', { name: 'Companies' })[0]);
+    await waitFor(() => expect(screen.getByText('Create Company (MerchantAccount)')).toBeTruthy());
 
     // Platform Admin now creates Companies (MerchantAccounts), not Stores directly.
     expect(screen.queryByRole('button', { name: 'Create Store' })).toBeNull();
-    expect(screen.getByText('Create Company (MerchantAccount)')).toBeTruthy();
     expect(screen.getByLabelText('Founding Owner Email')).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Create Company & Assign / Invite Owner' })).toBeTruthy();
-    expect(Object.keys(localStorage)).toEqual(['retailflow.lang']);
+    expect(Object.keys(localStorage).sort()).toEqual([
+      'retailflow.console.sidebar-collapsed',
+      'retailflow.lang',
+    ]);
     expect(sessionStorage.length).toBe(0);
   });
 
@@ -394,15 +400,16 @@ describe('PlatformAdminPage', () => {
     render(
       <AppPreferencesProvider>
         <LangToggleProbe />
-        <PlatformAdminPage />
+        <PlatformAdminPage section="stores" />
       </AppPreferencesProvider>
     );
 
     fireEvent.click(document.getElementById('platToggleLang')!);
+    await waitFor(() => expect(screen.getByText('Cedar Craft')).toBeTruthy());
+    fireEvent.click(screen.getByRole('button', { name: /^Manage( Store)?$/i }));
     await waitFor(() => expect(screen.getByRole('button', { name: 'Reactivate Store' })).toBeTruthy());
-    // Status reason banner renders for suspended store + audit row renders reason and correlationId
+    // Status reason banner renders for suspended store
     expect(screen.getAllByText(/Compliance review hold/).length).toBeGreaterThan(0);
-    expect(screen.getAllByText('trace-abc-123').length).toBeGreaterThan(0);
     const initialAuditCalls = auditCalls;
 
     // 1. Reactivate suspended store calls /reactivate (not /approve) and refreshes audit log
@@ -410,9 +417,20 @@ describe('PlatformAdminPage', () => {
     await waitFor(() => expect(screen.getByText('Confirm Store Reactivation')).toBeTruthy());
     fireEvent.click(screen.getByRole('button', { name: 'Confirm' }));
     await waitFor(() => expect(screen.getAllByText('Active (Approved)').length).toBeGreaterThan(0));
-    await waitFor(() => expect(auditCalls).toBeGreaterThan(initialAuditCalls));
     expect(fetchMock.mock.calls.some(c => String(c[0]).endsWith(`/api/platform/stores/${storeId}/reactivate`))).toBe(true);
     expect(fetchMock.mock.calls.some(c => String(c[0]).endsWith(`/api/platform/stores/${storeId}/approve`))).toBe(false);
+
+    // Verify audit tab loads trace-abc-123 inside the drawer, then switch back to Overview for merchant actions
+    const auditTab = screen.getByRole('tab', { name: 'Audit' });
+    fireEvent.mouseDown(auditTab, { button: 0, ctrlKey: false });
+    fireEvent.click(auditTab);
+    await waitFor(() => expect(auditCalls).toBeGreaterThan(initialAuditCalls));
+    await waitFor(() => expect(screen.getAllByText('trace-abc-123').length).toBeGreaterThan(0));
+
+    const overviewTab = screen.getByRole('tab', { name: 'Overview' });
+    fireEvent.mouseDown(overviewTab, { button: 0, ctrlKey: false });
+    fireEvent.click(overviewTab);
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Deactivate' })).toBeTruthy());
 
     // 2. Deactivate merchant requires valid reason (5..500 chars) and calls store-scoped route
     fireEvent.click(screen.getByRole('button', { name: 'Deactivate' }));
@@ -549,19 +567,19 @@ describe('PlatformAdminPage', () => {
     );
 
     fireEvent.click(document.getElementById('platToggleLang')!);
-    await waitFor(() => expect(screen.getByRole('button', { name: /Active Stores/i })).toBeTruthy());
-    const overviewSection = screen.getByRole('region', { name: 'Platform Overview' });
-    expect(overviewSection.textContent).toContain('Companies');
-    expect(overviewSection.textContent).toContain('Active Companies');
-    expect(overviewSection.textContent).toContain('Stores');
-    expect(overviewSection.textContent).toContain('Active Stores');
+    await waitFor(() => expect(screen.getByRole('button', { name: /^Active\b/i })).toBeTruthy());
 
-    // Click Active Stores KPI -> sends status=2
-    fireEvent.click(screen.getByRole('button', { name: /Active Stores/i }));
+    // Click Active KPI -> jumps to Stores and sends status=2
+    fireEvent.click(screen.getByRole('button', { name: /^Active\b/i }));
     await waitFor(() => expect(requestedStatuses).toContain('2'));
 
-    // Switch Tenant 360 tabs (Radix TabsTrigger activates on pointer/mouseDown)
-    const ownersTab = screen.getByRole('tab', { name: 'Members & Invitations' });
+    // Open store detail drawer
+    await waitFor(() => expect(screen.getByText('Alpha Store')).toBeTruthy());
+    fireEvent.click(screen.getByRole('button', { name: /^Manage( Store)?$/i }));
+    await waitFor(() => expect(screen.getByRole('tab', { name: 'Members' })).toBeTruthy());
+
+    // Switch Tenant 360 tabs inside drawer
+    const ownersTab = screen.getByRole('tab', { name: 'Members' });
     fireEvent.mouseDown(ownersTab, { button: 0, ctrlKey: false });
     fireEvent.click(ownersTab);
     await waitFor(() => expect(screen.queryByText('Store Details & Lifecycle')).toBeNull());
@@ -572,11 +590,93 @@ describe('PlatformAdminPage', () => {
     fireEvent.click(lifecycleTab);
     await waitFor(() => expect(screen.getByText('Store Details & Lifecycle')).toBeTruthy());
 
-    const auditTab = screen.getByRole('tab', { name: 'Audit Activity' });
+    const auditTab = screen.getByRole('tab', { name: 'Audit' });
     fireEvent.mouseDown(auditTab, { button: 0, ctrlKey: false });
     fireEvent.click(auditTab);
     await waitFor(() =>
-      expect(screen.getAllByText('Platform Audit & Evidence Center').length).toBeGreaterThanOrEqual(2)
+      expect(screen.getByText('Platform Audit & Evidence Center')).toBeTruthy()
     );
+  });
+
+  it('wires Security & Access: change password and active sessions list', async () => {
+    const fetchMock = vi.fn<typeof fetch>((input, init) => {
+      const url = typeof input === 'string' ? input : input.toString();
+      const method = init?.method ?? 'GET';
+      if (url.endsWith('/api/platform/auth/me')) {
+        return Promise.resolve(
+          new Response(
+            JSON.stringify({
+              userId: 'admin-1',
+              email: 'admin@retailflow.local',
+              displayName: 'Platform Admin',
+              role: 3,
+              roles: ['PlatformAdmin'],
+              mfaRequiredForPlatformAccess: false,
+            }),
+            { status: 200, headers: { 'Content-Type': 'application/json' } }
+          )
+        );
+      }
+      if (url.endsWith('/api/platform/auth/sessions')) {
+        return Promise.resolve(
+          new Response(
+            JSON.stringify([
+              {
+                sessionId: 'sess-111122223333',
+                storeId: null,
+                createdAtUtc: '2026-12-30T10:00:00Z',
+                lastSeenAtUtc: '2026-12-31T10:00:00Z',
+                expiresAtUtc: '2027-01-07T10:00:00Z',
+              },
+            ]),
+            { status: 200, headers: { 'Content-Type': 'application/json' } }
+          )
+        );
+      }
+      if (url.endsWith('/api/platform/auth/change-password') && method === 'POST') {
+        return Promise.resolve(new Response(null, { status: 204 }));
+      }
+      if (url.endsWith('/api/platform/admins')) {
+        return Promise.resolve(
+          new Response(JSON.stringify([]), { status: 200, headers: { 'Content-Type': 'application/json' } })
+        );
+      }
+      return Promise.resolve(
+        new Response(JSON.stringify({ items: [], totalCount: 0, page: 1, pageSize: 10 }), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        })
+      );
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    render(
+      <AppPreferencesProvider>
+        <LangToggleProbe />
+        <PlatformAdminPage section="access" />
+      </AppPreferencesProvider>
+    );
+
+    fireEvent.click(document.getElementById('platToggleLang')!);
+    await waitFor(() => expect(screen.getByLabelText('Current Password')).toBeTruthy());
+
+    fireEvent.change(screen.getByLabelText('Current Password'), { target: { value: 'OldPass123!' } });
+    fireEvent.change(screen.getByLabelText('New Password'), { target: { value: 'NewPass456!' } });
+    fireEvent.change(screen.getByLabelText('Confirm New Password'), { target: { value: 'NewPass456!' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Change Password' }));
+
+    await waitFor(() =>
+      expect(screen.getByText('Password updated successfully.')).toBeTruthy()
+    );
+    expect(
+      fetchMock.mock.calls.some(
+        c => String(c[0]).endsWith('/api/platform/auth/change-password') && c[1]?.method === 'POST'
+      )
+    ).toBe(true);
+
+    const sessionsTab = screen.getByRole('tab', { name: 'Active Sessions' });
+    fireEvent.mouseDown(sessionsTab, { button: 0, ctrlKey: false });
+    fireEvent.click(sessionsTab);
+    await waitFor(() => expect(screen.getByText(/sess-1111222/)).toBeTruthy());
   });
 });

@@ -12,9 +12,13 @@ import type {
   PlatformMerchantInvitationDto,
   PlatformOperationsHealthDto,
   PlatformOverviewDto,
+  PlatformRevokeSessionsResultDto,
   PlatformStoreDetailsDto,
   PlatformStoreDto,
   PlatformStoreListQuery,
+  PlatformTwoFactorRecoveryCodesDto,
+  PlatformTwoFactorSetupDto,
+  PlatformUserSessionDto,
   ResetPasswordCommand,
   UpdatePlatformAdminRolesCommand,
   UpdatePlatformStoreCommand,
@@ -62,6 +66,52 @@ export const platformApi = {
 
   resetPassword: (payload: ResetPasswordCommand) =>
     apiRequest<void>('/api/platform/auth/reset-password', {
+      method: 'POST',
+      body: payload,
+    }),
+
+  changePassword: (payload: { currentPassword: string; newPassword: string }) =>
+    apiRequest<void>('/api/platform/auth/change-password', {
+      method: 'POST',
+      body: payload,
+    }),
+
+  listSessions: (signal?: AbortSignal) =>
+    apiRequest<PlatformUserSessionDto[]>('/api/platform/auth/sessions', { signal }),
+
+  revokeAllSessions: () =>
+    apiRequest<PlatformRevokeSessionsResultDto>('/api/platform/auth/sessions/revoke-all', {
+      method: 'POST',
+    }),
+
+  beginTwoFactorReplacement: (payload: {
+    currentPassword: string;
+    currentTwoFactorCode?: string;
+    recoveryCode?: string;
+  }) =>
+    apiRequest<PlatformTwoFactorSetupDto>('/api/platform/auth/2fa/replace/setup', {
+      method: 'POST',
+      body: payload,
+    }),
+
+  confirmTwoFactorReplacement: (payload: { newCode: string }) =>
+    apiRequest<PlatformTwoFactorRecoveryCodesDto>('/api/platform/auth/2fa/replace/confirm', {
+      method: 'POST',
+      body: payload,
+    }),
+
+  disableTwoFactor: (payload: {
+    currentPassword: string;
+    twoFactorCode?: string;
+    recoveryCode?: string;
+  }) =>
+    apiRequest<void>('/api/platform/auth/2fa/disable', {
+      method: 'POST',
+      body: payload,
+    }),
+
+  regenerateRecoveryCodes: (payload: { twoFactorCode: string }) =>
+    apiRequest<PlatformTwoFactorRecoveryCodesDto>('/api/platform/auth/2fa/recovery-codes', {
       method: 'POST',
       body: payload,
     }),
