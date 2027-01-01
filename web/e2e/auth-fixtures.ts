@@ -152,7 +152,7 @@ export async function authenticatePlatformAdmin(page: Page, saveStorageState = f
   expect(loginResp.ok(), `Platform Admin login failed with HTTP ${loginResp.status()}`).toBe(true);
 
   await expect(
-    page.getByRole('heading', { name: /^(Platform Admin|إدارة المنصة)$/i }),
+    page.getByRole('heading', { name: /^(Platform Dashboard|لوحة قيادة المنصة)$/i }),
   ).toBeVisible({ timeout: 15_000 });
   if (saveStorageState) {
     const absPath = path.resolve(E2E_AUTH_STORAGE_PATHS.platformAdmin);
