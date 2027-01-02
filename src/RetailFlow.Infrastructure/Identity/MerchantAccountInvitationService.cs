@@ -117,6 +117,18 @@ public sealed class MerchantAccountInvitationService : IMerchantAccountInvitatio
             }
         }
 
+        // F03 + ADR-024: Validate all creation requests against the single authoritative 3-tuple policy
+        // before opening a transaction or branching on Scope (rejects disallowed Account/Admin contracts).
+        if (!MerchantInvitationPolicy.IsAllowedContract(
+                request.Scope,
+                request.MerchantAccountRole,
+                request.StoreMembershipRole))
+        {
+            return MembershipOperationResult<CreatedMerchantAccountInvitation>.Failure(
+                "InvalidInvitationContract",
+                "This invitation scope or role combination is not permitted.");
+        }
+
         var normalizedEmail = request.Email.Trim().ToUpperInvariant();
         var nowUtc = _timeProvider.GetUtcNow();
 
@@ -148,18 +160,6 @@ public sealed class MerchantAccountInvitationService : IMerchantAccountInvitatio
                 return MembershipOperationResult<CreatedMerchantAccountInvitation>.Failure(
                     "StoreNotFound",
                     "Target store does not belong to this merchant account.");
-            }
-
-            // F03 + ADR-024: Validate all creation requests against the single authoritative 3-tuple policy.
-            if (!MerchantInvitationPolicy.IsAllowedContract(
-                    request.Scope,
-                    request.MerchantAccountRole,
-                    request.StoreMembershipRole))
-            {
-                await tx.RollbackAsync(CancellationToken.None);
-                return MembershipOperationResult<CreatedMerchantAccountInvitation>.Failure(
-                    "InvalidInvitationContract",
-                    "This invitation scope or role combination is not permitted.");
             }
 
             if (request.MerchantAccountRole != MerchantAccountMembershipRole.Member)
@@ -566,6 +566,17 @@ public sealed class MerchantAccountInvitationService : IMerchantAccountInvitatio
         {
             await tx.RollbackAsync(CancellationToken.None);
             return MembershipOperationResult<CreatedMerchantAccountInvitation>.Failure("NotFound", "Invitation was not found.");
+        }
+
+        if (!MerchantInvitationPolicy.IsAllowedContract(
+                invitation.InvitationScope,
+                invitation.MerchantAccountRole,
+                invitation.StoreMembershipRole))
+        {
+            await tx.RollbackAsync(CancellationToken.None);
+            return MembershipOperationResult<CreatedMerchantAccountInvitation>.Failure(
+                "ForbiddenInvitationContract",
+                "This invitation contract is no longer permitted.");
         }
 
         if (invitation.MerchantAccountRole.HasValue && !HasIssuerAuthority(lockedActor.Role, invitation.MerchantAccountRole.Value))

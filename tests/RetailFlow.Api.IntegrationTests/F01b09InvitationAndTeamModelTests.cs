@@ -840,6 +840,109 @@ public sealed class F01b09InvitationAndTeamModelTests
         Assert.Equal("Forbidden", revokedMgrAttempt.ErrorCode);
     }
 
+    [Fact]
+    public async Task PortalF03_CreateAsync_And_ResendAsync_EnforceInvitationContract_WithZeroSideEffectsOnReject()
+    {
+        await using var testDb = await MigratedSqlTestDatabaseTemplate.CreateRestoredOrEmptyAsync();
+        await using var db = CreateDbContext(testDb.TargetConnectionString);
+        await db.Database.MigrateAsync();
+
+        var (accountId, storeId, foUserId, _) = await SeedCompanyWithFoundingOwnerAsync(db, "f03-contract");
+        var now = new DateTimeOffset(2027, 1, 2, 12, 0, 0, TimeSpan.Zero);
+
+        var smUserId = await SeedVerifiedUserAsync(db, storeId, "sm@f03.test", IdentityCategory.StoreManager);
+        var smMam = MerchantAccountMembership.Create(Guid.NewGuid(), accountId, smUserId, MerchantAccountMembershipRole.Member, now);
+        db.MerchantAccountMemberships.Add(smMam);
+        await db.SaveChangesAsync();
+        db.StoreMemberships.Add(StoreMembership.Create(Guid.NewGuid(), accountId, storeId, smMam.Id, StoreMembershipRole.StoreManager, now));
+        await db.SaveChangesAsync();
+
+        var dp = DataProtectionProvider.Create("RetailFlow.PortalF03Contract");
+        var svc = new MerchantAccountInvitationService(db, dp, TimeProvider.System);
+
+        var initialInvitationCount = await db.MerchantInvitations.AsNoTracking().CountAsync();
+        var initialOutboxCount = await db.EmailOutboxMessages.AsNoTracking().CountAsync();
+
+        // 1. CreateAsync rejects disallowed Account + Admin + null contract before opening a transaction,
+        //    with zero database side effects.
+        var disallowedCreate = await svc.CreateAsync(
+            accountId,
+            foUserId,
+            new CreateMerchantAccountInvitationRequest(
+                "admin-disallowed@f03.test",
+                MerchantInvitationScope.Account,
+                MerchantAccountMembershipRole.Admin,
+                StoreId: null,
+                StoreMembershipRole: null),
+            CancellationToken.None);
+        Assert.False(disallowedCreate.Succeeded);
+        Assert.Equal("InvalidInvitationContract", disallowedCreate.ErrorCode);
+
+        await using (var createVerifyDb = CreateDbContext(testDb.TargetConnectionString))
+        {
+            Assert.Equal(initialInvitationCount, await createVerifyDb.MerchantInvitations.AsNoTracking().CountAsync());
+            Assert.Equal(initialOutboxCount, await createVerifyDb.EmailOutboxMessages.AsNoTracking().CountAsync());
+            Assert.False(await createVerifyDb.MerchantInvitations.AsNoTracking().AnyAsync(i => i.NormalizedEmail == "ADMIN-DISALLOWED@F03.TEST"));
+        }
+
+        // 2. Seed a legacy/disallowed Account + Admin pending invitation and verify ResendAsync rejects it.
+        var initialHash = SHA256.HashData("initial-secret-token"u8);
+        var initialProtected = dp.CreateProtector("RetailFlow.MerchantInvitation.Outbox.v1").Protect("initial-secret-token");
+        var initialExpires = now.AddDays(5);
+        var legacyAdminInvite = MerchantInvitation.CreateAccountScoped(
+            Guid.NewGuid(),
+            accountId,
+            MerchantAccountMembershipRole.Admin,
+            "legacy-admin@f03.test",
+            foUserId,
+            initialHash,
+            initialProtected,
+            now,
+            initialExpires);
+        db.MerchantInvitations.Add(legacyAdminInvite);
+        await db.SaveChangesAsync();
+
+        var initialRowVersion = legacyAdminInvite.RowVersion.ToArray();
+
+        var resendRejected = await svc.ResendAsync(accountId, legacyAdminInvite.Id, foUserId, CancellationToken.None);
+        Assert.False(resendRejected.Succeeded);
+        Assert.Equal("ForbiddenInvitationContract", resendRejected.ErrorCode);
+
+        // 3. Prove zero side effects using a fresh DbContext.
+        await using (var verifyDb = CreateDbContext(testDb.TargetConnectionString))
+        {
+            var persisted = await verifyDb.MerchantInvitations
+                .AsNoTracking()
+                .SingleAsync(i => i.Id == legacyAdminInvite.Id);
+            Assert.Equal(MerchantInvitationStatus.Pending, persisted.Status);
+            Assert.Equal(initialHash, persisted.TokenHash);
+            Assert.Equal(initialProtected, persisted.ProtectedDeliveryToken);
+            Assert.Equal(initialExpires, persisted.ExpiresAtUtc);
+            Assert.Equal(initialRowVersion, persisted.RowVersion);
+
+            var outboxCount = await verifyDb.EmailOutboxMessages
+                .AsNoTracking()
+                .CountAsync(m => m.UserId == legacyAdminInvite.Id);
+            Assert.Equal(0, outboxCount);
+        }
+
+        // 4. Permitted Store + Member + StoreStaff contract continues to succeed for CreateAsync and ResendAsync.
+        var allowedStaff = await svc.CreateAsync(
+            accountId,
+            smUserId,
+            new CreateMerchantAccountInvitationRequest(
+                "staff-allowed@f03.test",
+                MerchantInvitationScope.Store,
+                MerchantAccountMembershipRole.Member,
+                storeId,
+                StoreMembershipRole.StoreStaff),
+            CancellationToken.None);
+        Assert.True(allowedStaff.Succeeded, allowedStaff.ErrorMessage);
+
+        var allowedResend = await svc.ResendAsync(accountId, allowedStaff.Value!.Invitation.Id, foUserId, CancellationToken.None);
+        Assert.True(allowedResend.Succeeded, allowedResend.ErrorMessage);
+    }
+
     private sealed class CapturingEmailSender(List<(string To, string Link)> sent) : IRetailFlowEmailSender
     {
         public Task SendPasswordResetAsync(string toEmail, string resetLink, CancellationToken cancellationToken) =>

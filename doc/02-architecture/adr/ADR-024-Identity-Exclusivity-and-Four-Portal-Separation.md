@@ -1,9 +1,9 @@
 # ADR-024: Identity Exclusivity and Four-Portal Separation
 
 **Architecture Decision:** `Pending Owner Formal Sign-Off` *(core business invariants confirmed by Owner on `2026-12-30`–`2026-12-31`; merge of PR #164 does **not** approve unresolved decisions — see `OD-PORTAL-01`..`05` status table below)*
-**Implementation Status:** `Merged to main (PR #164)` *(remediation scope delivered on `main` @ `46d4c21`; `CO-04` Company Password Recovery remains deferred)*
-**Verification Status:** `PR #164 head c0791fe: RetailFlow CI #53014548471 completed/success (15/15); Security #53018218878 completed/success` | `main @ 46d4c21: Security #53018394107 completed/success (3/3 runnable, 2 skipped), Push on main #53018393390 completed/success, RetailFlow CI #53018394047 in_progress (Build/Unit/Spike, Frontend Quality Gates & Playwright Shards 1/3..3/3 passed; SQL Shards 1..3 running at check time)`
-**Date:** `2026-12-31`
+**Implementation Status:** `Merged to main` *(PR #164 @ `46d4c21`, superseded by `main` @ `2955cbd` via PR #169; `CO-04` Company Password Recovery remains deferred; local `PORTAL-F03`/`PORTAL-F05` remediation batch pending PR & CI)*
+**Verification Status:** `main @ 2955cbd: RetailFlow CI #1447 (53276792610) completed/success (8/8 SQL shards, 3/3 Playwright shards); Security #892 (53276792611) completed/success | PR #169 head 63fc99f: CI #1446 (53211371854) completed/success, Security #891 (53211371770) completed/success` *(Historical PR #164 snapshot: `c0791fe` `CI #53014548471` `15/15`, `Security #53018218878`)*
+**Date:** `2026-12-31` *(Reconciliation Addendum: `2027-01-02`)*
 **Owner / Approver:** Project Owner
 **Baseline:** `main` @ `46d4c21438a0a517e03aea93649f94714013dc90` *(merge of PR #164 from `feature/f01b09-invitation-security-remediation` @ `c0791fe`)*
 **Related Records:** [ADR-022](./ADR-022-Founding-Owner-and-Merchant-Ownership-Governance.md) (`Accepted`), [ADR-023](./ADR-023-F01-Service-Layer-Actor-Authorization-and-Governance-Boundaries.md) (`OD-1`–`OD-4` Accepted; `OD-5` Pending), [Identity-Exclusivity-and-Portal-Architecture.md](../../06-security/Identity-Exclusivity-and-Portal-Architecture.md)
@@ -90,7 +90,7 @@ On `2026-12-30`, the Project Owner confirmed a binding business decision establi
 
 - **Confirmed:** 4-portal / 5-category model, `FoundingOwner` designation rule, `I-01`–`I-08` invariants, and 10-phase roadmap ordering (conflict reconciliation **strictly before** enforcing DB constraints).
 - **Recommended Architecture (not yet approved):** Split `MerchantPortal` into 5 explicit deny-by-default authorization policies; enforce `I-01`–`I-07` at endpoint, resource-handler, and trusted service layers; resolve `F01`–`F06` before formal Stage 2 closure.
-- **Unresolved (require explicit owner decision):** `OD-PORTAL-01` (multi-store assignment within same company), `OD-PORTAL-02` (cookie/origin topology), `OD-PORTAL-03` (email uniqueness scope), `OD-PORTAL-04` (legacy conflict reconciliation policy), `OD-PORTAL-05` (SSoT representation), and `ADR-023` `OD-5`.
+- **Unresolved / Pending Final Sign-Off (require explicit owner decision):** `OD-PORTAL-01` (`Accepted (Direction)` — final multi-store details pending), `OD-PORTAL-02` (cookie/origin topology — `Pending Owner Decision`), and `ADR-023` `OD-5` (`Proposed — Pending Owner Decision`). *(Note: `OD-PORTAL-03`, `OD-PORTAL-04`, and `OD-PORTAL-05` are resolved/implemented as recorded in the status table above.)*
 
 ---
 
@@ -127,3 +127,16 @@ On `2026-12-30`, the Project Owner confirmed a binding business decision establi
   - SQL Server (`ver17`) Unique/Check, Filtered Indexes, `CREATE INDEX`, `sp_getapplock`: https://learn.microsoft.com/en-us/sql/relational-databases/tables/unique-constraints-and-check-constraints?view=sql-server-ver17 | https://learn.microsoft.com/en-us/sql/relational-databases/indexes/create-filtered-indexes?view=sql-server-ver17 | https://learn.microsoft.com/en-us/sql/t-sql/statements/create-index-transact-sql?view=sql-server-ver17 | https://learn.microsoft.com/en-us/sql/relational-databases/system-stored-procedures/sp-getapplock-transact-sql?view=sql-server-ver17
   - OWASP ASVS 5.0.0 (`V6`, `V7`, `V8`): https://github.com/OWASP/ASVS/blob/master/5.0/en/0x15-V6-Authentication.md | https://github.com/OWASP/ASVS/blob/master/5.0/en/0x16-V7-Session-Management.md | https://github.com/OWASP/ASVS/blob/master/5.0/en/0x17-V8-Authorization.md
   - OWASP Cheat Sheets: https://cheatsheetseries.owasp.org/cheatsheets/Authorization_Cheat_Sheet.html | https://cheatsheetseries.owasp.org/cheatsheets/Session_Management_Cheat_Sheet.html
+
+---
+
+## Reconciliation & Closure Addendum (`2027-01-02` — `main` @ `2955cbd`)
+
+- **CI Evidence (`PR #169` & `main` @ `2955cbd`):**
+  - `PR #169` (`63fc99f`): `RetailFlow CI #1446` (`53211371854` `completed/success`) and `Security #891` (`53211371770` `completed/success`).
+  - `main` @ `2955cbd`: `RetailFlow CI #1447` (`53276792610` `completed/success` — `8/8` SQL shards, `3/3` Playwright shards, Redis/Backup/Container/Publish) and `Security #892` (`53276792611` `completed/success`).
+- **Local Remediation Batch (`2027-01-02` — `Implemented Locally -> Targeted Tests Passed -> Pending Independent Review -> Pending Full CI`):**
+  - `PORTAL-F03`: Generalized `MerchantInvitationPolicy.IsAllowedContract` in `MerchantAccountInvitationService.CreateAsync` before opening a transaction (`InvalidInvitationContract`) and added it to `ResendAsync` under lock (`ForbiddenInvitationContract`).
+  - `PORTAL-F05`: Required non-nullable `ICurrentActorAccessor` in `PlatformMerchantAccountService`, enforced `RequireActivePlatformAdminAsync` in `ListAsync`/`GetByIdAsync` before any data read, and added `u.IdentityCategory == IdentityCategory.PlatformAdmin` in `MerchantGovernanceAuthorization.IsActivePlatformAdminAsync` (with defensive category/role mismatch and post-deactivation HTTP tests).
+  - **Local Verification:** `dotnet build RetailFlow.slnx -c Release` (`0` Errors; `0` warnings in `src/` and `IntegrationTests`; `4` pre-existing `CS0618` warnings in `RetailFlow.Domain.UnitTests/MerchantInvitationTests.cs`), `RetailFlow.Domain.UnitTests` (`138/138`), and targeted LocalDB SQL integration tests (`F01b09InvitationAndTeamModelTests`, `PortalF05PlatformMerchantAccountAuthzTests`, `PlatformMerchantAccountGovernanceTests`, `Adr024ExclusivityRemediationTests`, `PlatformFreshMfaAndAuditRollbackTests`, plus `IsActivePlatformAdminAsync` callers). Full CI, Playwright E2E, and Security gates on the new changes remain pending.
+- **Open Gates (Unchanged):** `OD-PORTAL-02` and `ADR-023` `OD-5` remain **`Pending Owner Decision`**; `ADR-024` remains **`Pending Owner Formal Sign-Off`**; **Model C Stage 3 remains `PROHIBITED`**; `M0 = HOLD`; `M1 = BLOCKED`; `PRODUCTION_READINESS = BLOCKED`.
