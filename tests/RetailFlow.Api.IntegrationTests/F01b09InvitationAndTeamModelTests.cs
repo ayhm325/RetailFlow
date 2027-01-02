@@ -863,20 +863,33 @@ public sealed class F01b09InvitationAndTeamModelTests
         var initialInvitationCount = await db.MerchantInvitations.AsNoTracking().CountAsync();
         var initialOutboxCount = await db.EmailOutboxMessages.AsNoTracking().CountAsync();
 
-        // 1. CreateAsync rejects disallowed Account + Admin + null contract before opening a transaction,
-        //    with zero database side effects.
-        var disallowedCreate = await svc.CreateAsync(
-            accountId,
-            foUserId,
-            new CreateMerchantAccountInvitationRequest(
-                "admin-disallowed@f03.test",
-                MerchantInvitationScope.Account,
-                MerchantAccountMembershipRole.Admin,
-                StoreId: null,
-                StoreMembershipRole: null),
-            CancellationToken.None);
-        Assert.False(disallowedCreate.Succeeded);
-        Assert.Equal("InvalidInvitationContract", disallowedCreate.ErrorCode);
+        // 1. CreateAsync rejects disallowed Account + Admin + null contract BEFORE opening a transaction,
+        //    acquiring SQL locks, or executing any database command.
+        var commandCounter = new CountingCommandInterceptor();
+        var txCounter = new CountingTransactionInterceptor();
+        await using (var isolatedDb = new RetailFlowDbContext(
+                         new DbContextOptionsBuilder<RetailFlowDbContext>()
+                             .UseSqlServer(testDb.TargetConnectionString)
+                             .AddInterceptors(commandCounter, txCounter)
+                             .Options))
+        {
+            var isolatedSvc = new MerchantAccountInvitationService(isolatedDb, dp, TimeProvider.System);
+            var disallowedCreate = await isolatedSvc.CreateAsync(
+                accountId,
+                foUserId,
+                new CreateMerchantAccountInvitationRequest(
+                    "admin-disallowed@f03.test",
+                    MerchantInvitationScope.Account,
+                    MerchantAccountMembershipRole.Admin,
+                    StoreId: null,
+                    StoreMembershipRole: null),
+                CancellationToken.None);
+            Assert.False(disallowedCreate.Succeeded);
+            Assert.Equal("InvalidInvitationContract", disallowedCreate.ErrorCode);
+        }
+
+        Assert.Equal(0, commandCounter.Count);
+        Assert.Equal(0, txCounter.Count);
 
         await using (var createVerifyDb = CreateDbContext(testDb.TargetConnectionString))
         {
@@ -941,6 +954,64 @@ public sealed class F01b09InvitationAndTeamModelTests
 
         var allowedResend = await svc.ResendAsync(accountId, allowedStaff.Value!.Invitation.Id, foUserId, CancellationToken.None);
         Assert.True(allowedResend.Succeeded, allowedResend.ErrorMessage);
+    }
+
+    private sealed class CountingCommandInterceptor : Microsoft.EntityFrameworkCore.Diagnostics.DbCommandInterceptor
+    {
+        public int Count { get; private set; }
+
+        public override Microsoft.EntityFrameworkCore.Diagnostics.InterceptionResult<System.Data.Common.DbDataReader> ReaderExecuting(
+            System.Data.Common.DbCommand command,
+            Microsoft.EntityFrameworkCore.Diagnostics.CommandEventData eventData,
+            Microsoft.EntityFrameworkCore.Diagnostics.InterceptionResult<System.Data.Common.DbDataReader> result)
+        {
+            Count++;
+            return base.ReaderExecuting(command, eventData, result);
+        }
+
+        public override ValueTask<Microsoft.EntityFrameworkCore.Diagnostics.InterceptionResult<System.Data.Common.DbDataReader>> ReaderExecutingAsync(
+            System.Data.Common.DbCommand command,
+            Microsoft.EntityFrameworkCore.Diagnostics.CommandEventData eventData,
+            Microsoft.EntityFrameworkCore.Diagnostics.InterceptionResult<System.Data.Common.DbDataReader> result,
+            CancellationToken cancellationToken = default)
+        {
+            Count++;
+            return base.ReaderExecutingAsync(command, eventData, result, cancellationToken);
+        }
+
+        public override ValueTask<Microsoft.EntityFrameworkCore.Diagnostics.InterceptionResult<int>> NonQueryExecutingAsync(
+            System.Data.Common.DbCommand command,
+            Microsoft.EntityFrameworkCore.Diagnostics.CommandEventData eventData,
+            Microsoft.EntityFrameworkCore.Diagnostics.InterceptionResult<int> result,
+            CancellationToken cancellationToken = default)
+        {
+            Count++;
+            return base.NonQueryExecutingAsync(command, eventData, result, cancellationToken);
+        }
+    }
+
+    private sealed class CountingTransactionInterceptor : Microsoft.EntityFrameworkCore.Diagnostics.DbTransactionInterceptor
+    {
+        public int Count { get; private set; }
+
+        public override Microsoft.EntityFrameworkCore.Diagnostics.InterceptionResult<System.Data.Common.DbTransaction> TransactionStarting(
+            System.Data.Common.DbConnection connection,
+            Microsoft.EntityFrameworkCore.Diagnostics.TransactionStartingEventData eventData,
+            Microsoft.EntityFrameworkCore.Diagnostics.InterceptionResult<System.Data.Common.DbTransaction> result)
+        {
+            Count++;
+            return base.TransactionStarting(connection, eventData, result);
+        }
+
+        public override ValueTask<Microsoft.EntityFrameworkCore.Diagnostics.InterceptionResult<System.Data.Common.DbTransaction>> TransactionStartingAsync(
+            System.Data.Common.DbConnection connection,
+            Microsoft.EntityFrameworkCore.Diagnostics.TransactionStartingEventData eventData,
+            Microsoft.EntityFrameworkCore.Diagnostics.InterceptionResult<System.Data.Common.DbTransaction> result,
+            CancellationToken cancellationToken = default)
+        {
+            Count++;
+            return base.TransactionStartingAsync(connection, eventData, result, cancellationToken);
+        }
     }
 
     private sealed class CapturingEmailSender(List<(string To, string Link)> sent) : IRetailFlowEmailSender
