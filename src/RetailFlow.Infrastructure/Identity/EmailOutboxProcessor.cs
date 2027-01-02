@@ -412,18 +412,22 @@ public sealed class EmailOutboxProcessor
 
                 // Company and merchant recovery are deliberately not inferred from a shared store/platform
                 // route. CO-04 owns those workflows; until implemented, never email a link to the wrong portal.
-                var recoveryBaseUrl = user.IdentityCategory switch
+                string? recoveryBaseUrl = null;
+                if (message.Purpose is EmailCooldownPurpose.PasswordReset or EmailCooldownPurpose.EmailConfirmation)
                 {
-                    IdentityCategory.PlatformAdmin => platformBaseUrl,
-                    IdentityCategory.Customer => storefrontBaseUrl,
-                    _ => null
-                };
-                if (recoveryBaseUrl is null ||
-                    (user.IdentityCategory == IdentityCategory.Customer && string.IsNullOrWhiteSpace(storeSlug)) ||
-                    (user.IdentityCategory == IdentityCategory.PlatformAdmin && !string.IsNullOrWhiteSpace(storeSlug)))
-                {
-                    await TransitionToCancelledAsync(db, message, "PortalRecoveryWorkflowNotAvailable", stoppingToken);
-                    return;
+                    recoveryBaseUrl = user.IdentityCategory switch
+                    {
+                        IdentityCategory.PlatformAdmin => platformBaseUrl,
+                        IdentityCategory.Customer => storefrontBaseUrl,
+                        _ => null
+                    };
+                    if (recoveryBaseUrl is null ||
+                        (user.IdentityCategory == IdentityCategory.Customer && string.IsNullOrWhiteSpace(storeSlug)) ||
+                        (user.IdentityCategory == IdentityCategory.PlatformAdmin && !string.IsNullOrWhiteSpace(storeSlug)))
+                    {
+                        await TransitionToCancelledAsync(db, message, "PortalRecoveryWorkflowNotAvailable", stoppingToken);
+                        return;
+                    }
                 }
 
                 if (message.Purpose == EmailCooldownPurpose.PasswordReset)

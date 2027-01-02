@@ -145,12 +145,21 @@ internal sealed class EmailSettingsValidator(
 
             foreach (var (settingName, portalBaseUrl) in portalBaseUrls)
             {
-                if (string.IsNullOrWhiteSpace(portalBaseUrl) ||
-                    !TryValidatePublicBaseUrl(portalBaseUrl, requireHttps: true, out var portalUrlError) ||
-                    !IsOriginOnlyUrl(portalBaseUrl))
+                if (string.IsNullOrWhiteSpace(portalBaseUrl))
+                {
+                    return ValidateOptionsResult.Fail($"{settingName} is required in Production.");
+                }
+
+                if (!TryValidatePublicBaseUrl(portalBaseUrl, requireHttps: true, out var portalUrlError))
                 {
                     return ValidateOptionsResult.Fail(
-                        portalUrlError ?? $"{settingName} must be an HTTPS origin without path, query, fragment, or credentials in Production.");
+                        portalUrlError ?? $"{settingName} must be a valid HTTPS URL in Production.");
+                }
+
+                if (!IsOriginOnlyUrl(portalBaseUrl))
+                {
+                    return ValidateOptionsResult.Fail(
+                        $"{settingName} must be an HTTPS origin without path, query, fragment, or credentials in Production.");
                 }
             }
         }
