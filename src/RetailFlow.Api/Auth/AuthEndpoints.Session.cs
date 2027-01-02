@@ -347,7 +347,9 @@ public static partial class AuthEndpoints
         CancellationToken cancellationToken)
     {
         await authService.SignOutAsync(cancellationToken);
-        httpContext.Response.Headers["Clear-Site-Data"] = "\"cookies\", \"storage\"";
+        // SignOutAsync expires this host-only __Host- cookie. Clearing "cookies" would affect
+        // sibling subdomains and destroy independent sessions on the other portals.
+        httpContext.Response.Headers["Clear-Site-Data"] = "\"storage\"";
         return TypedResults.NoContent();
     }
 

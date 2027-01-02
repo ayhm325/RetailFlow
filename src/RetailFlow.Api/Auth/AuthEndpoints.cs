@@ -16,14 +16,12 @@ public static partial class AuthEndpoints
         var storeAuth = app.MapGroup("/api/stores/{slug}/auth")
             .WithTags("StoreAuth")
             .WithMetadata(new IdentityScopeMetadata(IdentityScopeType.Store))
+            .WithMetadata(new PortalKindMetadata(PortalKind.Storefront))
             .WithSensitiveNoStoreCacheControl()
             .AddEndpointFilter<StoreResolutionEndpointFilter>();
 
         storeAuth.MapPost("/register", RegisterCustomerAsync)
             .WithName("RegisterStoreCustomer");
-
-        storeAuth.MapPost("/accept-invitation", AcceptMerchantInvitationAsync)
-            .WithName("AcceptMerchantInvitation");
 
         storeAuth.MapPost("/login", LoginStoreUserAsync)
             .WithName("LoginStoreUser");
@@ -31,15 +29,20 @@ public static partial class AuthEndpoints
         var storeTeamAuth = app.MapGroup("/api/stores/{slug}/merchant/auth")
             .WithTags("StoreTeamAuth")
             .WithMetadata(new IdentityScopeMetadata(IdentityScopeType.Store))
+            .WithMetadata(new PortalKindMetadata(PortalKind.Merchant))
             .WithSensitiveNoStoreCacheControl()
             .AddEndpointFilter<StoreResolutionEndpointFilter>();
 
         storeTeamAuth.MapPost("/login", LoginStoreTeamUserAsync)
             .WithName("LoginStoreTeamUser");
 
+        storeTeamAuth.MapPost("/accept-invitation", AcceptMerchantInvitationAsync)
+            .WithName("AcceptMerchantInvitation");
+
         var companyAuth = app.MapGroup("/api/companies/{companySlug}/auth")
             .WithTags("CompanyAuth")
             .WithMetadata(new IdentityScopeMetadata(IdentityScopeType.Company))
+            .WithMetadata(new PortalKindMetadata(PortalKind.Company))
             .WithSensitiveNoStoreCacheControl();
 
         companyAuth.MapPost("/login", LoginCompanyFoundingOwnerAsync)
@@ -134,6 +137,7 @@ public static partial class AuthEndpoints
         var platformAuth = app.MapGroup("/api/platform/auth")
             .WithTags("PlatformAuth")
             .WithMetadata(new IdentityScopeMetadata(IdentityScopeType.Platform))
+            .WithMetadata(new PortalKindMetadata(PortalKind.Platform))
             .WithSensitiveNoStoreCacheControl();
 
         platformAuth.MapPost("/login", LoginPlatformAdminAsync)
