@@ -41,7 +41,7 @@
   content: "";
   position: absolute;
   inset-block: 8px;
-  inset-inline-start: -12px;
+  inset-inline-start: -6px;
   width: 3px;
   border-radius: 999px;
   background: #818cf8;

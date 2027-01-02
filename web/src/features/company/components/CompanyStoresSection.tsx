@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { ExternalLink, Plus, Search, Store, UserCog } from 'lucide-react';
+import { ExternalLink, Plus, Search, Store, UserCog, UserPlus } from 'lucide-react';
 import {
   ConsolePageHeader,
   ConsolePanel,
@@ -29,6 +29,7 @@ export interface CompanyStoresSectionProps {
   onOpenNewStore: () => void;
   onOpenStoreDashboard: (slug: string) => void;
   onGoToManagers: () => void;
+  onAddStaff?: (store: CompanyOverviewStoreDto) => void;
 }
 
 export function CompanyStoresSection({
@@ -38,6 +39,7 @@ export function CompanyStoresSection({
   onOpenNewStore,
   onOpenStoreDashboard,
   onGoToManagers,
+  onAddStaff,
 }: CompanyStoresSectionProps) {
   const [query, setQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState<StoreFilter>('all');
@@ -91,8 +93,8 @@ export function CompanyStoresSection({
         }
         flush
         actions={
-          <div className="flex flex-wrap items-center gap-2">
-            <div className="relative w-56">
+          <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
+            <div className="relative w-full sm:w-56">
               <Search
                 className="pointer-events-none absolute top-1/2 start-2.5 size-3.5 -translate-y-1/2 text-muted-foreground"
                 aria-hidden="true"
@@ -106,13 +108,13 @@ export function CompanyStoresSection({
                 className="h-8 ps-8 text-xs"
               />
             </div>
-            <div className="flex items-center gap-1 rounded-lg border border-border bg-well p-0.5">
+            <div className="flex max-w-full items-center gap-1 overflow-x-auto rounded-lg border border-border bg-well p-0.5">
               {filters.map((f) => (
                 <button
                   key={f.id}
                   type="button"
                   onClick={() => setStatusFilter(f.id)}
-                  className={`cursor-pointer rounded-md px-2.5 py-1 text-xs font-medium transition-colors ${
+                  className={`shrink-0 cursor-pointer rounded-md px-2.5 py-1 text-xs font-medium whitespace-nowrap transition-colors ${
                     statusFilter === f.id
                       ? 'bg-card text-foreground shadow-xs'
                       : 'text-muted-foreground hover:text-foreground'
@@ -216,16 +218,31 @@ export function CompanyStoresSection({
                       )}
                     </TableCell>
                     <TableCell className="text-end">
-                      <Button
-                        type="button"
-                        variant="outline"
-                        size="sm"
-                        className="gap-1.5"
-                        onClick={() => onOpenStoreDashboard(s.slug)}
-                      >
-                        <ExternalLink className="size-3.5" aria-hidden="true" />
-                        {isAr ? 'إدارة المتجر' : 'Open Store'}
-                      </Button>
+                      <div className="inline-flex flex-wrap items-center justify-end gap-1.5">
+                        {onAddStaff ? (
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="sm"
+                            className="gap-1.5"
+                            onClick={() => onAddStaff(s)}
+                            aria-label={isAr ? `إضافة موظف إلى ${s.name}` : `Add staff to ${s.name}`}
+                          >
+                            <UserPlus className="size-3.5" aria-hidden="true" />
+                            {isAr ? 'موظف' : 'Staff'}
+                          </Button>
+                        ) : null}
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          className="gap-1.5"
+                          onClick={() => onOpenStoreDashboard(s.slug)}
+                        >
+                          <ExternalLink className="size-3.5" aria-hidden="true" />
+                          {isAr ? 'إدارة المتجر' : 'Open Store'}
+                        </Button>
+                      </div>
                     </TableCell>
                   </TableRow>
                 );

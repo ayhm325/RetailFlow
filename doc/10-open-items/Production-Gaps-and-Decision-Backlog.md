@@ -190,3 +190,12 @@
   - `SS-02` (**High**): `AuthService.AdminAndInvitations.cs:682, 792` accepts `StoreManager` only — must branch so `StoreStaff` never replaces `StoreManager`.
   - `SS-03` (**High**): Per-store email uniqueness cannot block cross-store/cross-category conflicts without `OD-PORTAL-03` + `OD-PORTAL-05`.
 - **Hard Gate:** `ADR-023` `OD-5` remains **`Proposed — Pending Owner Decision`**; **Model C Stage 3 remains `PROHIBITED`**.
+
+## Operator Consoles Redesign — Frontend-Discovered Gaps (`2027-01-02`, `feature/console-dashboards-redesign`, uncommitted)
+
+> Frontend-only work (shared `ConsoleShell`, Company and Platform Admin consoles). No backend, authorization, or migration changes. The items below were found while wiring existing endpoints and are **Open** (not implemented, not decided).
+
+- `CONSOLE-GAP-01` (**Medium**): No Company-scope logout/`me` endpoint exists (`/api/companies/{companySlug}/auth` exposes `POST /login` only). The Company console therefore offers no Sign-out action. Related to `CO-04`.
+- `CONSOLE-GAP-02` (**Medium**): No Company-scope read endpoint lists Store memberships (StoreManager/StoreStaff) per store; `POST /stores/{storeId}/memberships` (A-008) is wired, but granted StoreStaff cannot be displayed or revoked from the Company console.
+- `CONSOLE-GAP-03` (**Pending Owner Decision**): `POST /api/platform/merchant-accounts/{id}/founding-owner` and `/founding-owner/replace` exist in the API but are intentionally **not** exposed in the Platform Admin UI, because this backlog still records designation/replacement as "deferred to a separately approved phase". The owner must confirm before UI exposure.
+- `CONSOLE-GAP-04` (**Low**): `GET /invitations` (used for the Company manager/team invitation lists) is authorized at `Admin` level; if a Founding Owner lacks that role evaluation the lists degrade to empty (the UI tolerates the failure silently). Needs an authenticated end-to-end check.

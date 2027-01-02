@@ -11,6 +11,7 @@ vi.mock('../api/company-api', () => ({
     renameCompany: vi.fn(),
     createPendingStore: vi.fn(),
     appointOrReplaceStoreManager: vi.fn(),
+    assignStoreStaff: vi.fn(),
     inviteStoreManager: vi.fn(),
     resendStoreManagerInvitation: vi.fn(),
     revokeStoreManagerInvitation: vi.fn(),
@@ -194,5 +195,113 @@ describe('CompanyDashboardPage', () => {
         'newmgr@company.test'
       );
     });
+  });
+
+  const withSecondMember = async (accountStatus: number = 1) => {
+    const overview = await companyApi.getOverview('acct-12345678');
+    vi.mocked(companyApi.getOverview).mockClear();
+    vi.mocked(companyApi.getOverview).mockResolvedValue({
+      ...overview,
+      account: { ...overview.account, status: accountStatus },
+      members: [
+        ...overview.members,
+        {
+          merchantAccountMembershipId: 'mem-2',
+          userId: 'u-2',
+          displayName: 'Sara Member',
+          email: 'sara@company.test',
+          role: 'Member',
+          status: 'Active',
+        },
+      ],
+    });
+  };
+
+  it('replaces a StoreManager from the coverage table using the derived previous membership id', async () => {
+    await withSecondMember();
+    vi.mocked(companyApi.appointOrReplaceStoreManager).mockResolvedValueOnce({
+      storeMembershipId: 'sm-2',
+      storeId: 'store-existing-1',
+      merchantAccountMembershipId: 'mem-2',
+      userId: 'u-2',
+      role: 1,
+      status: 1,
+      replacedStoreMembershipId: 'sm-1',
+    });
+
+    render(
+      <AppPreferencesProvider>
+        <CompanyDashboardPage merchantAccountId="acct-12345678" section="managers" />
+      </AppPreferencesProvider>
+    );
+
+    const replaceBtn = await screen.findByRole('button', {
+      name: /Replace manager of Flagship Store|استبدال مدير Flagship Store/,
+    });
+    fireEvent.click(replaceBtn);
+    fireEvent.change(screen.getByLabelText(/New manager|المدير الجديد/), { target: { value: 'mem-2' } });
+    fireEvent.click(screen.getByRole('button', { name: /^Replace manager$|^استبدال المدير$/ }));
+
+    await waitFor(() => {
+      expect(companyApi.appointOrReplaceStoreManager).toHaveBeenCalledWith(
+        'acct-12345678',
+        'store-existing-1',
+        expect.objectContaining({
+          targetMerchantAccountMembershipId: 'mem-2',
+          expectedPreviousStoreMembershipId: 'sm-1',
+        })
+      );
+    });
+  });
+
+  it('assigns StoreStaff with a fresh 2FA code from the stores table', async () => {
+    await withSecondMember();
+    vi.mocked(companyApi.assignStoreStaff).mockResolvedValueOnce({
+      id: 'sm-staff-1',
+      merchantAccountId: 'acct-12345678',
+      storeId: 'store-existing-1',
+      merchantAccountMembershipId: 'mem-2',
+      role: 2,
+      status: 1,
+      createdAtUtc: '2027-01-02T10:00:00Z',
+    });
+
+    render(
+      <AppPreferencesProvider>
+        <CompanyDashboardPage merchantAccountId="acct-12345678" section="stores" />
+      </AppPreferencesProvider>
+    );
+
+    fireEvent.click(
+      await screen.findByRole('button', { name: /Add staff to Flagship Store|إضافة موظف إلى Flagship Store/ })
+    );
+    fireEvent.change(screen.getByLabelText(/^Member$|^العضو$/), { target: { value: 'mem-2' } });
+    fireEvent.change(screen.getByLabelText(/Two-factor code|رمز التحقق الثنائي/), { target: { value: '123456' } });
+    fireEvent.click(screen.getByRole('button', { name: /^Add staff$|^إضافة الموظف$/ }));
+
+    await waitFor(() => {
+      expect(companyApi.assignStoreStaff).toHaveBeenCalledWith('acct-12345678', 'store-existing-1', {
+        merchantAccountMembershipId: 'mem-2',
+        twoFactorCode: '123456',
+        reason: undefined,
+      });
+    });
+  });
+
+  it('warns when the company account is suspended and exposes Ctrl+K quick jump', async () => {
+    await withSecondMember(2);
+
+    render(
+      <AppPreferencesProvider>
+        <CompanyDashboardPage merchantAccountId="acct-12345678" />
+      </AppPreferencesProvider>
+    );
+
+    expect(
+      await screen.findByText(/This company account is suspended|حساب الشركة معلّق حالياً/)
+    ).toBeInTheDocument();
+
+    fireEvent.keyDown(window, { key: 'k', ctrlKey: true });
+    expect(await screen.findByText(/Invite a store manager|دعوة مدير متجر/)).toBeInTheDocument();
   });
 });

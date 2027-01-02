@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Building2, Search, Store as StoreIcon } from 'lucide-react';
+import { Search, Store as StoreIcon } from 'lucide-react';
 import {
   StoreType,
   type PagedPlatformStoresDto,
@@ -151,7 +151,7 @@ export function PlatformAdminStoreDirectoryCard({
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-4">
-        <div className="rf-admin-filter-bar grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-5">
+        <div className="rf-admin-filter-bar grid grid-cols-1 items-end gap-3 sm:grid-cols-2 lg:grid-cols-5">
           <div className="space-y-1">
             <Label htmlFor="storeSearch">{isAr ? 'بحث' : 'Search'}</Label>
             <div className="rf-admin-search">
@@ -160,16 +160,13 @@ export function PlatformAdminStoreDirectoryCard({
               id="storeSearch"
               value={searchTerm}
               onChange={e => onSearchTermChange(e.target.value)}
-              placeholder={isAr ? 'الاسم، الرابط، البريد، أو المعرف' : 'Name, slug, email, or ID'}
+              placeholder={isAr ? 'الاسم، الرابط، أو البريد' : 'Name, slug, or email'}
               className="border-input bg-card shadow-xs"
             />
             </div>
           </div>
           <div className="space-y-1">
-            <Label htmlFor="storeCompanyFilter" className="inline-flex items-center gap-1">
-              <Building2 className="size-3.5 text-primary" aria-hidden="true" />
-              {isAr ? 'الشركة' : 'Company'}
-            </Label>
+            <Label htmlFor="storeCompanyFilter">{isAr ? 'الشركة' : 'Company'}</Label>
             <Select
               value={companyFilter}
               onValueChange={next => {
@@ -336,8 +333,8 @@ export function PlatformAdminStoreDirectoryCard({
             </p>
             <p className="mt-1 text-xs text-muted-foreground">
               {isAr
-                ? 'جرّب تغيير معايير البحث أو أنشئ متجراً جديداً أدناه.'
-                : 'Adjust search filters or create a new store below.'}
+                ? 'جرّب تغيير معايير البحث أو الفلاتر.'
+                : 'Try adjusting your search query or filters.'}
             </p>
           </div>
         ) : (

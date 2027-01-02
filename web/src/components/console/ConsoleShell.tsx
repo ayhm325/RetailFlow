@@ -1,7 +1,8 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import type { LucideIcon } from 'lucide-react';
-import { ChevronsLeft, ChevronsRight, LogOut, Menu } from 'lucide-react';
+import { ChevronsLeft, ChevronsRight, LogOut, Menu, Search } from 'lucide-react';
 import { cn } from 'cn';
+import { CommandPalette, type CommandPaletteItem } from '@/components/shared/CommandPalette';
 import { Button } from '@/components/ui/button';
 import {
   DropdownMenu,
@@ -48,6 +49,8 @@ export interface ConsoleShellProps {
   accountName?: string;
   accountDetail?: string;
   accountMenuItems?: ConsoleAccountMenuItem[];
+  /** Quick-jump actions exposed through the Ctrl/Cmd+K command palette. */
+  commandItems?: CommandPaletteItem[];
   children: ReactNode;
 }
 
@@ -141,10 +144,13 @@ export function ConsoleShell({
   accountName,
   accountDetail,
   accountMenuItems = [],
+  commandItems,
   children,
 }: ConsoleShellProps) {
   const [collapsed, setCollapsed] = useState(readCollapsed);
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [paletteOpen, setPaletteOpen] = useState(false);
+  const hasCommands = Boolean(commandItems && commandItems.length > 0);
 
   useEffect(() => {
     try {
@@ -235,13 +241,27 @@ export function ConsoleShell({
             <Menu className="size-5" aria-hidden="true" />
           </Button>
           <p className="min-w-0 flex-1 truncate text-sm font-semibold text-foreground">{topbarTitle}</p>
+          {hasCommands ? (
+            <button
+              type="button"
+              onClick={() => setPaletteOpen(true)}
+              className="hidden cursor-pointer items-center gap-2 rounded-lg border border-border bg-well/60 px-2.5 py-1.5 text-xs text-muted-foreground transition-colors hover:bg-well hover:text-foreground focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-ring/40 md:inline-flex"
+              aria-keyshortcuts="Control+K Meta+K"
+            >
+              <Search className="size-3.5" aria-hidden="true" />
+              <span>{isAr ? 'انتقال سريع' : 'Quick jump'}</span>
+              <kbd dir="ltr" className="rounded border border-border bg-card px-1.5 py-px text-[10px] font-medium">
+                Ctrl K
+              </kbd>
+            </button>
+          ) : null}
           <div className="flex items-center gap-1.5">{topbarActions}</div>
           {accountName ? (
             <DropdownMenu dir={isAr ? 'rtl' : 'ltr'}>
               <DropdownMenuTrigger asChild>
                 <button
                   type="button"
-                  className="flex cursor-pointer items-center gap-2 rounded-full border border-border bg-card py-1 ps-1 pe-3 text-start transition-colors hover:bg-well focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-ring/40"
+                  className="flex cursor-pointer items-center gap-2 rounded-full border border-border bg-card py-1 ps-1 pe-1 text-start transition-colors hover:bg-well focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-ring/40 sm:pe-3"
                   aria-label={isAr ? `قائمة الحساب: ${accountName}` : `Account menu: ${accountName}`}
                 >
                   <span className="flex size-7 items-center justify-center rounded-full bg-primary text-[11px] font-semibold text-primary-foreground">
@@ -279,6 +299,17 @@ export function ConsoleShell({
           {children}
         </main>
       </div>
+
+      {hasCommands ? (
+        <CommandPalette
+          open={paletteOpen}
+          onOpenChange={setPaletteOpen}
+          items={commandItems ?? []}
+          isAr={isAr}
+          title={isAr ? 'انتقال سريع' : 'Quick jump'}
+          placeholder={isAr ? 'ابحث عن قسم أو إجراء...' : 'Search sections and actions...'}
+        />
+      ) : null}
     </div>
   );
 }

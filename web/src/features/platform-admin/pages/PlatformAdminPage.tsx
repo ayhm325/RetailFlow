@@ -11,6 +11,7 @@ import {
   Activity,
   Building2,
   CheckCircle2,
+  Clock3,
   Languages,
   LayoutDashboard,
   LogOut,
@@ -28,6 +29,7 @@ import {
   type ConsoleNavGroup,
 } from '@/components/console';
 import { ApiErrorBanner } from '@/components/shared/ApiErrorBanner';
+import type { CommandPaletteItem } from '@/components/shared/CommandPalette';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { ToastProvider, ToastViewport } from '@/components/ui/toast';
@@ -164,6 +166,13 @@ export function PlatformAdminPage({
     selectSection('stores');
   };
 
+  const handleLogout = () => {
+    void platformApi.logout().then(() => {
+      state.setAdmin(null);
+      onNavigate?.('/');
+    });
+  };
+
   const navGroups: ConsoleNavGroup[] = [
     {
       id: 'overview',
@@ -245,13 +254,64 @@ export function PlatformAdminPage({
       label: isAr ? 'تسجيل الخروج' : 'Sign Out',
       icon: LogOut,
       destructive: true,
-      onSelect: () => {
-        void platformApi.logout().then(() => {
-          state.setAdmin(null);
-          onNavigate?.('/');
-        });
-      },
+      onSelect: handleLogout,
     },
+  ];
+
+  const commandItems: CommandPaletteItem[] = [
+    ...navGroups.flatMap((g) =>
+      g.items.map((item) => ({
+        id: `nav:${item.id}`,
+        group: isAr ? 'الأقسام' : 'Sections',
+        label: item.label,
+        icon: <item.icon className="size-4" aria-hidden="true" />,
+        onSelect: () => selectSection(item.id as PlatformSectionId),
+      }))
+    ),
+    {
+      id: 'action:pending',
+      group: isAr ? 'إجراءات' : 'Actions',
+      label: isAr ? 'مراجعة المتاجر بانتظار الموافقة' : 'Review pending stores',
+      keywords: ['approve', 'pending', 'اعتماد'],
+      icon: <Clock3 className="size-4" aria-hidden="true" />,
+      onSelect: () => handleJumpToStores('pending'),
+    },
+    {
+      id: 'action:create-company',
+      group: isAr ? 'إجراءات' : 'Actions',
+      label: isAr ? 'إنشاء شركة جديدة' : 'Create a company',
+      keywords: ['company', 'merchant', 'شركة'],
+      icon: <Building2 className="size-4" aria-hidden="true" />,
+      onSelect: () => selectSection('companies'),
+    },
+    {
+      id: 'action:refresh',
+      group: isAr ? 'إجراءات' : 'Actions',
+      label: isAr ? 'تحديث البيانات' : 'Refresh data',
+      icon: <RefreshCw className="size-4" aria-hidden="true" />,
+      onSelect: () => void state.refreshAll(),
+    },
+    {
+      id: 'action:logout',
+      group: isAr ? 'إجراءات' : 'Actions',
+      label: isAr ? 'تسجيل الخروج' : 'Sign out',
+      icon: <LogOut className="size-4" aria-hidden="true" />,
+      onSelect: handleLogout,
+    },
+    ...(state.storesPage?.items ?? []).map((s) => ({
+      id: `store:${s.id}`,
+      group: isAr ? 'المتاجر (الصفحة الحالية)' : 'Stores (current page)',
+      label: s.name,
+      description: `/${s.slug}`,
+      keywords: [s.slug, s.primaryMerchantEmail ?? ''],
+      icon: <Store className="size-4" aria-hidden="true" />,
+      onSelect: () => {
+        state.setSelectedStoreId(s.id);
+        state.setActiveTenantTab('overview');
+        state.setStoreDrawerOpen(true);
+        selectSection('stores');
+      },
+    })),
   ];
 
   return (
@@ -275,6 +335,7 @@ export function PlatformAdminPage({
               className="gap-1.5 text-xs"
               onClick={() => void state.refreshAll()}
               disabled={state.overviewLoading || state.storesLoading}
+              aria-label={isAr ? 'تحديث البيانات' : 'Refresh data'}
             >
               <RefreshCw
                 className={`size-3.5 ${state.overviewLoading || state.storesLoading ? 'animate-spin' : ''}`}
@@ -291,6 +352,7 @@ export function PlatformAdminPage({
         accountName={state.admin.displayName || state.admin.email}
         accountDetail={state.admin.email}
         accountMenuItems={accountMenuItems}
+        commandItems={commandItems}
       >
         <ApiErrorBanner error={state.error} />
 
