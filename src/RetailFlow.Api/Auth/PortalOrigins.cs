@@ -111,11 +111,11 @@ public static class PortalOriginContract
 
         var host = value.Trim();
         return host.Length <= 253 &&
-               host.Contains('.', StringComparison.Ordinal) &&
+               host.Contains('.') &&
                !host.EndsWith('.', StringComparison.Ordinal) &&
-               !host.Contains(':', StringComparison.Ordinal) &&
-               !host.Contains('/', StringComparison.Ordinal) &&
-               !host.Contains('*', StringComparison.Ordinal) &&
+               !host.Contains(':') &&
+               !host.Contains('/') &&
+               !host.Contains('*') &&
                !host.Any(char.IsWhiteSpace) &&
                Uri.CheckHostName(host) == UriHostNameType.Dns;
     }
@@ -171,7 +171,9 @@ public sealed class PortalOriginsOptionsValidator(
     }
 }
 
-public sealed class PortalKindRequirement : IAuthorizationRequirement;
+public sealed class PortalKindRequirement : IAuthorizationRequirement
+{
+}
 
 public sealed class PortalKindAuthorizationHandler(
     IHttpContextAccessor httpContextAccessor,

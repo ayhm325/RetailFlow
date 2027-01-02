@@ -30,7 +30,7 @@ public sealed class EndpointAuthorizationInventoryTests : IClassFixture<CatalogS
 
         // Store authentication and pre-auth MFA challenge endpoints
         "POST /api/stores/{slug}/auth/register",
-        "POST /api/stores/{slug}/auth/accept-invitation",
+        "POST /api/stores/{slug}/merchant/auth/accept-invitation",
         "POST /api/stores/{slug}/auth/login",
         "POST /api/stores/{slug}/merchant/auth/login",
         "POST /api/companies/{companySlug}/auth/login",
@@ -131,6 +131,35 @@ public sealed class EndpointAuthorizationInventoryTests : IClassFixture<CatalogS
             var hasAuth = authData.Count > 0;
             var hasAllowAnonymous = endpoint.Metadata.GetMetadata<IAllowAnonymous>() is not null;
 
+            PortalKind? expectedPortalKind = null;
+            if (pattern.StartsWith("/api/platform/", StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(pattern, "/health/ready/details", StringComparison.OrdinalIgnoreCase))
+            {
+                expectedPortalKind = PortalKind.Platform;
+            }
+            else if (pattern.StartsWith("/api/merchant-accounts/", StringComparison.OrdinalIgnoreCase) ||
+                     pattern.StartsWith("/api/companies/", StringComparison.OrdinalIgnoreCase))
+            {
+                expectedPortalKind = PortalKind.Company;
+            }
+            else if (pattern.StartsWith("/api/stores/{slug}/merchant/", StringComparison.OrdinalIgnoreCase))
+            {
+                expectedPortalKind = PortalKind.Merchant;
+            }
+            else if (pattern.StartsWith("/api/stores/{slug}", StringComparison.OrdinalIgnoreCase))
+            {
+                expectedPortalKind = PortalKind.Storefront;
+            }
+
+            if (expectedPortalKind.HasValue)
+            {
+                var portalMetadata = endpoint.Metadata.GetMetadata<PortalKindMetadata>();
+                if (portalMetadata is null || portalMetadata.Kind != expectedPortalKind.Value)
+                {
+                    scopeViolations.Add($"{pattern} must declare PortalKindMetadata({expectedPortalKind.Value}).");
+                }
+            }
+
             if (string.Equals(pattern, "/health/ready/details", StringComparison.OrdinalIgnoreCase))
             {
                 healthDetailsFound = true;
@@ -174,7 +203,8 @@ public sealed class EndpointAuthorizationInventoryTests : IClassFixture<CatalogS
 
                 // Explicit policy classification for every API route
                 if (pattern.StartsWith("/api/stores/{slug}/merchant", StringComparison.OrdinalIgnoreCase) &&
-                    !string.Equals(key, "POST /api/stores/{slug}/merchant/auth/login", StringComparison.OrdinalIgnoreCase))
+                    !string.Equals(key, "POST /api/stores/{slug}/merchant/auth/login", StringComparison.OrdinalIgnoreCase) &&
+                    !string.Equals(key, "POST /api/stores/{slug}/merchant/auth/accept-invitation", StringComparison.OrdinalIgnoreCase))
                 {
                     if (!hasAuth || !policies.Contains("MerchantPortal") || hasAllowAnonymous)
                     {
@@ -229,7 +259,15 @@ public sealed class EndpointAuthorizationInventoryTests : IClassFixture<CatalogS
                 }
 
                 // Identity scope invariants on auth groups
-                if (pattern.StartsWith("/api/stores/{slug}/auth/", StringComparison.OrdinalIgnoreCase))
+                if (pattern.StartsWith("/api/stores/{slug}/merchant/auth/", StringComparison.OrdinalIgnoreCase))
+                {
+                    var scopeMeta = endpoint.Metadata.GetMetadata<IdentityScopeMetadata>();
+                    if (scopeMeta is null || scopeMeta.ScopeType != IdentityScopeType.Store)
+                    {
+                        scopeViolations.Add($"{key} must declare IdentityScopeMetadata(Store).");
+                    }
+                }
+                else if (pattern.StartsWith("/api/stores/{slug}/auth/", StringComparison.OrdinalIgnoreCase))
                 {
                     var scopeMeta = endpoint.Metadata.GetMetadata<IdentityScopeMetadata>();
                     if (scopeMeta is null || scopeMeta.ScopeType != IdentityScopeType.Store)

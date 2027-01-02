@@ -1336,6 +1336,13 @@ public sealed class SqlSessionTicketStoreIdentityScopeTests : IClassFixture<Cata
             claims.Add(new Claim(ClaimTypes.Role, role));
         }
 
+        var portalClaim = roles.Contains(nameof(AppRole.PlatformAdmin), StringComparer.Ordinal)
+            ? "platform"
+            : roles.Contains(nameof(AppRole.MerchantOwner), StringComparer.Ordinal)
+                ? "merchant"
+                : "storefront";
+        claims.Add(new Claim("rf:portal", portalClaim));
+
         if (mfaEnrolled is not null)
         {
             claims.Add(new Claim("mfa_enrolled", mfaEnrolled));
