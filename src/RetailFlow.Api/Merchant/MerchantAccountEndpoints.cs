@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.EntityFrameworkCore;
 
 using RetailFlow.Api.Hosting;
+using RetailFlow.Api.Auth;
 using RetailFlow.Application.Identity;
 using RetailFlow.Domain.Identity;
 using RetailFlow.Infrastructure.Identity;
@@ -43,6 +44,7 @@ public static partial class MerchantAccountEndpoints
             .WithTags("MerchantAccounts")
             .WithMetadata(new MerchantAccountEndpointMetadata())
             .WithMetadata(new IdentityScopeMetadata(IdentityScopeType.Company))
+            .WithMetadata(new PortalKindMetadata(PortalKind.Company))
             .RequireAuthorization("MerchantPortal")
             .WithSensitiveNoStoreCacheControl();
 

@@ -7,6 +7,7 @@ using Microsoft.Extensions.Options;
 
 using RetailFlow.Api.Catalog;
 using RetailFlow.Api.Hosting;
+using RetailFlow.Api.Auth;
 using RetailFlow.Api.Merchant;
 using RetailFlow.Application.Orders;
 using RetailFlow.Application.Identity;
@@ -26,6 +27,7 @@ public static class CustomerOrderEndpoints
 
         var publicTrackingGroup = app.MapGroup("/api/stores/{slug}/orders")
             .WithTags("OrderTracking")
+            .WithMetadata(new PortalKindMetadata(PortalKind.Storefront))
             .WithSensitiveNoStoreCacheControl()
             .AddEndpointFilter<StoreResolutionEndpointFilter>();
 
@@ -76,6 +78,7 @@ public static class CustomerOrderEndpoints
 
         var group = app.MapGroup("/api/stores/{slug}")
             .WithTags("CustomerOrders")
+            .WithMetadata(new PortalKindMetadata(PortalKind.Storefront))
             .RequireAuthorization("Customer")
             .WithSensitiveNoStoreCacheControl()
             .AddEndpointFilter<StoreResolutionEndpointFilter>()

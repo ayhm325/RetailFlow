@@ -4,6 +4,7 @@ using System.Text.Json;
 using System.Text.RegularExpressions;
 
 using RetailFlow.Application.Catalog;
+using RetailFlow.Api.Auth;
 
 namespace RetailFlow.Api.Catalog;
 
@@ -45,10 +46,12 @@ public static partial class StorefrontSeoEndpoints
 
         app.MapGet("/robots.txt", GetRobotsTxt)
             .WithName("GetRobotsTxt")
+            .WithMetadata(new PortalKindMetadata(PortalKind.Storefront))
             .Produces(StatusCodes.Status200OK, contentType: "text/plain");
 
         app.MapGet("/sitemap.xml", GetSitemapXmlAsync)
             .WithName("GetSitemapXml")
+            .WithMetadata(new PortalKindMetadata(PortalKind.Storefront))
             .Produces(StatusCodes.Status200OK, contentType: "application/xml");
 
         return app;

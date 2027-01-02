@@ -1,5 +1,6 @@
 using RetailFlow.Api.Catalog;
 using RetailFlow.Api.Hosting;
+using RetailFlow.Api.Auth;
 
 namespace RetailFlow.Api.Merchant;
 
@@ -13,6 +14,7 @@ public static partial class MerchantEndpoints
 
         var group = app.MapGroup("/api/stores/{slug}/merchant")
             .WithTags("Merchant")
+            .WithMetadata(new PortalKindMetadata(PortalKind.Merchant))
             .RequireAuthorization("MerchantPortal")
             .WithSensitiveNoStoreCacheControl()
             .AddEndpointFilter<ManageableStoreResolutionEndpointFilter>()

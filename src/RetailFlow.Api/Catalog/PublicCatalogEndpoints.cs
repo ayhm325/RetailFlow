@@ -1,4 +1,5 @@
 using RetailFlow.Application.Catalog;
+using RetailFlow.Api.Auth;
 using RetailFlow.Application.Stores;
 
 namespace RetailFlow.Api.Catalog;
@@ -9,7 +10,9 @@ public static class PublicCatalogEndpoints
     public static WebApplication MapPublicCatalogEndpoints(this WebApplication app)
     {
         ArgumentNullException.ThrowIfNull(app);
-        var storeGroup = app.MapGroup("/api/stores/{slug}").AddEndpointFilter<StoreResolutionEndpointFilter>();
+        var storeGroup = app.MapGroup("/api/stores/{slug}")
+            .WithMetadata(new PortalKindMetadata(PortalKind.Storefront))
+            .AddEndpointFilter<StoreResolutionEndpointFilter>();
         storeGroup.MapGet("", GetStoreIdentityAsync).WithName("GetPublicStoreIdentity")
             .Produces<PublicStoreIdentityDto>(StatusCodes.Status200OK).ProducesProblem(StatusCodes.Status404NotFound);
         storeGroup.MapGet("/delivery-zones", GetDeliveryZonesAsync).WithName("GetPublicStoreDeliveryZones")
