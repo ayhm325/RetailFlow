@@ -117,18 +117,6 @@ public sealed class MerchantAccountInvitationService : IMerchantAccountInvitatio
             }
         }
 
-        // F03 + ADR-024: Validate all creation requests against the single authoritative 3-tuple policy
-        // before opening a transaction or branching on Scope (rejects disallowed Account/Admin contracts).
-        if (!MerchantInvitationPolicy.IsAllowedContract(
-                request.Scope,
-                request.MerchantAccountRole,
-                request.StoreMembershipRole))
-        {
-            return MembershipOperationResult<CreatedMerchantAccountInvitation>.Failure(
-                "InvalidInvitationContract",
-                "This invitation scope or role combination is not permitted.");
-        }
-
         var normalizedEmail = request.Email.Trim().ToUpperInvariant();
         var nowUtc = _timeProvider.GetUtcNow();
 
@@ -146,6 +134,19 @@ public sealed class MerchantAccountInvitationService : IMerchantAccountInvitatio
             return MembershipOperationResult<CreatedMerchantAccountInvitation>.Failure(
                 "MerchantAccountNotActive",
                 "Invitations can only be issued for an Active merchant account.");
+        }
+
+        // F03 + ADR-024: Validate all creation requests against the single authoritative 3-tuple policy
+        // before branching on Scope (rejects disallowed Account/Admin contracts).
+        if (!MerchantInvitationPolicy.IsAllowedContract(
+                request.Scope,
+                request.MerchantAccountRole,
+                request.StoreMembershipRole))
+        {
+            await tx.RollbackAsync(CancellationToken.None);
+            return MembershipOperationResult<CreatedMerchantAccountInvitation>.Failure(
+                "InvalidInvitationContract",
+                "This invitation scope or role combination is not permitted.");
         }
 
         if (request.Scope == MerchantInvitationScope.Store)
