@@ -23,7 +23,7 @@ server {
 server {
     listen 80;
     listen [::]:80;
-    server_name ${PUBLIC_HOSTNAME};
+    server_name ${PORTAL_PLATFORM_HOSTNAME} ${PORTAL_COMPANY_HOSTNAME} ${PORTAL_MERCHANT_HOSTNAME} ${PORTAL_STOREFRONT_HOSTNAME};
 
     location ^~ /.well-known/acme-challenge/ {
         root /var/www/certbot;
@@ -32,7 +32,7 @@ server {
     }
 
     location / {
-        return 301 https://${PUBLIC_HOSTNAME}$request_uri;
+        return 301 https://$host$request_uri;
     }
 }
 
@@ -41,10 +41,10 @@ server {
     listen 443 ssl;
     listen [::]:443 ssl;
     http2 on;
-    server_name ${PUBLIC_HOSTNAME};
+    server_name ${PORTAL_PLATFORM_HOSTNAME} ${PORTAL_COMPANY_HOSTNAME} ${PORTAL_MERCHANT_HOSTNAME} ${PORTAL_STOREFRONT_HOSTNAME};
 
-    ssl_certificate /etc/letsencrypt/live/${PUBLIC_HOSTNAME}/fullchain.pem;
-    ssl_certificate_key /etc/letsencrypt/live/${PUBLIC_HOSTNAME}/privkey.pem;
+    ssl_certificate /etc/letsencrypt/live/${PORTAL_PLATFORM_HOSTNAME}/fullchain.pem;
+    ssl_certificate_key /etc/letsencrypt/live/${PORTAL_PLATFORM_HOSTNAME}/privkey.pem;
 
     # Single authoritative HSTS header on TLS responses (no includeSubDomains, no preload).
     proxy_hide_header Strict-Transport-Security;

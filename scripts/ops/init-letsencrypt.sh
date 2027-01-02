@@ -1,12 +1,9 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Bootstrap initial Let's Encrypt certificate via HTTP-01 webroot challenge.
-# Usage:
-#   scripts/ops/init-letsencrypt.sh [--staging] [--dry-run]
-# Required environment variables (or loaded from deploy/.env):
-#   PUBLIC_HOSTNAME   e.g. myshop.duckdns.org
-#   CERTBOT_EMAIL     email for Let's Encrypt expiry/security notices
+# Request/expand one Let's Encrypt SAN certificate for the four RetailFlow portal origins.
+# DNS for all four names must resolve to this edge and inbound TCP/80 must reach Nginx.
+# Usage: scripts/ops/init-letsencrypt.sh [--staging] [--dry-run]
 
 COMPOSE_FILE="${COMPOSE_FILE:-deploy/docker-compose.prod.yml}"
 ENV_FILE="${ENV_FILE:-deploy/.env}"
@@ -29,92 +26,101 @@ for arg in "$@"; do
 done
 
 if [[ -f "$ENV_FILE" ]]; then
-    # Read only PUBLIC_HOSTNAME and CERTBOT_EMAIL without executing arbitrary shell code.
+    # Read only the four portal hostnames and CERTBOT_EMAIL; never execute the .env file as shell code.
     while IFS='=' read -r key value || [[ -n "$key" ]]; do
         key="${key%$'\r'}"
         value="${value%$'\r'}"
         [[ -z "$key" || "$key" == \#* ]] && continue
-        if [[ "$value" == \"*\" && "$value" == *\" && ${#value} -ge 2 ]]; then
+        if [[ "$value" == \"* && "$value" == *\" && ${#value} -ge 2 ]]; then
             value="${value:1:${#value}-2}"
         elif [[ "$value" == \'*\' && "$value" == *\' && ${#value} -ge 2 ]]; then
             value="${value:1:${#value}-2}"
         fi
         case "$key" in
-            PUBLIC_HOSTNAME) [[ -z "${PUBLIC_HOSTNAME:-}" ]] && PUBLIC_HOSTNAME="$value" ;;
-            CERTBOT_EMAIL) [[ -z "${CERTBOT_EMAIL:-}" ]] && CERTBOT_EMAIL="$value" ;;
+            PORTAL_PLATFORM_HOSTNAME|PORTAL_COMPANY_HOSTNAME|PORTAL_MERCHANT_HOSTNAME|PORTAL_STOREFRONT_HOSTNAME|CERTBOT_EMAIL)
+                if [[ -z "${!key:-}" ]]; then
+                    printf -v "$key" '%s' "$value"
+                fi
+                ;;
         esac
     done < "$ENV_FILE"
 fi
 
-if [[ -z "${PUBLIC_HOSTNAME:-}" ]]; then
-    echo "ERROR: PUBLIC_HOSTNAME is required (set in environment or ${ENV_FILE})." >&2
-    exit 1
-fi
+required_vars=(PORTAL_PLATFORM_HOSTNAME PORTAL_COMPANY_HOSTNAME PORTAL_MERCHANT_HOSTNAME PORTAL_STOREFRONT_HOSTNAME CERTBOT_EMAIL)
+for name in "${required_vars[@]}"; do
+    if [[ -z "${!name:-}" ]]; then
+        echo "ERROR: $name is required (environment or $ENV_FILE)." >&2
+        exit 1
+    fi
+done
 
-if [[ -z "${CERTBOT_EMAIL:-}" ]]; then
-    echo "ERROR: CERTBOT_EMAIL is required (set in environment or ${ENV_FILE})." >&2
-    exit 1
-fi
+portal_hosts=("$PORTAL_PLATFORM_HOSTNAME" "$PORTAL_COMPANY_HOSTNAME" "$PORTAL_MERCHANT_HOSTNAME" "$PORTAL_STOREFRONT_HOSTNAME")
+for host in "${portal_hosts[@]}"; do
+    if [[ ! "$host" =~ ^[A-Za-z0-9]([A-Za-z0-9.-]*[A-Za-z0-9])?$ || "$host" == *..* || "$host" != *.* ]]; then
+        echo "ERROR: Invalid fully-qualified portal hostname: $host" >&2
+        exit 1
+    fi
+done
 
-if [[ ! "$PUBLIC_HOSTNAME" =~ ^[A-Za-z0-9]([A-Za-z0-9.-]*[A-Za-z0-9])?$ || "$PUBLIC_HOSTNAME" == *..* ]]; then
-    echo "ERROR: Invalid PUBLIC_HOSTNAME format: ${PUBLIC_HOSTNAME}" >&2
+if [[ "${#portal_hosts[@]}" -ne "$(printf '%s\n' "${portal_hosts[@]}" | sort -fu | wc -l | tr -d ' ')" ]]; then
+    echo "ERROR: Portal hostnames must be four unique names." >&2
     exit 1
 fi
 
 if [[ "$STAGING" -eq 1 && "$DRY_RUN" -eq 0 ]]; then
     echo "ERROR: Refusing to save a staging certificate into the production certbot-certs volume." >&2
-    echo "Use '--staging --dry-run' (or '--dry-run') to validate ACME issuance without contaminating production storage." >&2
+    echo "Use '--staging --dry-run' to validate ACME without contaminating production storage." >&2
     exit 1
 fi
 
-echo "INFO: Ensuring Nginx is running for ACME HTTP-01 challenge on port 80..."
+CERT_LINEAGE="$PORTAL_PLATFORM_HOSTNAME"
+CERT_PATH="/etc/letsencrypt/live/$CERT_LINEAGE/fullchain.pem"
+
+echo "INFO: Starting Nginx ACME HTTP-01 bootstrap for all four portal origins..."
 docker compose --env-file "$ENV_FILE" -f "$COMPOSE_FILE" up -d --no-deps nginx
 
-# Refuse to silently retain a staging/test certificate inside the production certificate volume.
 if [[ "$DRY_RUN" -eq 0 ]]; then
     existing_issuer="$(docker compose --env-file "$ENV_FILE" -f "$COMPOSE_FILE" run --rm --entrypoint sh certbot \
-        -c "if [ -r '/etc/letsencrypt/live/${PUBLIC_HOSTNAME}/fullchain.pem' ]; then openssl x509 -in '/etc/letsencrypt/live/${PUBLIC_HOSTNAME}/fullchain.pem' -noout -issuer 2>/dev/null || true; fi" || true)"
+        -c "if [ -r '$CERT_PATH' ]; then openssl x509 -in '$CERT_PATH' -noout -issuer 2>/dev/null || true; fi" || true)"
     if [[ "$existing_issuer" == *"(STAGING)"* || "$existing_issuer" == *"Fake LE"* ]]; then
-        echo "ERROR: Existing certificate in production certbot-certs volume was issued by Let's Encrypt STAGING (${existing_issuer})." >&2
-        echo "Refusing to continue automatically. Inspect certbot certificates and back up/remove the staging lineage manually before issuing a production certificate." >&2
+        echo "ERROR: Existing production lineage is a Let's Encrypt STAGING certificate: $existing_issuer" >&2
+        echo "Inspect and remove the staging lineage only after backing up the certbot-certs volume." >&2
         exit 1
     fi
 fi
 
 CERTBOT_ARGS=(
     certonly
-    --webroot
-    -w /var/www/certbot
+    --webroot -w /var/www/certbot
+    --cert-name "$CERT_LINEAGE"
+    --expand
     --email "$CERTBOT_EMAIL"
-    -d "$PUBLIC_HOSTNAME"
+    -d "$PORTAL_PLATFORM_HOSTNAME"
+    -d "$PORTAL_COMPANY_HOSTNAME"
+    -d "$PORTAL_MERCHANT_HOSTNAME"
+    -d "$PORTAL_STOREFRONT_HOSTNAME"
     --agree-tos
     --no-eff-email
     --non-interactive
-    --keep-until-expiring
 )
 
 if [[ "$STAGING" -eq 1 ]]; then
-    echo "INFO: Using Let's Encrypt STAGING environment."
     CERTBOT_ARGS+=(--staging)
 fi
-
 if [[ "$DRY_RUN" -eq 1 ]]; then
-    echo "INFO: Running Certbot in DRY-RUN mode (no certificate files will be saved)."
     CERTBOT_ARGS+=(--dry-run)
 fi
 
-echo "INFO: Requesting certificate for ${PUBLIC_HOSTNAME}..."
+echo "INFO: Requesting SAN certificate for: ${portal_hosts[*]}"
 docker compose --env-file "$ENV_FILE" -f "$COMPOSE_FILE" run --rm --entrypoint certbot certbot "${CERTBOT_ARGS[@]}"
 
 if [[ "$DRY_RUN" -eq 1 ]]; then
-    echo "INFO: Dry-run succeeded."
+    echo "INFO: Certbot dry-run succeeded."
     exit 0
 fi
 
-echo "INFO: Restarting Nginx to activate HTTPS configuration immediately..."
+echo "INFO: Restarting Nginx to activate the portal SAN certificate..."
 docker compose --env-file "$ENV_FILE" -f "$COMPOSE_FILE" restart nginx
-
-echo "INFO: Verifying Nginx configuration..."
 docker compose --env-file "$ENV_FILE" -f "$COMPOSE_FILE" exec -T nginx nginx -t
 
-echo "INFO: Initial certificate bootstrap complete for ${PUBLIC_HOSTNAME}."
+echo "INFO: Four-portal TLS certificate bootstrap completed."
