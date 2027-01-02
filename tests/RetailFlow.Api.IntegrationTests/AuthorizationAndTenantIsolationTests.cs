@@ -63,13 +63,13 @@ public sealed class AuthorizationAndTenantIsolationTests : IClassFixture<Catalog
                 {
                     var values = new Dictionary<string, string?>
                     {
-                        ["AllowedHosts"] = "retail.example.com",
                         ["RETAILFLOW_CONNECTION"] = _fixture.ConnectionString,
                         ["ConnectionStrings:RetailFlow"] = _fixture.ConnectionString,
                         ["Email:RequireConfiguredInProduction"] = "false",
                         ["RateLimiting:PermitLimit"] = "500",
                         ["RateLimiting:AuthPermitLimit"] = "500"
                     };
+                    TestPortalOriginsHelper.ApplyDefaultPortalOrigins(values);
                     TestDataProtectionCertHelper.ApplyTestCertificate(values);
                     TestRedisConfigurationHelper.ApplyTestRedisConfig(values);
                     config.AddInMemoryCollection(values);
@@ -86,16 +86,21 @@ public sealed class AuthorizationAndTenantIsolationTests : IClassFixture<Catalog
             });
     }
 
-    private static HttpClient CreateCookieClient(WebApplicationFactory<Program> factory, bool handleCookies = true)
+    private static HttpClient CreateCookieClient(
+        WebApplicationFactory<Program> factory,
+        bool handleCookies = true,
+        RetailFlow.Api.Auth.PortalKind portal = RetailFlow.Api.Auth.PortalKind.Storefront)
     {
-        var client = factory.CreateClient(new WebApplicationFactoryClientOptions
-        {
-            BaseAddress = new Uri("https://retail.example.com"),
-            HandleCookies = handleCookies,
-            AllowAutoRedirect = false
-        });
+        var client = TestPortalOriginsHelper.CreatePortalClient(
+            factory,
+            portal,
+            new WebApplicationFactoryClientOptions
+            {
+                HandleCookies = handleCookies,
+                AllowAutoRedirect = false
+            });
         client.DefaultRequestHeaders.Add("X-CSRF", "1");
-        client.DefaultRequestHeaders.Add("Origin", "https://retail.example.com");
+        client.DefaultRequestHeaders.Add("Origin", TestPortalOriginsHelper.GetBaseUri(portal).GetLeftPart(UriPartial.Authority));
         return client;
     }
 
@@ -182,7 +187,7 @@ public sealed class AuthorizationAndTenantIsolationTests : IClassFixture<Catalog
         string storeSlug)
     {
         using var setupResp = await client.PostAsync(
-            $"/api/stores/{storeSlug}/auth/mfa/enroll/setup",
+            $"/api/stores/{storeSlug}/merchant/auth/mfa/enroll/setup",
             null);
         Assert.Equal(HttpStatusCode.OK, setupResp.StatusCode);
         var setup = await setupResp.Content.ReadFromJsonAsync<TwoFactorSetupDto>(JsonOptions);
@@ -217,7 +222,7 @@ public sealed class AuthorizationAndTenantIsolationTests : IClassFixture<Catalog
         var code = (binary % 1_000_000).ToString("D6");
 
         using var enableResp = await client.PostAsJsonAsync(
-            $"/api/stores/{storeSlug}/auth/mfa/enroll/verify",
+            $"/api/stores/{storeSlug}/merchant/auth/mfa/enroll/verify",
             new EnableTwoFactorCommand(code));
         Assert.Equal(HttpStatusCode.OK, enableResp.StatusCode);
     }
@@ -233,28 +238,30 @@ public sealed class AuthorizationAndTenantIsolationTests : IClassFixture<Catalog
 
         try
         {
-            using var anon = CreateCookieClient(factory, handleCookies: false);
-            using var cust = CreateCookieClient(factory);
-            using var merch = CreateCookieClient(factory);
+            using var anonStorefront = CreateCookieClient(factory, handleCookies: false, RetailFlow.Api.Auth.PortalKind.Storefront);
+            using var anonMerchant = CreateCookieClient(factory, handleCookies: false, RetailFlow.Api.Auth.PortalKind.Merchant);
+            using var anonPlatform = CreateCookieClient(factory, handleCookies: false, RetailFlow.Api.Auth.PortalKind.Platform);
+            using var cust = CreateCookieClient(factory, handleCookies: true, RetailFlow.Api.Auth.PortalKind.Storefront);
+            using var merch = CreateCookieClient(factory, handleCookies: true, RetailFlow.Api.Auth.PortalKind.Merchant);
 
             Assert.Equal(HttpStatusCode.OK, (await cust.PostAsJsonAsync($"/api/stores/{s.Store.Slug}/auth/login", new LoginCommand(custEmail, pass))).StatusCode);
             Assert.Equal(HttpStatusCode.OK, (await merch.PostAsJsonAsync($"/api/stores/{s.Store.Slug}/merchant/auth/login", new LoginCommand(merchEmail, pass))).StatusCode);
             await EnrollAndSignInMerchantMfaAsync(merch, s.Store.Slug);
 
             // Anonymous -> protected customer, merchant, platform routes => 401
-            Assert.Equal(HttpStatusCode.Unauthorized, (await anon.GetAsync($"/api/stores/{s.Store.Slug}/cart")).StatusCode);
-            Assert.Equal(HttpStatusCode.Unauthorized, (await anon.GetAsync($"/api/stores/{s.Store.Slug}/merchant/orders")).StatusCode);
-            Assert.Equal(HttpStatusCode.Unauthorized, (await anon.PostAsJsonAsync("/api/platform/stores", new CreateStoreCommand("X", "x-slug", StoreType.OnlineOnly, "JOD", "Asia/Amman", true, false))).StatusCode);
+            Assert.Equal(HttpStatusCode.Unauthorized, (await anonStorefront.GetAsync($"/api/stores/{s.Store.Slug}/cart")).StatusCode);
+            Assert.Equal(HttpStatusCode.Unauthorized, (await anonMerchant.GetAsync($"/api/stores/{s.Store.Slug}/merchant/orders")).StatusCode);
+            Assert.Equal(HttpStatusCode.Unauthorized, (await anonPlatform.PostAsJsonAsync("/api/platform/stores", new CreateStoreCommand("X", "x-slug", StoreType.OnlineOnly, "JOD", "Asia/Amman", true, false))).StatusCode);
 
-            // Customer -> Merchant & Platform routes => 403
-            Assert.Equal(HttpStatusCode.Forbidden, (await cust.GetAsync($"/api/stores/{s.Store.Slug}/merchant/orders")).StatusCode);
-            Assert.Equal(HttpStatusCode.Forbidden, (await cust.PostAsJsonAsync($"/api/stores/{s.Store.Slug}/merchant/categories", new CreateCategoryCommand("Hack", "hack"))).StatusCode);
-            Assert.Equal(HttpStatusCode.Forbidden, (await cust.PostAsJsonAsync("/api/platform/stores", new CreateStoreCommand("X", "x-slug", StoreType.OnlineOnly, "JOD", "Asia/Amman", true, false))).StatusCode);
+            // Customer (storefront origin) -> Merchant & Platform routes => 421 MisdirectedRequest
+            Assert.Equal(HttpStatusCode.MisdirectedRequest, (await cust.GetAsync($"/api/stores/{s.Store.Slug}/merchant/orders")).StatusCode);
+            Assert.Equal(HttpStatusCode.MisdirectedRequest, (await cust.PostAsJsonAsync($"/api/stores/{s.Store.Slug}/merchant/categories", new CreateCategoryCommand("Hack", "hack"))).StatusCode);
+            Assert.Equal(HttpStatusCode.MisdirectedRequest, (await cust.PostAsJsonAsync("/api/platform/stores", new CreateStoreCommand("X", "x-slug", StoreType.OnlineOnly, "JOD", "Asia/Amman", true, false))).StatusCode);
 
-            // MerchantOwner -> Customer & Platform routes => 403
-            Assert.Equal(HttpStatusCode.Forbidden, (await merch.GetAsync($"/api/stores/{s.Store.Slug}/cart")).StatusCode);
-            Assert.Equal(HttpStatusCode.Forbidden, (await merch.GetAsync($"/api/stores/{s.Store.Slug}/orders")).StatusCode);
-            Assert.Equal(HttpStatusCode.Forbidden, (await merch.PostAsJsonAsync("/api/platform/stores", new CreateStoreCommand("X", "x-slug", StoreType.OnlineOnly, "JOD", "Asia/Amman", true, false))).StatusCode);
+            // MerchantOwner (merchant origin) -> Customer & Platform routes => 421 MisdirectedRequest
+            Assert.Equal(HttpStatusCode.MisdirectedRequest, (await merch.GetAsync($"/api/stores/{s.Store.Slug}/cart")).StatusCode);
+            Assert.Equal(HttpStatusCode.MisdirectedRequest, (await merch.GetAsync($"/api/stores/{s.Store.Slug}/orders")).StatusCode);
+            Assert.Equal(HttpStatusCode.MisdirectedRequest, (await merch.PostAsJsonAsync("/api/platform/stores", new CreateStoreCommand("X", "x-slug", StoreType.OnlineOnly, "JOD", "Asia/Amman", true, false))).StatusCode);
         }
         finally
         {
@@ -335,8 +342,8 @@ public sealed class AuthorizationAndTenantIsolationTests : IClassFixture<Catalog
 
         try
         {
-            using var merchA = CreateCookieClient(factory);
-            using var custB = CreateCookieClient(factory);
+            using var merchA = CreateCookieClient(factory, handleCookies: true, RetailFlow.Api.Auth.PortalKind.Merchant);
+            using var custB = CreateCookieClient(factory, handleCookies: true, RetailFlow.Api.Auth.PortalKind.Storefront);
             Assert.Equal(HttpStatusCode.OK, (await merchA.PostAsJsonAsync($"/api/stores/{sA.Store.Slug}/merchant/auth/login", new LoginCommand(merchAEmail, pass))).StatusCode);
             await EnrollAndSignInMerchantMfaAsync(merchA, sA.Store.Slug);
             Assert.Equal(HttpStatusCode.OK, (await custB.PostAsJsonAsync($"/api/stores/{sB.Store.Slug}/auth/login", new LoginCommand(custBEmail, pass))).StatusCode);

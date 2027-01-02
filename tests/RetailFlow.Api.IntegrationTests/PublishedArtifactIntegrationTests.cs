@@ -40,7 +40,6 @@ public sealed class PublishedArtifactIntegrationTests : IClassFixture<CatalogSql
                 {
                     var values = new Dictionary<string, string?>
                     {
-                        ["AllowedHosts"] = "localhost",
                         ["RETAILFLOW_CONNECTION"] = _fixture.ConnectionString,
                         ["ConnectionStrings:RetailFlow"] = _fixture.ConnectionString,
                         ["Email:RequireConfiguredInProduction"] = "false",
@@ -51,16 +50,18 @@ public sealed class PublishedArtifactIntegrationTests : IClassFixture<CatalogSql
                     };
                     TestDataProtectionCertHelper.ApplyTestCertificate(values);
                     TestRedisConfigurationHelper.ApplyTestRedisConfig(values);
+                    TestPortalOriginsHelper.ApplyDefaultPortalOrigins(values);
                     config.AddInMemoryCollection(values);
                 });
                 TestRedisConfigurationHelper.UseInMemoryRateLimiterForTestOnly(builder);
                 TestPlatformAuditLogPermissionHelper.UseAuthorizedGateForTestOnly(builder);
             });
 
-        using var client = factory.CreateClient(
+        using var client = TestPortalOriginsHelper.CreatePortalClient(
+            factory,
+            RetailFlow.Api.Auth.PortalKind.Storefront,
             new WebApplicationFactoryClientOptions
             {
-                BaseAddress = new Uri("https://localhost"),
                 AllowAutoRedirect = false
             });
 

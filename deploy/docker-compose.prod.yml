@@ -8,7 +8,10 @@ services:
     # Intentionally NO depends_on retailflow-api: Nginx must start in bootstrap or HTTPS mode
     # and serve ACME HTTP-01 challenges even when the API, SQL Server, or Redis are unavailable.
     environment:
-      PUBLIC_HOSTNAME: ${PUBLIC_HOSTNAME:?Set PUBLIC_HOSTNAME (e.g. your-subdomain.duckdns.org)}
+      PORTAL_PLATFORM_HOSTNAME: ${PORTAL_PLATFORM_HOSTNAME:?Set exact platform portal hostname}
+      PORTAL_COMPANY_HOSTNAME: ${PORTAL_COMPANY_HOSTNAME:?Set exact company portal hostname}
+      PORTAL_MERCHANT_HOSTNAME: ${PORTAL_MERCHANT_HOSTNAME:?Set exact merchant portal hostname}
+      PORTAL_STOREFRONT_HOSTNAME: ${PORTAL_STOREFRONT_HOSTNAME:?Set exact storefront portal hostname}
       NGINX_CERT_CHECK_INTERVAL_SECONDS: ${NGINX_CERT_CHECK_INTERVAL_SECONDS:-3600}
     entrypoint: ["/bin/sh", "/etc/nginx/docker-entrypoint-wrapper.sh"]
     ports:
@@ -78,7 +81,11 @@ services:
       ForwardedHeaders__Enabled: "true"
       ForwardedHeaders__ForwardLimit: "1"
       ForwardedHeaders__KnownProxies__0: 172.28.0.10
-      AllowedHosts: ${RETAILFLOW_ALLOWED_HOSTS:?Set RETAILFLOW_ALLOWED_HOSTS to match PUBLIC_HOSTNAME}
+      AllowedHosts: "${RETAILFLOW_ALLOWED_HOSTS:?Set all four exact portal hostnames in RETAILFLOW_ALLOWED_HOSTS}"
+      PortalOrigins__Platform: ${PORTAL_PLATFORM_HOSTNAME:?Set exact platform portal hostname}
+      PortalOrigins__Company: ${PORTAL_COMPANY_HOSTNAME:?Set exact company portal hostname}
+      PortalOrigins__Merchant: ${PORTAL_MERCHANT_HOSTNAME:?Set exact merchant portal hostname}
+      PortalOrigins__Storefront: ${PORTAL_STOREFRONT_HOSTNAME:?Set exact storefront portal hostname}
       RETAILFLOW_CONNECTION: Server=sqlserver,1433;Database=RetailFlowProduct;User Id=${SQL_RUNTIME_USER:-retailflow_app};Password=${SQL_RUNTIME_PASSWORD};Encrypt=True;TrustServerCertificate=False
       ConnectionStrings__RetailFlow: Server=sqlserver,1433;Database=RetailFlowProduct;User Id=${SQL_RUNTIME_USER:-retailflow_app};Password=${SQL_RUNTIME_PASSWORD};Encrypt=True;TrustServerCertificate=False
       DataProtection__CertificatePath: /certs/dataprotection.pfx
@@ -87,7 +94,11 @@ services:
       ConnectionStrings__Redis: ${REDIS_CONNECTION_STRING:?Set a managed Redis TLS and ACL connection string}
       RateLimiting__HmacKeyBase64: ${RATE_LIMIT_PARTITION_KEY_BASE64}
       Email__Provider: Brevo
-      Email__PublicBaseUrl: ${EMAIL_PUBLIC_BASE_URL}
+      Email__PublicBaseUrl: https://${PORTAL_STOREFRONT_HOSTNAME}
+      Email__PlatformPortalBaseUrl: https://${PORTAL_PLATFORM_HOSTNAME}
+      Email__CompanyPortalBaseUrl: https://${PORTAL_COMPANY_HOSTNAME}
+      Email__MerchantPortalBaseUrl: https://${PORTAL_MERCHANT_HOSTNAME}
+      Email__StorefrontPortalBaseUrl: https://${PORTAL_STOREFRONT_HOSTNAME}
       Email__BrevoApiKey: ${BREVO_API_KEY}
       Email__BrevoWebhookSecret: ${BREVO_WEBHOOK_SECRET}
       Email__FromAddress: ${EMAIL_FROM_ADDRESS}

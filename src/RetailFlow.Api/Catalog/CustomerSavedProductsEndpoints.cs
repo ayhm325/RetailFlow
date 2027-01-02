@@ -1,6 +1,7 @@
 using System.Security.Claims;
 
 using RetailFlow.Api.Hosting;
+using RetailFlow.Api.Auth;
 using RetailFlow.Api.Merchant;
 using RetailFlow.Application.Catalog;
 using RetailFlow.Application.Stores;
@@ -15,6 +16,7 @@ public static class CustomerSavedProductsEndpoints
     {
         var group = app.MapGroup("/api/stores/{slug}/saved-products")
             .WithTags("CustomerSavedProducts")
+            .WithMetadata(new PortalKindMetadata(PortalKind.Storefront))
             .RequireAuthorization("Customer")
             .WithSensitiveNoStoreCacheControl()
             .AddEndpointFilter<StoreResolutionEndpointFilter>()

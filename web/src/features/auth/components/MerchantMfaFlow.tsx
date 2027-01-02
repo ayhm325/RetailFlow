@@ -16,7 +16,7 @@ import type {
   MfaChallengeType,
   TwoFactorSetupDto,
 } from '@/api/contracts';
-import { storeAuthApi } from '@/api/endpoints';
+import { storeAuthApi, storeTeamAuthApi } from '@/api/endpoints';
 import { ApiErrorBanner } from '@/components/shared/ApiErrorBanner';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
@@ -33,6 +33,7 @@ export interface MerchantMfaFlowProps {
   isAr: boolean;
   onCompleted: (user: AuthenticatedUserDto) => void;
   onCancel: () => void;
+  portalKind?: 'storefront' | 'merchant';
 }
 
 type FlowState =
@@ -46,7 +47,9 @@ export function MerchantMfaFlow({
   isAr,
   onCompleted,
   onCancel,
+  portalKind = 'merchant',
 }: MerchantMfaFlowProps) {
+  const authApi = portalKind === 'merchant' ? storeTeamAuthApi : storeAuthApi;
   const [flow, setFlow] = useState<FlowState>(() =>
     challengeType === 'enrollment'
       ? { stage: 'enrollment', setup: null, loadingSetup: true }
@@ -65,7 +68,7 @@ export function MerchantMfaFlow({
     setError(null);
     setFlow({ stage: 'enrollment', setup: null, loadingSetup: true });
     try {
-      const setup = await storeAuthApi.beginMfaEnrollmentSetup(slug);
+      const setup = await authApi.beginMfaEnrollmentSetup(slug);
       setFlow({ stage: 'enrollment', setup, loadingSetup: false });
     } catch (cause) {
       setError(cause as ApiError);
@@ -101,7 +104,7 @@ export function MerchantMfaFlow({
   const handleCancel = async () => {
     setBusy(true);
     try {
-      await storeAuthApi.cancelMfaChallenge(slug);
+      await authApi.cancelMfaChallenge(slug);
     } catch {
       // Ignore cancel errors and return to sign-in cleanly.
     } finally {
@@ -161,7 +164,7 @@ export function MerchantMfaFlow({
     setError(null);
     setCodeVerified(false);
     try {
-      const result = await storeAuthApi.completeMfaEnrollment(slug, totpCode.trim());
+      const result = await authApi.completeMfaEnrollment(slug, totpCode.trim());
       setCodeVerified(true);
       await new Promise(resolve => window.setTimeout(resolve, 650));
       setTotpCode('');
@@ -205,7 +208,7 @@ export function MerchantMfaFlow({
     setError(null);
     setCodeVerified(false);
     try {
-      const user = await storeAuthApi.verifyMfaChallenge(slug, {
+      const user = await authApi.verifyMfaChallenge(slug, {
         twoFactorCode: flow.method === 'totp' ? totpCode.trim() : undefined,
         recoveryCode: flow.method === 'recovery' ? recoveryCode.trim() : undefined,
       });

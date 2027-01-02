@@ -60,13 +60,13 @@ public sealed class Sec06SessionIntegrityAndConcurrencyTests : IClassFixture<Cat
                 {
                     var values = new Dictionary<string, string?>
                     {
-                        ["AllowedHosts"] = "retail.example.com",
                         ["RETAILFLOW_CONNECTION"] = _fixture.ConnectionString,
                         ["ConnectionStrings:RetailFlow"] = _fixture.ConnectionString,
                         ["Email:RequireConfiguredInProduction"] = "false",
                         ["RateLimiting:PermitLimit"] = "5000",
                         ["RateLimiting:AuthPermitLimit"] = "5000"
                     };
+                    TestPortalOriginsHelper.ApplyDefaultPortalOrigins(values);
                     TestDataProtectionCertHelper.ApplyTestCertificate(values);
                     TestRedisConfigurationHelper.ApplyTestRedisConfig(values);
                     config.AddInMemoryCollection(values);
@@ -155,7 +155,11 @@ public sealed class Sec06SessionIntegrityAndConcurrencyTests : IClassFixture<Cat
         scopeAccessor.SetCurrent(storeId.HasValue
             ? IdentityLookupScope.ForStore(storeId.Value)
             : IdentityLookupScope.ForPlatform());
-        return new DefaultHttpContext { RequestServices = sp };
+        return TestPortalOriginsHelper.CreatePortalHttpContext(
+            sp,
+            storeId.HasValue
+                ? RetailFlow.Api.Auth.PortalKind.Storefront
+                : RetailFlow.Api.Auth.PortalKind.Platform);
     }
 
     private readonly Dictionary<Guid, string> _userStamps = new();
@@ -168,7 +172,8 @@ public sealed class Sec06SessionIntegrityAndConcurrencyTests : IClassFixture<Cat
             new(ClaimTypes.Email, email),
             new(ClaimTypes.Role, nameof(AppRole.Customer)),
             new("store_id", storeId.ToString()),
-            new("mfa_enrolled", mfa ? "true" : "false")
+            new("mfa_enrolled", mfa ? "true" : "false"),
+            new("rf:portal", "storefront")
         };
         if (!_userStamps.TryGetValue(userId, out var stamp))
         {
@@ -251,7 +256,7 @@ public sealed class Sec06SessionIntegrityAndConcurrencyTests : IClassFixture<Cat
 
             // Advance with fractional ticks and renew
             tp.SetUtcNow(DateTimeOffset.Parse("2026-11-30T01:02:03.9999999+00:00", CultureInfo.InvariantCulture));
-            var retrieved = await ticketStore.RetrieveAsync(key);
+            var retrieved = await ticketStore.RetrieveAsync(key, httpCtx, CancellationToken.None);
             Assert.NotNull(retrieved);
             await ticketStore.RenewAsync(key, retrieved!, httpCtx, CancellationToken.None);
 
@@ -286,7 +291,7 @@ public sealed class Sec06SessionIntegrityAndConcurrencyTests : IClassFixture<Cat
             var httpCtx = CreateScopedHttpContext(scope.ServiceProvider, storeId);
 
             var key = await ticketStore.StoreAsync(CreateCustomerTicket(userId, storeId, email), httpCtx, CancellationToken.None);
-            Assert.NotNull(await ticketStore.RetrieveAsync(key));
+            Assert.NotNull(await ticketStore.RetrieveAsync(key, httpCtx, CancellationToken.None));
 
             SessionTicket originalRow;
             await using (var db = _fixture.CreateDbContext())
@@ -299,7 +304,7 @@ public sealed class Sec06SessionIntegrityAndConcurrencyTests : IClassFixture<Cat
             {
                 await db.SessionTickets.Where(t => t.Key == key).ExecuteUpdateAsync(s => s.SetProperty(t => t.UserId, otherUserId));
             }
-            Assert.Null(await ticketStore.RetrieveAsync(key));
+            Assert.Null(await ticketStore.RetrieveAsync(key, httpCtx, CancellationToken.None));
 
             // Restore UserId, tamper StoreId (must reference a valid store under M2 FK)
             await using (var db = _fixture.CreateDbContext())
@@ -308,14 +313,14 @@ public sealed class Sec06SessionIntegrityAndConcurrencyTests : IClassFixture<Cat
                     .SetProperty(t => t.UserId, originalRow.UserId)
                     .SetProperty(t => t.StoreId, otherStoreId));
             }
-            Assert.Null(await ticketStore.RetrieveAsync(key));
+            Assert.Null(await ticketStore.RetrieveAsync(key, httpCtx, CancellationToken.None));
 
             // 3. Missing StoreId for store session
             await using (var db = _fixture.CreateDbContext())
             {
                 await db.SessionTickets.Where(t => t.Key == key).ExecuteUpdateAsync(s => s.SetProperty(t => t.StoreId, (Guid?)null));
             }
-            Assert.Null(await ticketStore.RetrieveAsync(key));
+            Assert.Null(await ticketStore.RetrieveAsync(key, httpCtx, CancellationToken.None));
 
             // Restore StoreId, tamper AbsoluteExpiresAtUtc forward & backward
             await using (var db = _fixture.CreateDbContext())
@@ -324,14 +329,14 @@ public sealed class Sec06SessionIntegrityAndConcurrencyTests : IClassFixture<Cat
                     .SetProperty(t => t.StoreId, originalRow.StoreId)
                     .SetProperty(t => t.AbsoluteExpiresAtUtc, originalRow.AbsoluteExpiresAtUtc.AddSeconds(1)));
             }
-            Assert.Null(await ticketStore.RetrieveAsync(key));
+            Assert.Null(await ticketStore.RetrieveAsync(key, httpCtx, CancellationToken.None));
 
             await using (var db = _fixture.CreateDbContext())
             {
                 await db.SessionTickets.Where(t => t.Key == key).ExecuteUpdateAsync(s => s
                     .SetProperty(t => t.AbsoluteExpiresAtUtc, originalRow.AbsoluteExpiresAtUtc.AddSeconds(-1)));
             }
-            Assert.Null(await ticketStore.RetrieveAsync(key));
+            Assert.Null(await ticketStore.RetrieveAsync(key, httpCtx, CancellationToken.None));
 
             // Restore AbsoluteExpiresAtUtc, tamper ExpiresAtUtc
             await using (var db = _fixture.CreateDbContext())
@@ -340,7 +345,7 @@ public sealed class Sec06SessionIntegrityAndConcurrencyTests : IClassFixture<Cat
                     .SetProperty(t => t.AbsoluteExpiresAtUtc, originalRow.AbsoluteExpiresAtUtc)
                     .SetProperty(t => t.ExpiresAtUtc, originalRow.ExpiresAtUtc.AddSeconds(1)));
             }
-            Assert.Null(await ticketStore.RetrieveAsync(key));
+            Assert.Null(await ticketStore.RetrieveAsync(key, httpCtx, CancellationToken.None));
 
             // Restore ExpiresAtUtc, test unknown version "2" in protected payload
             var tamperedTicket = CreateCustomerTicket(userId, storeId, email);
@@ -358,7 +363,7 @@ public sealed class Sec06SessionIntegrityAndConcurrencyTests : IClassFixture<Cat
                     .SetProperty(t => t.ExpiresAtUtc, originalRow.ExpiresAtUtc)
                     .SetProperty(t => t.Value, v2Bytes));
             }
-            Assert.Null(await ticketStore.RetrieveAsync(key));
+            Assert.Null(await ticketStore.RetrieveAsync(key, httpCtx, CancellationToken.None));
         }
         finally
         {
@@ -406,7 +411,7 @@ public sealed class Sec06SessionIntegrityAndConcurrencyTests : IClassFixture<Cat
             }
 
             // 1. Valid legacy retrieval (must NOT mutate stored Value)
-            var retrieved = await ticketStore.RetrieveAsync(legacyKey);
+            var retrieved = await ticketStore.RetrieveAsync(legacyKey, httpCtx, CancellationToken.None);
             Assert.NotNull(retrieved);
             Assert.False(retrieved!.Properties.Items.ContainsKey(SqlSessionTicketStore.SessionMetadataVersionPropertyKey));
             Assert.Equal(absExp7.ToString("O", CultureInfo.InvariantCulture), retrieved.Properties.Items[SqlSessionTicketStore.AbsoluteExpirationPropertyKey]);
@@ -423,7 +428,7 @@ public sealed class Sec06SessionIntegrityAndConcurrencyTests : IClassFixture<Cat
                 await db.SessionTickets.Where(t => t.Key == legacyKey).ExecuteUpdateAsync(s =>
                     s.SetProperty(t => t.ExpiresAtUtc, legacyTicket.Properties.ExpiresUtc!.Value.AddSeconds(1)));
             }
-            Assert.Null(await ticketStore.RetrieveAsync(legacyKey));
+            Assert.Null(await ticketStore.RetrieveAsync(legacyKey, httpCtx, CancellationToken.None));
 
             // 3. SQL AbsoluteExpiresAtUtc > protected rf_abs_exp must be rejected
             await using (var db = _fixture.CreateDbContext())
@@ -432,7 +437,7 @@ public sealed class Sec06SessionIntegrityAndConcurrencyTests : IClassFixture<Cat
                     .SetProperty(t => t.ExpiresAtUtc, idleExp7)
                     .SetProperty(t => t.AbsoluteExpiresAtUtc, absExp7.AddMilliseconds(1)));
             }
-            Assert.Null(await ticketStore.RetrieveAsync(legacyKey));
+            Assert.Null(await ticketStore.RetrieveAsync(legacyKey, httpCtx, CancellationToken.None));
 
             // Restore valid legacy SQL bounds, then renew -> transitions to v1 with floored whole-second absExp
             await using (var db = _fixture.CreateDbContext())
@@ -443,7 +448,7 @@ public sealed class Sec06SessionIntegrityAndConcurrencyTests : IClassFixture<Cat
             tp.SetUtcNow(baseNow.AddMinutes(30));
             await ticketStore.RenewAsync(legacyKey, retrieved, httpCtx, CancellationToken.None);
 
-            var afterRenew = await ticketStore.RetrieveAsync(legacyKey);
+            var afterRenew = await ticketStore.RetrieveAsync(legacyKey, httpCtx, CancellationToken.None);
             Assert.NotNull(afterRenew);
             Assert.Equal("1", afterRenew!.Properties.Items[SqlSessionTicketStore.SessionMetadataVersionPropertyKey]);
             var expectedFlooredAbs = SqlSessionTicketStore.NormalizeUtcToWholeSeconds(absExp7);
@@ -490,8 +495,8 @@ public sealed class Sec06SessionIntegrityAndConcurrencyTests : IClassFixture<Cat
             var store1 = (SqlSessionTicketStore)s1.ServiceProvider.GetRequiredService<ITicketStore>();
             var store2 = (SqlSessionTicketStore)s2.ServiceProvider.GetRequiredService<ITicketStore>();
 
-            var t1 = (await store1.RetrieveAsync(key))!;
-            var t2 = (await store2.RetrieveAsync(key))!;
+            var t1 = (await store1.RetrieveAsync(key, CreateScopedHttpContext(s1.ServiceProvider, storeId), CancellationToken.None))!;
+            var t2 = (await store2.RetrieveAsync(key, CreateScopedHttpContext(s2.ServiceProvider, storeId), CancellationToken.None))!;
 
             // First renewal succeeds
             await store1.RenewAsync(key, t1, CreateScopedHttpContext(s1.ServiceProvider, storeId), CancellationToken.None);
@@ -539,12 +544,14 @@ public sealed class Sec06SessionIntegrityAndConcurrencyTests : IClassFixture<Cat
 
         try
         {
-            using var client = factory.CreateClient(new WebApplicationFactoryClientOptions
-            {
-                BaseAddress = new Uri("https://retail.example.com"),
-                HandleCookies = true,
-                AllowAutoRedirect = false
-            });
+            using var client = TestPortalOriginsHelper.CreatePortalClient(
+                factory,
+                RetailFlow.Api.Auth.PortalKind.Storefront,
+                new WebApplicationFactoryClientOptions
+                {
+                    HandleCookies = true,
+                    AllowAutoRedirect = false
+                });
             client.DefaultRequestHeaders.Add("X-CSRF", "1");
 
             using var loginResp = await client.PostAsJsonAsync(
@@ -575,12 +582,14 @@ public sealed class Sec06SessionIntegrityAndConcurrencyTests : IClassFixture<Cat
 
         try
         {
-            using var client = factory.CreateClient(new WebApplicationFactoryClientOptions
-            {
-                BaseAddress = new Uri("https://retail.example.com"),
-                HandleCookies = false,
-                AllowAutoRedirect = false
-            });
+            using var client = TestPortalOriginsHelper.CreatePortalClient(
+                factory,
+                RetailFlow.Api.Auth.PortalKind.Storefront,
+                new WebApplicationFactoryClientOptions
+                {
+                    HandleCookies = false,
+                    AllowAutoRedirect = false
+                });
             client.DefaultRequestHeaders.Add("X-CSRF", "1");
 
             using var loginResp = await client.PostAsJsonAsync(
@@ -658,12 +667,14 @@ public sealed class Sec06SessionIntegrityAndConcurrencyTests : IClassFixture<Cat
 
         try
         {
-            using var client = factory.CreateClient(new WebApplicationFactoryClientOptions
-            {
-                BaseAddress = new Uri("https://retail.example.com"),
-                HandleCookies = true,
-                AllowAutoRedirect = false
-            });
+            using var client = TestPortalOriginsHelper.CreatePortalClient(
+                factory,
+                RetailFlow.Api.Auth.PortalKind.Storefront,
+                new WebApplicationFactoryClientOptions
+                {
+                    HandleCookies = true,
+                    AllowAutoRedirect = false
+                });
             client.DefaultRequestHeaders.Add("X-CSRF", "1");
 
             // Initial sign-in creates a session (_sessionKey == null -> StoreAsync)
@@ -721,7 +732,8 @@ public sealed class Sec06SessionIntegrityAndConcurrencyTests : IClassFixture<Cat
         public Task<string> StoreAsync(AuthenticationTicket ticket) => inner.StoreAsync(ticket);
         public Task<string> StoreAsync(AuthenticationTicket ticket, HttpContext httpContext, CancellationToken cancellationToken) =>
             inner.StoreAsync(ticket, httpContext, cancellationToken);
-        public Task<AuthenticationTicket?> RetrieveAsync(string key) => inner.RetrieveAsync(key);
+        public Task<AuthenticationTicket?> RetrieveAsync(string key) =>
+            throw new InvalidOperationException("Session ticket retrieval requires an active HttpContext.");
         public Task<AuthenticationTicket?> RetrieveAsync(string key, HttpContext httpContext, CancellationToken cancellationToken) =>
             ((ITicketStore)inner).RetrieveAsync(key, httpContext, cancellationToken);
         public Task RemoveAsync(string key) => inner.RemoveAsync(key);
@@ -778,6 +790,7 @@ public sealed class Sec06SessionIntegrityAndConcurrencyTests : IClassFixture<Cat
                 .AddRoles<RetailFlowIdentityRole>()
                 .AddEntityFrameworkStores<RetailFlowDbContext>()
                 .AddUserStore<ScopedUserStore>();
+            TestPortalOriginsHelper.AddPortalOriginsForTest(services);
 
             await using var sp = services.BuildServiceProvider();
             await using (var s = sp.CreateAsyncScope())
@@ -847,7 +860,7 @@ public sealed class Sec06SessionIntegrityAndConcurrencyTests : IClassFixture<Cat
             await using (var s = sp.CreateAsyncScope())
             {
                 var ctx = CreateScopedHttpContext(s.ServiceProvider, storeId);
-                var retrieved = (await isolatedStore.RetrieveAsync(isoActiveKey))!;
+                var retrieved = (await isolatedStore.RetrieveAsync(isoActiveKey, ctx, CancellationToken.None))!;
                 retrieved.Properties.Items[SqlSessionTicketStore.RevokeOtherSessionsPropertyKey] = "true";
                 await Assert.ThrowsAsync<InvalidOperationException>(() =>
                     isolatedStore.RenewAsync(isoActiveKey, retrieved, ctx, CancellationToken.None));
@@ -886,6 +899,7 @@ public sealed class Sec06SessionIntegrityAndConcurrencyTests : IClassFixture<Cat
             .AddRoles<RetailFlowIdentityRole>()
             .AddEntityFrameworkStores<RetailFlowDbContext>()
             .AddUserStore<ScopedUserStore>();
+        TestPortalOriginsHelper.AddPortalOriginsForTest(services);
 
         await using var sp = services.BuildServiceProvider();
 
@@ -964,14 +978,15 @@ public sealed class Sec06SessionIntegrityAndConcurrencyTests : IClassFixture<Cat
             sp.GetRequiredService<IDataProtectionProvider>(),
             sp.GetRequiredService<ILoggerFactory>().CreateLogger<SqlSessionTicketStore>());
 
-        var retrieved = await store.RetrieveAsync(legacyKey);
+        var legacyHttpCtx = TestPortalOriginsHelper.CreatePortalHttpContext(sp, RetailFlow.Api.Auth.PortalKind.Storefront);
+        var retrieved = await store.RetrieveAsync(legacyKey, legacyHttpCtx, CancellationToken.None);
         Assert.NotNull(retrieved);
         Assert.False(retrieved!.Properties.Items.ContainsKey(SqlSessionTicketStore.SessionMetadataVersionPropertyKey));
 
         tp.SetUtcNow(t0.AddMinutes(15));
         await store.RenewAsync(legacyKey, retrieved);
 
-        var afterRenew = await store.RetrieveAsync(legacyKey);
+        var afterRenew = await store.RetrieveAsync(legacyKey, legacyHttpCtx, CancellationToken.None);
         Assert.NotNull(afterRenew);
         Assert.Equal("1", afterRenew!.Properties.Items[SqlSessionTicketStore.SessionMetadataVersionPropertyKey]);
     }
@@ -1115,6 +1130,7 @@ public sealed class Sec06SessionIntegrityAndConcurrencyTests : IClassFixture<Cat
                 .AddRoles<RetailFlowIdentityRole>()
                 .AddEntityFrameworkStores<RetailFlowDbContext>()
                 .AddUserStore<ScopedUserStore>();
+            TestPortalOriginsHelper.AddPortalOriginsForTest(services);
             return services.BuildServiceProvider();
         }
 
@@ -1157,6 +1173,7 @@ public sealed class Sec06SessionIntegrityAndConcurrencyTests : IClassFixture<Cat
             o.UseSqlServer(db.TargetConnectionString).AddInterceptors(
                 sp.GetRequiredService<ConcurrentRenewalBarrierInterceptor>(),
                 sp.GetRequiredService<ConcurrentUpdateCommandObserver>()));
+        TestPortalOriginsHelper.AddPortalOriginsForTest(store2Services);
         store2Services.AddScoped<IIdentityLookupScopeAccessor, IdentityLookupScopeAccessor>();
         store2Services.AddIdentityCore<RetailFlowIdentityUser>()
             .AddRoles<RetailFlowIdentityRole>()
@@ -1186,8 +1203,8 @@ public sealed class Sec06SessionIntegrityAndConcurrencyTests : IClassFixture<Cat
             key = await store1.StoreAsync(CreateCustomerTicket(userId, storeId, email), CreateScopedHttpContext(s.ServiceProvider, storeId), CancellationToken.None);
         }
 
-        var t1Ticket = (await store1.RetrieveAsync(key))!;
-        var t2Ticket = (await store2.RetrieveAsync(key))!;
+        var t1Ticket = (await store1.RetrieveAsync(key, TestPortalOriginsHelper.CreatePortalHttpContext(rootSp, RetailFlow.Api.Auth.PortalKind.Storefront), CancellationToken.None))!;
+        var t2Ticket = (await store2.RetrieveAsync(key, TestPortalOriginsHelper.CreatePortalHttpContext(store2Sp, RetailFlow.Api.Auth.PortalKind.Storefront), CancellationToken.None))!;
 
         barrier.ArmPauseOnModifiedSessionTicket = true;
         tp.SetUtcNow(t0.AddMinutes(10));
@@ -1237,7 +1254,7 @@ public sealed class Sec06SessionIntegrityAndConcurrencyTests : IClassFixture<Cat
             key = await store1.StoreAsync(CreateCustomerTicket(userId, storeId, email, mfa: false), CreateScopedHttpContext(s.ServiceProvider, storeId), CancellationToken.None);
         }
 
-        var t2Ticket = (await store2.RetrieveAsync(key))!;
+        var t2Ticket = (await store2.RetrieveAsync(key, TestPortalOriginsHelper.CreatePortalHttpContext(store2Sp, RetailFlow.Api.Auth.PortalKind.Storefront), CancellationToken.None))!;
         barrier.ArmPauseOnModifiedSessionTicket = true;
         tp.SetUtcNow(t0.AddMinutes(5));
         var store2Task = Task.Run(async () =>
@@ -1265,7 +1282,7 @@ public sealed class Sec06SessionIntegrityAndConcurrencyTests : IClassFixture<Cat
         await Assert.ThrowsAsync<SessionRenewalConflictException>(() => store2Task);
         Assert.Equal(1, barrier.ObservedRowVersionUpdateCommands);
 
-        var retrieved = await store1.RetrieveAsync(key);
+        var retrieved = await store1.RetrieveAsync(key, TestPortalOriginsHelper.CreatePortalHttpContext(rootSp, RetailFlow.Api.Auth.PortalKind.Storefront), CancellationToken.None);
         Assert.NotNull(retrieved);
         Assert.Equal("true", retrieved!.Principal.FindFirstValue("mfa_enrolled"));
         Assert.True(retrieved.Principal.HasClaim("amr", "mfa"));
@@ -1293,8 +1310,8 @@ public sealed class Sec06SessionIntegrityAndConcurrencyTests : IClassFixture<Cat
             activeKey = await store1.StoreAsync(CreateCustomerTicket(userId, storeId, email), httpCtx, CancellationToken.None);
         }
 
-        var t1Ticket = (await store1.RetrieveAsync(activeKey))!;
-        var t2Ticket = (await store2.RetrieveAsync(activeKey))!;
+        var t1Ticket = (await store1.RetrieveAsync(activeKey, TestPortalOriginsHelper.CreatePortalHttpContext(rootSp, RetailFlow.Api.Auth.PortalKind.Storefront), CancellationToken.None))!;
+        var t2Ticket = (await store2.RetrieveAsync(activeKey, TestPortalOriginsHelper.CreatePortalHttpContext(store2Sp, RetailFlow.Api.Auth.PortalKind.Storefront), CancellationToken.None))!;
         t2Ticket.Properties.Items[SqlSessionTicketStore.RevokeOtherSessionsPropertyKey] = "true";
 
         barrier.ArmPauseOnModifiedSessionTicket = true;
@@ -1347,7 +1364,7 @@ public sealed class Sec06SessionIntegrityAndConcurrencyTests : IClassFixture<Cat
             key = await store1.StoreAsync(CreateCustomerTicket(userId, storeId, email), CreateScopedHttpContext(s.ServiceProvider, storeId), CancellationToken.None);
         }
 
-        var t2Ticket = (await store2.RetrieveAsync(key))!;
+        var t2Ticket = (await store2.RetrieveAsync(key, TestPortalOriginsHelper.CreatePortalHttpContext(store2Sp, RetailFlow.Api.Auth.PortalKind.Storefront), CancellationToken.None))!;
         barrier.ArmPauseOnModifiedSessionTicket = true;
         tp.SetUtcNow(t0.AddMinutes(5));
         var store2Task = Task.Run(async () =>
@@ -1403,7 +1420,7 @@ public sealed class Sec06SessionIntegrityAndConcurrencyTests : IClassFixture<Cat
 
         // Start Store 2 at 11:59:59.000 (before expiration), pause right before SaveChangesAsync
         tp.SetUtcNow(baseTime.AddSeconds(-1));
-        var t2Ticket = (await store2.RetrieveAsync(legacyKey))!;
+        var t2Ticket = (await store2.RetrieveAsync(legacyKey, TestPortalOriginsHelper.CreatePortalHttpContext(store2Sp, RetailFlow.Api.Auth.PortalKind.Storefront), CancellationToken.None))!;
         barrier.ArmPauseOnModifiedSessionTicket = true;
         var store2Task = Task.Run(async () =>
         {

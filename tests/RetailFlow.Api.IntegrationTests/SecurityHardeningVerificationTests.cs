@@ -42,7 +42,6 @@ public sealed class SecurityHardeningVerificationTests : IClassFixture<CatalogSq
                 {
                     var values = new Dictionary<string, string?>
                     {
-                        ["AllowedHosts"] = "retail.example.com",
                         ["RETAILFLOW_CONNECTION"] = _fixture.ConnectionString,
                         ["ConnectionStrings:RetailFlow"] = _fixture.ConnectionString,
                         ["Email:RequireConfiguredInProduction"] = "false",
@@ -50,6 +49,7 @@ public sealed class SecurityHardeningVerificationTests : IClassFixture<CatalogSq
                         ["RateLimiting:AuthPermitLimit"] = authPermitLimit.ToString(),
                         ["RateLimiting:WindowSeconds"] = "60"
                     };
+                    TestPortalOriginsHelper.ApplyDefaultPortalOrigins(values);
                     TestDataProtectionCertHelper.ApplyTestCertificate(values);
                     TestRedisConfigurationHelper.ApplyTestRedisConfig(values);
                     config.AddInMemoryCollection(values);
@@ -63,11 +63,13 @@ public sealed class SecurityHardeningVerificationTests : IClassFixture<CatalogSq
     public async Task SEC01_AuthRateLimiting_CoversRegisterResendAndConfirmEndpoints()
     {
         await using var factory = CreateProductionFactory(permitLimit: 100, authPermitLimit: 2);
-        using var client = factory.CreateClient(new WebApplicationFactoryClientOptions
-        {
-            BaseAddress = new Uri("https://retail.example.com"),
-            AllowAutoRedirect = false
-        });
+        using var client = TestPortalOriginsHelper.CreatePortalClient(
+            factory,
+            RetailFlow.Api.Auth.PortalKind.Storefront,
+            new WebApplicationFactoryClientOptions
+            {
+                AllowAutoRedirect = false
+            });
 
         // 1st and 2nd requests hit AuthPermitLimit=2 (404 for unknown slug, still counted by limiter)
         using var r1 = await client.PostAsJsonAsync("/api/stores/unknown-rl-store/auth/register", new RegisterCustomerCommand("a@b.com", "A", "Str0ngPassphrase!1"));
@@ -84,16 +86,27 @@ public sealed class SecurityHardeningVerificationTests : IClassFixture<CatalogSq
     public async Task SEC01_AuthRateLimiting_CoversMfaChallengeAndAcceptInvitationEndpoints()
     {
         await using var factory = CreateProductionFactory(permitLimit: 100, authPermitLimit: 2);
-        using var client = factory.CreateClient(new WebApplicationFactoryClientOptions
-        {
-            BaseAddress = new Uri("https://retail.example.com"),
-            AllowAutoRedirect = false
-        });
+        using var client = TestPortalOriginsHelper.CreatePortalClient(
+            factory,
+            RetailFlow.Api.Auth.PortalKind.Storefront,
+            new WebApplicationFactoryClientOptions
+            {
+                AllowAutoRedirect = false
+            });
         client.DefaultRequestHeaders.Add("X-CSRF", "1");
+
+        using var merchantClient = TestPortalOriginsHelper.CreatePortalClient(
+            factory,
+            RetailFlow.Api.Auth.PortalKind.Merchant,
+            new WebApplicationFactoryClientOptions
+            {
+                AllowAutoRedirect = false
+            });
+        merchantClient.DefaultRequestHeaders.Add("X-CSRF", "1");
 
         // 1st and 2nd requests consume AuthPermitLimit=2 (404 for unknown slug, still counted by auth limiter)
         using var r1 = await client.PostAsJsonAsync("/api/stores/unknown-rl-mfa/auth/mfa/verify", new VerifyMfaChallengeCommand("000000"));
-        using var r2 = await client.PostAsJsonAsync("/api/stores/unknown-rl-mfa/auth/accept-invitation", new AcceptMerchantInvitationCommand("tok", "Merchant", "Str0ngPassphrase!1"));
+        using var r2 = await merchantClient.PostAsJsonAsync("/api/stores/unknown-rl-mfa/merchant/auth/accept-invitation", new AcceptMerchantInvitationCommand("tok", "Merchant", "Str0ngPassphrase!1"));
         Assert.Equal(HttpStatusCode.NotFound, r1.StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, r2.StatusCode);
 
@@ -106,11 +119,13 @@ public sealed class SecurityHardeningVerificationTests : IClassFixture<CatalogSq
     public async Task SEC09_SecurityResponseHeaders_IncludeCspForApiAndPermissionsPolicy()
     {
         await using var factory = CreateProductionFactory();
-        using var client = factory.CreateClient(new WebApplicationFactoryClientOptions
-        {
-            BaseAddress = new Uri("https://retail.example.com"),
-            AllowAutoRedirect = false
-        });
+        using var client = TestPortalOriginsHelper.CreatePortalClient(
+            factory,
+            RetailFlow.Api.Auth.PortalKind.Storefront,
+            new WebApplicationFactoryClientOptions
+            {
+                AllowAutoRedirect = false
+            });
 
         using var apiResp = await client.GetAsync("/api/stores/nonexistent-headers/catalog/categories");
         Assert.True(apiResp.Headers.TryGetValues("Permissions-Policy", out var permValues));
@@ -142,12 +157,14 @@ public sealed class SecurityHardeningVerificationTests : IClassFixture<CatalogSq
 
         try
         {
-            using var clientB = factory.CreateClient(new WebApplicationFactoryClientOptions
-            {
-                BaseAddress = new Uri("https://retail.example.com"),
-                HandleCookies = true,
-                AllowAutoRedirect = false
-            });
+            using var clientB = TestPortalOriginsHelper.CreatePortalClient(
+                factory,
+                RetailFlow.Api.Auth.PortalKind.Storefront,
+                new WebApplicationFactoryClientOptions
+                {
+                    HandleCookies = true,
+                    AllowAutoRedirect = false
+                });
             clientB.DefaultRequestHeaders.Add("X-CSRF", "1");
 
             const string pass = "CrossTenantAuth!2026";

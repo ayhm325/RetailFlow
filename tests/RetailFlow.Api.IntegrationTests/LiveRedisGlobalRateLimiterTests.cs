@@ -34,7 +34,6 @@ public sealed class LiveRedisGlobalRateLimiterTests : IClassFixture<CatalogSqlTe
             {
                 var values = new Dictionary<string, string?>
                 {
-                    ["AllowedHosts"] = "localhost",
                     ["RETAILFLOW_CONNECTION"] = _sqlFixture.ConnectionString,
                     ["ConnectionStrings:RetailFlow"] = _sqlFixture.ConnectionString,
                     ["Email:RequireConfiguredInProduction"] = "false",
@@ -49,6 +48,7 @@ public sealed class LiveRedisGlobalRateLimiterTests : IClassFixture<CatalogSqlTe
                     ["RateLimiting:WindowSeconds"] = "30"
                 };
                 TestDataProtectionCertHelper.ApplyTestCertificate(values);
+                TestPortalOriginsHelper.ApplyDefaultPortalOrigins(values);
                 config.AddInMemoryCollection(values);
             });
             TestPlatformAuditLogPermissionHelper.UseAuthorizedGateForTestOnly(builder);
@@ -63,8 +63,8 @@ public sealed class LiveRedisGlobalRateLimiterTests : IClassFixture<CatalogSqlTe
         await using var factoryA = CreateProductionRedisFactory(conn, permitLimit: 3, hmacKeyBase64: isolatedHmacKey);
         await using var factoryB = CreateProductionRedisFactory(conn, permitLimit: 3, hmacKeyBase64: isolatedHmacKey);
 
-        using var clientA = factoryA.CreateClient(new WebApplicationFactoryClientOptions { BaseAddress = new Uri("https://localhost") });
-        using var clientB = factoryB.CreateClient(new WebApplicationFactoryClientOptions { BaseAddress = new Uri("https://localhost") });
+        using var clientA = TestPortalOriginsHelper.CreatePortalClient(factoryA, RetailFlow.Api.Auth.PortalKind.Storefront);
+        using var clientB = TestPortalOriginsHelper.CreatePortalClient(factoryB, RetailFlow.Api.Auth.PortalKind.Storefront);
 
         // Unique X-Test-IP isn't trusted, so both clients share remote IP "unknown" in TestServer -> same global:ip:unknown partition.
         using (var r1 = await clientA.GetAsync($"/api/stores/rand-a-{Guid.NewGuid():N}/catalog/products"))
@@ -88,8 +88,8 @@ public sealed class LiveRedisGlobalRateLimiterTests : IClassFixture<CatalogSqlTe
         await using var factoryA = CreateProductionRedisFactory(conn, permitLimit: 3, hmacKeyBase64: isolatedHmacKey);
         await using var factoryB = CreateProductionRedisFactory(conn, permitLimit: 3, hmacKeyBase64: isolatedHmacKey);
 
-        using var clientA = factoryA.CreateClient(new WebApplicationFactoryClientOptions { BaseAddress = new Uri("https://localhost") });
-        using var clientB = factoryB.CreateClient(new WebApplicationFactoryClientOptions { BaseAddress = new Uri("https://localhost") });
+        using var clientA = TestPortalOriginsHelper.CreatePortalClient(factoryA, RetailFlow.Api.Auth.PortalKind.Platform);
+        using var clientB = TestPortalOriginsHelper.CreatePortalClient(factoryB, RetailFlow.Api.Auth.PortalKind.Platform);
 
         // Non-auth, non-public-catalog API routes hit BuildRateLimitPartitionKey -> global:ip:unknown.
         // Unauthenticated requests must pass GlobalLimiter and reach Authorization (401 Unauthorized).
@@ -123,7 +123,7 @@ public sealed class LiveRedisGlobalRateLimiterTests : IClassFixture<CatalogSqlTe
             "syncTimeout=500",
             "asyncTimeout=500");
         await using var factory = CreateProductionRedisFactory(conn, permitLimit: 20);
-        using var client = factory.CreateClient(new WebApplicationFactoryClientOptions { BaseAddress = new Uri("https://localhost") });
+        using var client = TestPortalOriginsHelper.CreatePortalClient(factory, RetailFlow.Api.Auth.PortalKind.Storefront);
 
         // Wait briefly for initial Redis connection through proxy
         var limiter = (RedisAccountRateLimiter)factory.Services.GetRequiredService<IAccountRateLimiter>();
@@ -215,7 +215,7 @@ public sealed class LiveRedisGlobalRateLimiterTests : IClassFixture<CatalogSqlTe
             "syncTimeout=300",
             "asyncTimeout=300");
         await using var factory = CreateProductionRedisFactory(conn, permitLimit: 10);
-        using var client = factory.CreateClient(new WebApplicationFactoryClientOptions { BaseAddress = new Uri("https://localhost") });
+        using var client = TestPortalOriginsHelper.CreatePortalClient(factory, RetailFlow.Api.Auth.PortalKind.Storefront);
 
         using var resp = await client.PostAsJsonAsync($"/api/stores/timeout-{Guid.NewGuid():N}/auth/login", new { email = "a@b.c", password = "Password123456789!" });
         Assert.Equal(HttpStatusCode.ServiceUnavailable, resp.StatusCode);

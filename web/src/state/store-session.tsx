@@ -5,7 +5,8 @@ import type {
   MfaChallengeStatusDto,
   PublicStoreIdentityDto,
 } from '@/api/contracts';
-import { storeAuthApi, storePublicApi } from '@/api/endpoints';
+import { storePublicApi } from '@/api/endpoints';
+import { getStorePortalAuthApi } from '@/api/endpoints/store-portal-auth.api';
 
 export type StoreAuthStatus =
   | 'loading'
@@ -91,9 +92,10 @@ export function useStoreSession(slug: string | null): StoreSessionState {
     if (!slug) return;
     const controller = new AbortController();
 
+    const portalAuthApi = getStorePortalAuthApi();
     Promise.allSettled([
       storePublicApi.getIdentity(slug, controller.signal),
-      storeAuthApi.me(slug, controller.signal),
+      portalAuthApi.me(slug, controller.signal),
     ]).then(async ([storeRes, meRes]) => {
       if (controller.signal.aborted) return;
 
@@ -125,7 +127,7 @@ export function useStoreSession(slug: string | null): StoreSessionState {
           nextAuthStatus = 'anonymous';
           nextAuthError = null;
           try {
-            const challenge = await storeAuthApi.getMfaChallenge(slug, controller.signal);
+            const challenge = await getStorePortalAuthApi().getMfaChallenge(slug, controller.signal);
             if (!controller.signal.aborted && challenge?.active && challenge.mfaChallengeType) {
               nextMfaChallenge = challenge;
               nextAuthStatus =
@@ -172,7 +174,7 @@ export function useStoreSession(slug: string | null): StoreSessionState {
     if (!slug) return;
     setLogoutErrorState(null);
     try {
-      await storeAuthApi.logout(slug);
+      await getStorePortalAuthApi().logout(slug);
       setLastAuthenticatedSlug(prev => (prev === slug ? null : prev));
       setLoaded(prev =>
         prev && prev.slug === slug
@@ -190,7 +192,7 @@ export function useStoreSession(slug: string | null): StoreSessionState {
       if (!normalized || !slug) return;
       setLogoutErrorState(null);
       try {
-        await storeAuthApi.logout(normalized);
+        await getStorePortalAuthApi().logout(normalized);
         setLastAuthenticatedSlug(prev => (prev === normalized ? null : prev));
         refresh();
       } catch (err) {

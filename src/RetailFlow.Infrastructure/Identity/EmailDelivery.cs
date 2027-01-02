@@ -19,6 +19,13 @@ public sealed class EmailSettings
     /// </summary>
     public string Provider { get; set; } = "Smtp";
 
+    // Portal-specific origins prevent invitation/recovery links from crossing security boundaries.
+    public string PlatformPortalBaseUrl { get; set; } = string.Empty;
+    public string CompanyPortalBaseUrl { get; set; } = string.Empty;
+    public string MerchantPortalBaseUrl { get; set; } = string.Empty;
+    public string StorefrontPortalBaseUrl { get; set; } = string.Empty;
+
+    // Legacy single origin retained only for Development fallback during migration.
     public string PublicBaseUrl { get; set; } = string.Empty;
 
     public string SmtpHost { get; set; } = string.Empty;
@@ -128,16 +135,45 @@ internal sealed class EmailSettingsValidator(
                 }
             }
 
-            string? prodUrlError = null;
-            if (string.IsNullOrWhiteSpace(settings.PublicBaseUrl) ||
-                !TryValidatePublicBaseUrl(settings.PublicBaseUrl, requireHttps: true, out prodUrlError))
+            var portalBaseUrls = new Dictionary<string, string>
             {
-                return ValidateOptionsResult.Fail(
-                    prodUrlError ?? "Email:PublicBaseUrl must be a valid HTTPS URL in Production.");
+                ["Email:PlatformPortalBaseUrl"] = settings.PlatformPortalBaseUrl,
+                ["Email:CompanyPortalBaseUrl"] = settings.CompanyPortalBaseUrl,
+                ["Email:MerchantPortalBaseUrl"] = settings.MerchantPortalBaseUrl,
+                ["Email:StorefrontPortalBaseUrl"] = settings.StorefrontPortalBaseUrl
+            };
+
+            foreach (var (settingName, portalBaseUrl) in portalBaseUrls)
+            {
+                if (string.IsNullOrWhiteSpace(portalBaseUrl))
+                {
+                    return ValidateOptionsResult.Fail($"{settingName} is required in Production.");
+                }
+
+                if (!TryValidatePublicBaseUrl(portalBaseUrl, requireHttps: true, out var portalUrlError))
+                {
+                    return ValidateOptionsResult.Fail(
+                        portalUrlError ?? $"{settingName} must be a valid HTTPS URL in Production.");
+                }
+
+                if (!IsOriginOnlyUrl(portalBaseUrl))
+                {
+                    return ValidateOptionsResult.Fail(
+                        $"{settingName} must be an HTTPS origin without path, query, fragment, or credentials in Production.");
+                }
             }
         }
 
         return ValidateOptionsResult.Success;
+    }
+
+    private static bool IsOriginOnlyUrl(string value)
+    {
+        return Uri.TryCreate(value.Trim(), UriKind.Absolute, out var uri) &&
+               uri.AbsolutePath == "/" &&
+               string.IsNullOrEmpty(uri.Query) &&
+               string.IsNullOrEmpty(uri.Fragment) &&
+               string.IsNullOrEmpty(uri.UserInfo);
     }
 
     internal static bool TryValidatePublicBaseUrl(string value, bool requireHttps, out string? error)

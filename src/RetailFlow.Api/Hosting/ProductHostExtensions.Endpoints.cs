@@ -1,6 +1,7 @@
 using Microsoft.AspNetCore.Diagnostics.HealthChecks;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
 using Microsoft.Net.Http.Headers;
+using RetailFlow.Api.Auth;
 using RetailFlow.Api.Catalog;
 using RetailFlow.Infrastructure.Identity;
 
@@ -64,6 +65,7 @@ public static partial class ProductHostExtensions
             .WithSensitiveNoStoreCacheControl()
             // Platform scope is required so the cookie event can validate PlatformAdmin via ScopedUserStore.
             .WithMetadata(new IdentityScopeMetadata(IdentityScopeType.Platform))
+            .WithMetadata(new PortalKindMetadata(PortalKind.Platform))
             .RequireAuthorization("PlatformAdmin");
 
         // 9. Conditional React SPA fallback (only when wwwroot/index.html exists,

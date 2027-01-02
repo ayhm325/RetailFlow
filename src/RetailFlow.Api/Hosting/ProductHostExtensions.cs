@@ -1,5 +1,6 @@
 using System.Security.Claims;
 using Microsoft.AspNetCore.Authentication.Cookies;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.HostFiltering;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.Extensions.DependencyInjection.Extensions;
@@ -43,6 +44,11 @@ public static partial class ProductHostExtensions
             _ => new PlatformSecurityOptionsValidator(environment));
         services.AddOptions<PlatformSecurityOptions>().ValidateOnStart();
         services.AddRetailFlowObservability(configuration, environment);
+
+        services.Configure<PortalOriginsOptions>(configuration.GetSection(PortalOriginsOptions.SectionName));
+        services.AddSingleton<IValidateOptions<PortalOriginsOptions>, PortalOriginsOptionsValidator>();
+        services.AddOptions<PortalOriginsOptions>().ValidateOnStart();
+        services.AddScoped<IAuthorizationHandler, PortalKindAuthorizationHandler>();
 
         services.TryAddSingleton(TimeProvider.System);
         services.AddSingleton<ITicketStore, SqlSessionTicketStore>();
@@ -118,8 +124,16 @@ public static partial class ProductHostExtensions
         });
 
         services.AddAuthorizationBuilder()
-            .AddPolicy("Customer", policy => policy.RequireRole(nameof(AppRole.Customer)))
-            .AddPolicy("PlatformAdminEnrollment", policy => policy.RequireRole(nameof(AppRole.PlatformAdmin)));
+            .AddPolicy("Customer", policy =>
+            {
+                policy.RequireRole(nameof(AppRole.Customer));
+                policy.AddRequirements(new PortalKindRequirement());
+            })
+            .AddPolicy("PlatformAdminEnrollment", policy =>
+            {
+                policy.RequireRole(nameof(AppRole.PlatformAdmin));
+                policy.AddRequirements(new PortalKindRequirement());
+            });
 
         services.AddHttpContextAccessor();
         services.AddSingleton<Microsoft.AspNetCore.Authorization.IAuthorizationMiddlewareResultHandler, RetailFlowAuthorizationResultHandler>();
@@ -130,10 +144,16 @@ public static partial class ProductHostExtensions
         services.AddOptions<Microsoft.AspNetCore.Authorization.AuthorizationOptions>()
             .Configure<IOptions<PlatformSecurityOptions>>((options, platformSecurity) =>
             {
+                options.DefaultPolicy = new AuthorizationPolicyBuilder()
+                    .RequireAuthenticatedUser()
+                    .AddRequirements(new PortalKindRequirement())
+                    .Build();
+
                 options.AddPolicy("MerchantPortal", policy =>
                 {
                     // Dual-actor-safe: do NOT reject Customer role; Customer-only users fail Layer 3 with 403.
                     policy.RequireAuthenticatedUser();
+                    policy.AddRequirements(new PortalKindRequirement());
                     policy.RequireAssertion(context => !context.User.IsInRole(nameof(AppRole.PlatformAdmin)));
                     if (platformSecurity.Value.RequireMerchantMfa)
                     {
@@ -145,6 +165,7 @@ public static partial class ProductHostExtensions
                 options.AddPolicy("MerchantOwner", policy =>
                 {
                     policy.RequireRole(nameof(AppRole.MerchantOwner));
+                    policy.AddRequirements(new PortalKindRequirement());
                     if (platformSecurity.Value.RequireMerchantMfa)
                     {
                         policy.RequireClaim("mfa_enrolled", "true");
@@ -155,6 +176,7 @@ public static partial class ProductHostExtensions
                 options.AddPolicy("PlatformAdmin", policy =>
                 {
                     policy.RequireRole(nameof(AppRole.PlatformAdmin));
+                    policy.AddRequirements(new PortalKindRequirement());
                     if (platformSecurity.Value.RequireAdminMfa)
                     {
                         policy.RequireClaim("mfa_enrolled", "true");

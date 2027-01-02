@@ -36,7 +36,7 @@ export function ConsolePanel({
           <Heading className="text-sm font-semibold text-foreground">{title}</Heading>
           {description ? <p className="text-xs text-muted-foreground">{description}</p> : null}
         </div>
-        {actions ? <div className="flex shrink-0 flex-wrap items-center gap-2">{actions}</div> : null}
+        {actions ? <div className="flex max-w-full min-w-0 flex-wrap items-center gap-2">{actions}</div> : null}
       </div>
       <div className={flush ? undefined : 'p-5'}>{children}</div>
     </section>

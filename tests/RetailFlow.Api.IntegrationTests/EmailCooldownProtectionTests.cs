@@ -661,13 +661,13 @@ public sealed class EmailCooldownProtectionTests : IClassFixture<CatalogSqlTestF
                 {
                     var values = new Dictionary<string, string?>
                     {
-                        ["AllowedHosts"] = "localhost",
                         ["RETAILFLOW_CONNECTION"] = _fixture.ConnectionString,
                         ["ConnectionStrings:RetailFlow"] = _fixture.ConnectionString,
                         ["Email:Mode"] = "Noop",
                         ["Email:RequireConfiguredInProduction"] = "false",
                         ["EmailCooldown:FingerprintKeyBase64"] = invalidKey
                     };
+                    TestPortalOriginsHelper.ApplyDefaultPortalOrigins(values);
                     TestDataProtectionCertHelper.ApplyTestCertificate(values);
                     TestRedisConfigurationHelper.ApplyTestRedisConfig(values);
                     config.AddInMemoryCollection(values);
@@ -759,13 +759,13 @@ public sealed class EmailCooldownProtectionTests : IClassFixture<CatalogSqlTestF
                 {
                     var values = new Dictionary<string, string?>
                     {
-                        ["AllowedHosts"] = "localhost",
                         ["RETAILFLOW_CONNECTION"] = _fixture.ConnectionString,
                         ["ConnectionStrings:RetailFlow"] = _fixture.ConnectionString,
                         ["Email:Mode"] = "Noop",
                         ["Email:RequireConfiguredInProduction"] = "false",
                         [key] = value
                     };
+                    TestPortalOriginsHelper.ApplyDefaultPortalOrigins(values);
                     TestDataProtectionCertHelper.ApplyTestCertificate(values);
                     TestRedisConfigurationHelper.ApplyTestRedisConfig(values);
                     config.AddInMemoryCollection(values);

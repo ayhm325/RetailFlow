@@ -5,6 +5,7 @@ using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Identity;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 
 using RetailFlow.Api.Hosting;
@@ -27,6 +28,8 @@ public sealed class RetailFlowCookieEvents : CookieAuthenticationEvents
     private readonly IOptions<PlatformSecurityOptions> _platformSecurityOptions;
     private readonly TimeProvider _timeProvider;
     private readonly ILogger<RetailFlowCookieEvents> _logger;
+    private readonly IOptions<PortalOriginsOptions> _portalOrigins;
+    private readonly IHostEnvironment _environment;
 
     public RetailFlowCookieEvents(
         UserManager<RetailFlowIdentityUser> userManager,
@@ -34,7 +37,9 @@ public sealed class RetailFlowCookieEvents : CookieAuthenticationEvents
         IIdentityLookupScopeAccessor scopeAccessor,
         IOptions<PlatformSecurityOptions> platformSecurityOptions,
         TimeProvider timeProvider,
-        ILogger<RetailFlowCookieEvents> logger)
+        ILogger<RetailFlowCookieEvents> logger,
+        IOptions<PortalOriginsOptions> portalOrigins,
+        IHostEnvironment environment)
     {
         _userManager = userManager;
         _dbContext = dbContext;
@@ -42,6 +47,8 @@ public sealed class RetailFlowCookieEvents : CookieAuthenticationEvents
         _platformSecurityOptions = platformSecurityOptions;
         _timeProvider = timeProvider;
         _logger = logger;
+        _portalOrigins = portalOrigins;
+        _environment = environment;
     }
 
     public override Task CheckSlidingExpiration(CookieSlidingExpirationContext context)
@@ -64,6 +71,39 @@ public sealed class RetailFlowCookieEvents : CookieAuthenticationEvents
         var userIdClaim = context.Principal?.FindFirstValue(ClaimTypes.NameIdentifier);
         if (!Guid.TryParse(userIdClaim, out var parsedUserId))
         {
+            context.RejectPrincipal();
+            await context.HttpContext.SignOutAsync(IdentityConstants.ApplicationScheme);
+            return;
+        }
+
+        // The ticket claim is only a signed snapshot. Re-check the current SQL category and active state
+        // for every request so category changes invalidate all existing portal sessions immediately.
+        var portalClaims = context.Principal?.FindAll(IdentityPortalClaim.ClaimType).ToArray() ?? [];
+        var persistedPortalState = await _dbContext.Users
+            .AsNoTracking()
+            .Where(user => user.Id == parsedUserId)
+            .Select(user => new { user.IdentityCategory, user.IsActive })
+            .SingleOrDefaultAsync(context.HttpContext.RequestAborted);
+
+        var portalMatchesPersistedIdentity =
+            portalClaims.Length == 1 &&
+            persistedPortalState is { IsActive: true } &&
+            string.Equals(
+                portalClaims[0].Value,
+                IdentityPortalClaim.For(persistedPortalState.IdentityCategory),
+                StringComparison.Ordinal) &&
+            PortalOriginContract.IsHostForCategory(
+                context.HttpContext.Request.Host.Host,
+                persistedPortalState.IdentityCategory,
+                _portalOrigins.Value,
+                _environment.IsDevelopment());
+
+        if (!portalMatchesPersistedIdentity)
+        {
+            _logger.LogWarning(
+                "Audit: SessionPortalBoundaryRejected UserId={UserId} Host={Host}",
+                parsedUserId,
+                context.HttpContext.Request.Host.Host);
             context.RejectPrincipal();
             await context.HttpContext.SignOutAsync(IdentityConstants.ApplicationScheme);
             return;

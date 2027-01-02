@@ -1,6 +1,7 @@
 using System.Security.Claims;
 
 using RetailFlow.Api.Hosting;
+using RetailFlow.Api.Auth;
 using RetailFlow.Application.Identity;
 using RetailFlow.Application.Stores;
 using RetailFlow.Domain.Identity;
@@ -16,6 +17,7 @@ public static partial class PlatformAdminEndpoints
 
         var platformRoot = app.MapGroup("/api/platform")
             .WithTags("PlatformAdmin")
+            .WithMetadata(new PortalKindMetadata(PortalKind.Platform))
             .RequireAuthorization("PlatformAdmin")
             .WithSensitiveNoStoreCacheControl();
 
@@ -122,6 +124,7 @@ public static partial class PlatformAdminEndpoints
 
         var group = app.MapGroup("/api/platform/stores")
             .WithTags("PlatformAdmin")
+            .WithMetadata(new PortalKindMetadata(PortalKind.Platform))
             .RequireAuthorization("PlatformAdmin")
             .WithSensitiveNoStoreCacheControl();
 
@@ -454,6 +457,7 @@ public static partial class PlatformAdminEndpoints
 
         var usersGroup = app.MapGroup("/api/platform/users")
             .WithTags("PlatformAdmin")
+            .WithMetadata(new PortalKindMetadata(PortalKind.Platform))
             .RequireAuthorization("PlatformAdmin")
             .WithSensitiveNoStoreCacheControl();
 

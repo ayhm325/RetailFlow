@@ -347,7 +347,9 @@ public static partial class AuthEndpoints
         CancellationToken cancellationToken)
     {
         await authService.SignOutAsync(cancellationToken);
-        httpContext.Response.Headers["Clear-Site-Data"] = "\"cookies\", \"storage\"";
+        // SignOutAsync expires this host-only __Host- cookie. Clearing "cookies" would affect
+        // sibling subdomains and destroy independent sessions on the other portals.
+        httpContext.Response.Headers["Clear-Site-Data"] = "\"storage\"";
         return TypedResults.NoContent();
     }
 
@@ -375,6 +377,30 @@ public static partial class AuthEndpoints
             Email = principal.FindFirstValue(ClaimTypes.Email),
             DisplayName = principal.FindFirstValue(ClaimTypes.Name),
             Role = principal.FindFirstValue(ClaimTypes.Role)
+        });
+    }
+
+    private static IResult GetCurrentCompanyOwnerAsync(
+        RetailFlow.Infrastructure.Identity.IIdentityLookupScopeAccessor scopeAccessor,
+        ClaimsPrincipal principal)
+    {
+        var scope = scopeAccessor.Current;
+        if (scope is null ||
+            scope.ScopeType != RetailFlow.Infrastructure.Identity.IdentityScopeType.Company ||
+            !scope.MerchantAccountId.HasValue ||
+            !Guid.TryParse(principal.FindFirstValue(ClaimTypes.NameIdentifier), out var userId))
+        {
+            return TypedResults.Forbid();
+        }
+
+        return TypedResults.Ok(new
+        {
+            UserId = userId,
+            MerchantAccountId = scope.MerchantAccountId.Value,
+            Email = principal.FindFirstValue(ClaimTypes.Email),
+            DisplayName = principal.FindFirstValue(ClaimTypes.Name),
+            Role = principal.FindFirstValue(ClaimTypes.Role),
+            MfaEnrolled = principal.FindFirstValue("mfa_enrolled")
         });
     }
 

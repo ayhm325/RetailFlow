@@ -1,6 +1,5 @@
 import { apiRequest } from '../client';
 import type {
-  AcceptMerchantInvitationCommand,
   AuthMessageResponse,
   AuthenticatedUserDto,
   ConfirmEmailCommand,
@@ -120,12 +119,6 @@ export const storeAuthApi = {
       method: 'POST',
       body: payload,
     }),
-
-  acceptInvitation: (slug: string, payload: AcceptMerchantInvitationCommand) =>
-    apiRequest<RawAuthenticatedUser>(`/api/stores/${enc(slug)}/auth/accept-invitation`, {
-      method: 'POST',
-      body: payload,
-    }).then(normalizeAuthenticatedUser),
 
   resetPassword: (slug: string, payload: ResetPasswordCommand) =>
     apiRequest<void>(`/api/stores/${enc(slug)}/auth/reset-password`, {

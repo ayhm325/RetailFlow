@@ -270,9 +270,13 @@ public sealed class EmailOutboxProcessor
             }
 
             var emailSender = scope.ServiceProvider.GetRequiredService<IRetailFlowEmailSender>();
-            var baseUrl = string.IsNullOrWhiteSpace(_emailSettings.PublicBaseUrl)
+            var fallbackBaseUrl = string.IsNullOrWhiteSpace(_emailSettings.PublicBaseUrl)
                 ? "https://localhost"
                 : _emailSettings.PublicBaseUrl.TrimEnd('/');
+            var platformBaseUrl = NormalizePortalBaseUrl(_emailSettings.PlatformPortalBaseUrl, fallbackBaseUrl);
+            var companyBaseUrl = NormalizePortalBaseUrl(_emailSettings.CompanyPortalBaseUrl, fallbackBaseUrl);
+            var merchantBaseUrl = NormalizePortalBaseUrl(_emailSettings.MerchantPortalBaseUrl, fallbackBaseUrl);
+            var storefrontBaseUrl = NormalizePortalBaseUrl(_emailSettings.StorefrontPortalBaseUrl, fallbackBaseUrl);
 
             if (message.Purpose == EmailCooldownPurpose.MerchantInvitation)
             {
@@ -297,7 +301,7 @@ public sealed class EmailOutboxProcessor
                             i => i.Id == message.UserId && i.StoreId == message.StoreId.Value,
                             stoppingToken);
                     targetDisplayName = storeName ?? storeSlug;
-                    inviteLinkPrefix = $"{baseUrl}/s/{UrlEncoder.Default.Encode(storeSlug)}/accept-invitation";
+                    inviteLinkPrefix = $"{merchantBaseUrl}/s/{UrlEncoder.Default.Encode(storeSlug)}/accept-invitation";
                     invitationKind = invitation?.StoreMembershipRole == StoreMembershipRole.StoreStaff
                         ? MerchantInvitationEmailKind.StoreStaff
                         : MerchantInvitationEmailKind.StoreManager;
@@ -331,7 +335,7 @@ public sealed class EmailOutboxProcessor
                     }
 
                     targetDisplayName = accountName;
-                    inviteLinkPrefix = $"{baseUrl}/merchant-accounts/{accountId}/accept-invitation";
+                    inviteLinkPrefix = $"{companyBaseUrl}/merchant-accounts/{accountId}/accept-invitation";
                     invitationKind = MerchantInvitationEmailKind.FoundingOwner;
                 }
 
@@ -406,15 +410,35 @@ public sealed class EmailOutboxProcessor
                     return;
                 }
 
+                // Company and merchant recovery are deliberately not inferred from a shared store/platform
+                // route. CO-04 owns those workflows; until implemented, never email a link to the wrong portal.
+                string? recoveryBaseUrl = null;
+                if (message.Purpose is EmailCooldownPurpose.PasswordReset or EmailCooldownPurpose.EmailConfirmation)
+                {
+                    recoveryBaseUrl = user.IdentityCategory switch
+                    {
+                        IdentityCategory.PlatformAdmin => platformBaseUrl,
+                        IdentityCategory.Customer => storefrontBaseUrl,
+                        _ => null
+                    };
+                    if (recoveryBaseUrl is null ||
+                        (user.IdentityCategory == IdentityCategory.Customer && string.IsNullOrWhiteSpace(storeSlug)) ||
+                        (user.IdentityCategory == IdentityCategory.PlatformAdmin && !string.IsNullOrWhiteSpace(storeSlug)))
+                    {
+                        await TransitionToCancelledAsync(db, message, "PortalRecoveryWorkflowNotAvailable", stoppingToken);
+                        return;
+                    }
+                }
+
                 if (message.Purpose == EmailCooldownPurpose.PasswordReset)
                 {
                     var token = await userManager.GeneratePasswordResetTokenAsync(user);
                     var encodedEmail = UrlEncoder.Default.Encode(user.Email);
                     var encodedToken = UrlEncoder.Default.Encode(token);
-                    var resetPath = string.IsNullOrWhiteSpace(storeSlug)
+                    var resetPath = user.IdentityCategory == IdentityCategory.PlatformAdmin
                         ? "/platform/reset-password"
-                        : $"/s/{UrlEncoder.Default.Encode(storeSlug)}/reset-password";
-                    var resetLink = $"{baseUrl}{resetPath}?email={encodedEmail}&token={encodedToken}";
+                        : $"/s/{UrlEncoder.Default.Encode(storeSlug!)}/reset-password";
+                    var resetLink = $"{recoveryBaseUrl}{resetPath}?email={encodedEmail}&token={encodedToken}";
 
                     reachedEmailProvider = true;
                     await emailSender.SendPasswordResetAsync(user.Email, resetLink, message.Id, stoppingToken);
@@ -424,10 +448,10 @@ public sealed class EmailOutboxProcessor
                     var token = await userManager.GenerateEmailConfirmationTokenAsync(user);
                     var encodedUserId = UrlEncoder.Default.Encode(user.Id.ToString());
                     var encodedToken = UrlEncoder.Default.Encode(token);
-                    var confirmPath = string.IsNullOrWhiteSpace(storeSlug)
+                    var confirmPath = user.IdentityCategory == IdentityCategory.PlatformAdmin
                         ? "/platform/confirm-email"
-                        : $"/s/{UrlEncoder.Default.Encode(storeSlug)}/confirm-email";
-                    var confirmationLink = $"{baseUrl}{confirmPath}?userId={encodedUserId}&token={encodedToken}";
+                        : $"/s/{UrlEncoder.Default.Encode(storeSlug!)}/confirm-email";
+                    var confirmationLink = $"{recoveryBaseUrl}{confirmPath}?userId={encodedUserId}&token={encodedToken}";
 
                     reachedEmailProvider = true;
                     await emailSender.SendEmailConfirmationAsync(user.Email, confirmationLink, message.Id, stoppingToken);
@@ -533,6 +557,13 @@ public sealed class EmailOutboxProcessor
                     transitionEx.GetType().Name);
             }
         }
+    }
+
+    private static string NormalizePortalBaseUrl(string? configuredValue, string fallback)
+    {
+        return string.IsNullOrWhiteSpace(configuredValue)
+            ? fallback
+            : configuredValue.TrimEnd('/');
     }
 
     private async Task TransitionToCancelledAsync(

@@ -3,6 +3,7 @@ import {
   getStoreSlug,
   hasMerchantE2EConfig,
   hasPlatformAdminE2EConfig,
+  resolvePortalE2EUrls,
 } from './e2e-env.ts';
 import {
   authenticateMerchant,
@@ -10,16 +11,17 @@ import {
 } from './auth-fixtures.ts';
 
 const STORE_SLUG = getStoreSlug();
+const PORTAL_URLS = resolvePortalE2EUrls();
 
 test.describe('Phase 03.4.3.1 — Protected Route & RBAC Readiness', () => {
   test('unauthenticated visitor cannot access Merchant Dashboard directly', async ({ page }) => {
-    await page.goto(`/s/${encodeURIComponent(STORE_SLUG)}/merchant/overview`);
+    await page.goto(`${PORTAL_URLS.merchant}/s/${encodeURIComponent(STORE_SLUG)}/merchant/overview`);
     await expect(page.locator('[data-slot="merchant-sidebar"], nav[aria-label] table')).toHaveCount(0);
     await expect(page.locator('main, [role="alert"], form').first()).toBeVisible();
   });
 
   test('unauthenticated visitor cannot access Platform Admin Store Directory directly', async ({ page }) => {
-    await page.goto('/platform/stores');
+    await page.goto(`${PORTAL_URLS.platform}/platform/stores`);
     await expect(page.getByRole('table', { name: /Store management directory|دليل المتاجر/i })).toHaveCount(0);
     await expect(page.locator('input[type="password"]').first()).toBeVisible();
   });
@@ -44,7 +46,7 @@ test.describe('Phase 03.4.3.1 — Protected Route & RBAC Readiness', () => {
       await expect(page).toHaveURL(new RegExp(`/s/${slug}/merchant/overview`));
 
       // Direct navigation to Platform Admin must NOT expose store directory table
-      await page.goto('/platform/stores');
+      await page.goto(`${PORTAL_URLS.platform}/platform/stores`);
       await expect(page.getByRole('table', { name: /Store management directory|دليل المتاجر/i })).toHaveCount(0);
     } finally {
       await context.close();

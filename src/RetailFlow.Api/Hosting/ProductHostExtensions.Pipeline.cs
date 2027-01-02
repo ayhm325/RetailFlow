@@ -140,6 +140,7 @@ public static partial class ProductHostExtensions
         // 6. Routing, Sensitive No-Store Cache Control (ASVS V14.3.2), Permission Gate, & Rate Limiting (OWASP API4:2023)
         //    before Tenant Identity Scope & Authentication.
         app.UseRouting();
+        app.UseMiddleware<PortalHostBoundaryMiddleware>();
         app.UseSensitiveResponseNoStore();
         app.UseMiddleware<PlatformAuditLogPermissionEnforcementMiddleware>();
         app.UseRateLimiter();

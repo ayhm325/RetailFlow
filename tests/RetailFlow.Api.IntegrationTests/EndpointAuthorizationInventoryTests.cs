@@ -30,9 +30,14 @@ public sealed class EndpointAuthorizationInventoryTests : IClassFixture<CatalogS
 
         // Store authentication and pre-auth MFA challenge endpoints
         "POST /api/stores/{slug}/auth/register",
-        "POST /api/stores/{slug}/auth/accept-invitation",
+        "POST /api/stores/{slug}/merchant/auth/accept-invitation",
         "POST /api/stores/{slug}/auth/login",
         "POST /api/stores/{slug}/merchant/auth/login",
+        "GET /api/stores/{slug}/merchant/auth/mfa/challenge",
+        "POST /api/stores/{slug}/merchant/auth/mfa/enroll/setup",
+        "POST /api/stores/{slug}/merchant/auth/mfa/enroll/verify",
+        "POST /api/stores/{slug}/merchant/auth/mfa/verify",
+        "POST /api/stores/{slug}/merchant/auth/mfa/cancel",
         "POST /api/companies/{companySlug}/auth/login",
         "POST /api/stores/{slug}/auth/forgot-password",
         "POST /api/stores/{slug}/auth/reset-password",
@@ -68,6 +73,36 @@ public sealed class EndpointAuthorizationInventoryTests : IClassFixture<CatalogS
         ["POST /api/platform/auth/2fa/replace/confirm"] = "PlatformAdmin",
         ["POST /api/platform/auth/2fa/disable"] = "PlatformAdmin",
         ["POST /api/platform/auth/2fa/recovery-codes"] = "PlatformAdmin"
+    };
+
+    private static readonly HashSet<string> ExpectedAuthenticatedMerchantAuthRoutes = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "POST /api/stores/{slug}/merchant/auth/logout",
+        "GET /api/stores/{slug}/merchant/auth/me",
+        "POST /api/stores/{slug}/merchant/auth/change-password",
+        "GET /api/stores/{slug}/merchant/auth/sessions",
+        "POST /api/stores/{slug}/merchant/auth/sessions/revoke-all",
+        "POST /api/stores/{slug}/merchant/auth/2fa/setup",
+        "POST /api/stores/{slug}/merchant/auth/2fa/enable",
+        "POST /api/stores/{slug}/merchant/auth/2fa/replace/setup",
+        "POST /api/stores/{slug}/merchant/auth/2fa/replace/confirm",
+        "POST /api/stores/{slug}/merchant/auth/2fa/disable",
+        "POST /api/stores/{slug}/merchant/auth/2fa/recovery-codes"
+    };
+
+    private static readonly Dictionary<string, string> ExpectedAuthenticatedCompanyAuthRoutes = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ["POST /api/companies/{companySlug}/auth/logout"] = "MerchantOwner",
+        ["GET /api/companies/{companySlug}/auth/me"] = "MerchantOwner",
+        ["POST /api/companies/{companySlug}/auth/change-password"] = "MerchantOwner",
+        ["GET /api/companies/{companySlug}/auth/sessions"] = "MerchantOwner",
+        ["POST /api/companies/{companySlug}/auth/sessions/revoke-all"] = "MerchantOwner",
+        ["POST /api/companies/{companySlug}/auth/2fa/setup"] = "MerchantOwner",
+        ["POST /api/companies/{companySlug}/auth/2fa/enable"] = "MerchantOwner",
+        ["POST /api/companies/{companySlug}/auth/2fa/replace/setup"] = "MerchantOwner",
+        ["POST /api/companies/{companySlug}/auth/2fa/replace/confirm"] = "MerchantOwner",
+        ["POST /api/companies/{companySlug}/auth/2fa/disable"] = "MerchantOwner",
+        ["POST /api/companies/{companySlug}/auth/2fa/recovery-codes"] = "MerchantOwner"
     };
 
     private static readonly HashSet<string> ExpectedAuthenticatedStoreAuthRoutes = new(StringComparer.OrdinalIgnoreCase)
@@ -107,6 +142,8 @@ public sealed class EndpointAuthorizationInventoryTests : IClassFixture<CatalogS
         var seenAnonymousRoutes = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var seenPlatformAuthRoutes = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var seenAuthenticatedStoreAuthRoutes = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var seenAuthenticatedMerchantAuthRoutes = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var seenAuthenticatedCompanyAuthRoutes = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var unexpectedAnonymous = new List<string>();
         var missingHttpMethods = new List<string>();
         var policyViolations = new List<string>();
@@ -130,6 +167,35 @@ public sealed class EndpointAuthorizationInventoryTests : IClassFixture<CatalogS
                 .ToHashSet(StringComparer.Ordinal);
             var hasAuth = authData.Count > 0;
             var hasAllowAnonymous = endpoint.Metadata.GetMetadata<IAllowAnonymous>() is not null;
+
+            PortalKind? expectedPortalKind = null;
+            if (pattern.StartsWith("/api/platform/", StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(pattern, "/health/ready/details", StringComparison.OrdinalIgnoreCase))
+            {
+                expectedPortalKind = PortalKind.Platform;
+            }
+            else if (pattern.StartsWith("/api/merchant-accounts/", StringComparison.OrdinalIgnoreCase) ||
+                     pattern.StartsWith("/api/companies/", StringComparison.OrdinalIgnoreCase))
+            {
+                expectedPortalKind = PortalKind.Company;
+            }
+            else if (pattern.StartsWith("/api/stores/{slug}/merchant/", StringComparison.OrdinalIgnoreCase))
+            {
+                expectedPortalKind = PortalKind.Merchant;
+            }
+            else if (pattern.StartsWith("/api/stores/{slug}", StringComparison.OrdinalIgnoreCase))
+            {
+                expectedPortalKind = PortalKind.Storefront;
+            }
+
+            if (expectedPortalKind.HasValue)
+            {
+                var portalMetadata = endpoint.Metadata.GetMetadata<PortalKindMetadata>();
+                if (portalMetadata is null || portalMetadata.Kind != expectedPortalKind.Value)
+                {
+                    scopeViolations.Add($"{pattern} must declare PortalKindMetadata({expectedPortalKind.Value}).");
+                }
+            }
 
             if (string.Equals(pattern, "/health/ready/details", StringComparison.OrdinalIgnoreCase))
             {
@@ -172,13 +238,42 @@ public sealed class EndpointAuthorizationInventoryTests : IClassFixture<CatalogS
                     }
                 }
 
-                // Explicit policy classification for every API route
-                if (pattern.StartsWith("/api/stores/{slug}/merchant", StringComparison.OrdinalIgnoreCase) &&
-                    !string.Equals(key, "POST /api/stores/{slug}/merchant/auth/login", StringComparison.OrdinalIgnoreCase))
+                // Explicit policy classification for every API route.
+                if (pattern.StartsWith("/api/stores/{slug}/merchant/auth/", StringComparison.OrdinalIgnoreCase))
+                {
+                    if (ExpectedAuthenticatedMerchantAuthRoutes.Contains(key))
+                    {
+                        seenAuthenticatedMerchantAuthRoutes.Add(key);
+                        if (!hasAuth || hasAllowAnonymous)
+                        {
+                            policyViolations.Add($"{key} must require authentication and must not allow anonymous access.");
+                        }
+                    }
+                    else if (!ExpectedAnonymousApiRoutes.Contains(key))
+                    {
+                        unclassifiedRoutes.Add(key);
+                    }
+                }
+                else if (pattern.StartsWith("/api/stores/{slug}/merchant", StringComparison.OrdinalIgnoreCase))
                 {
                     if (!hasAuth || !policies.Contains("MerchantPortal") || hasAllowAnonymous)
                     {
                         policyViolations.Add($"{key} must require policy 'MerchantPortal' and must not allow anonymous access.");
+                    }
+                }
+                else if (pattern.StartsWith("/api/companies/{companySlug}/auth/", StringComparison.OrdinalIgnoreCase))
+                {
+                    if (ExpectedAuthenticatedCompanyAuthRoutes.TryGetValue(key, out var expectedCompanyPolicy))
+                    {
+                        seenAuthenticatedCompanyAuthRoutes.Add(key);
+                        if (!hasAuth || !policies.Contains(expectedCompanyPolicy) || hasAllowAnonymous)
+                        {
+                            policyViolations.Add($"{key} must require policy '{expectedCompanyPolicy}' and must not allow anonymous access.");
+                        }
+                    }
+                    else if (!ExpectedAnonymousApiRoutes.Contains(key))
+                    {
+                        unclassifiedRoutes.Add(key);
                     }
                 }
                 else if (pattern.StartsWith("/api/merchant-accounts/{merchantAccountId:guid}", StringComparison.OrdinalIgnoreCase))
@@ -229,7 +324,30 @@ public sealed class EndpointAuthorizationInventoryTests : IClassFixture<CatalogS
                 }
 
                 // Identity scope invariants on auth groups
-                if (pattern.StartsWith("/api/stores/{slug}/auth/", StringComparison.OrdinalIgnoreCase))
+                if (pattern.StartsWith("/api/stores/{slug}/merchant/auth/", StringComparison.OrdinalIgnoreCase))
+                {
+                    var scopeMeta = endpoint.Metadata.GetMetadata<IdentityScopeMetadata>();
+                    if (scopeMeta is null || scopeMeta.ScopeType != IdentityScopeType.Store)
+                    {
+                        scopeViolations.Add($"{key} must declare IdentityScopeMetadata(Store).");
+                    }
+
+                    if (string.Equals(method, "POST", StringComparison.OrdinalIgnoreCase) &&
+                        pattern.StartsWith("/api/stores/{slug}/merchant/auth/mfa/", StringComparison.OrdinalIgnoreCase) &&
+                        endpoint.Metadata.GetMetadata<PreAuthMfaCsrfMetadata>() is null)
+                    {
+                        mfaCsrfViolations.Add($"{key} must declare PreAuthMfaCsrfMetadata.");
+                    }
+                }
+                else if (pattern.StartsWith("/api/companies/{companySlug}/auth/", StringComparison.OrdinalIgnoreCase))
+                {
+                    var scopeMeta = endpoint.Metadata.GetMetadata<IdentityScopeMetadata>();
+                    if (scopeMeta is null || scopeMeta.ScopeType != IdentityScopeType.Company)
+                    {
+                        scopeViolations.Add($"{key} must declare IdentityScopeMetadata(Company).");
+                    }
+                }
+                else if (pattern.StartsWith("/api/stores/{slug}/auth/", StringComparison.OrdinalIgnoreCase))
                 {
                     var scopeMeta = endpoint.Metadata.GetMetadata<IdentityScopeMetadata>();
                     if (scopeMeta is null || scopeMeta.ScopeType != IdentityScopeType.Store)
@@ -267,6 +385,14 @@ public sealed class EndpointAuthorizationInventoryTests : IClassFixture<CatalogS
             .Except(seenAuthenticatedStoreAuthRoutes, StringComparer.OrdinalIgnoreCase)
             .OrderBy(static x => x, StringComparer.OrdinalIgnoreCase)
             .ToArray();
+        var staleMerchantAuth = ExpectedAuthenticatedMerchantAuthRoutes
+            .Except(seenAuthenticatedMerchantAuthRoutes, StringComparer.OrdinalIgnoreCase)
+            .OrderBy(static x => x, StringComparer.OrdinalIgnoreCase)
+            .ToArray();
+        var staleCompanyAuth = ExpectedAuthenticatedCompanyAuthRoutes.Keys
+            .Except(seenAuthenticatedCompanyAuthRoutes, StringComparer.OrdinalIgnoreCase)
+            .OrderBy(static x => x, StringComparer.OrdinalIgnoreCase)
+            .ToArray();
 
         Assert.True(healthDetailsFound, "Expected /health/ready/details endpoint to be mapped.");
         Assert.True(apiRouteCount >= 80, $"Expected full API inventory (>= 80 operations), found {apiRouteCount}.");
@@ -285,6 +411,12 @@ public sealed class EndpointAuthorizationInventoryTests : IClassFixture<CatalogS
         Assert.True(
             staleStoreAuth.Length == 0,
             $"Stale entries in ExpectedAuthenticatedStoreAuthRoutes:\n{string.Join('\n', staleStoreAuth)}");
+        Assert.True(
+            staleMerchantAuth.Length == 0,
+            $"Stale entries in ExpectedAuthenticatedMerchantAuthRoutes:\n{string.Join('\n', staleMerchantAuth)}");
+        Assert.True(
+            staleCompanyAuth.Length == 0,
+            $"Stale entries in ExpectedAuthenticatedCompanyAuthRoutes:\n{string.Join('\n', staleCompanyAuth)}");
         Assert.True(
             unclassifiedRoutes.Count == 0,
             $"Authenticated API endpoints without an explicit expected policy classification:\n{string.Join('\n', unclassifiedRoutes.OrderBy(static x => x, StringComparer.OrdinalIgnoreCase))}");

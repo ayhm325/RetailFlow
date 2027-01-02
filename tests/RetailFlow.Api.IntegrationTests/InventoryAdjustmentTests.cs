@@ -373,11 +373,11 @@ public sealed class InventoryAdjustmentTests : IClassFixture<CatalogSqlTestFixtu
                     {
                         var values = new Dictionary<string, string?>
                         {
-                            ["AllowedHosts"] = "localhost",
                             ["RETAILFLOW_CONNECTION"] = _fixture.ConnectionString,
                             ["ConnectionStrings:RetailFlow"] = _fixture.ConnectionString,
                             ["Email:RequireConfiguredInProduction"] = "false"
                         };
+                        TestPortalOriginsHelper.ApplyDefaultPortalOrigins(values);
                         TestDataProtectionCertHelper.ApplyTestCertificate(values);
                         TestRedisConfigurationHelper.ApplyTestRedisConfig(values);
                         config.AddInMemoryCollection(values);
@@ -407,11 +407,13 @@ public sealed class InventoryAdjustmentTests : IClassFixture<CatalogSqlTestFixtu
 
             using var raceClient = raceFactory.CreateClient(new WebApplicationFactoryClientOptions
             {
-                BaseAddress = new Uri("https://localhost"),
+                BaseAddress = TestPortalOriginsHelper.GetBaseUri(RetailFlow.Api.Auth.PortalKind.Merchant),
                 AllowAutoRedirect = false
             });
             raceClient.DefaultRequestHeaders.Add("X-CSRF", "1");
-            raceClient.DefaultRequestHeaders.Add("Origin", "https://localhost");
+            raceClient.DefaultRequestHeaders.Add(
+                "Origin",
+                TestPortalOriginsHelper.GetBaseUri(RetailFlow.Api.Auth.PortalKind.Merchant).GetLeftPart(UriPartial.Authority));
 
             using var loginResp = await raceClient.PostAsJsonAsync(
                 $"/api/stores/{slug}/merchant/auth/login",
@@ -419,7 +421,7 @@ public sealed class InventoryAdjustmentTests : IClassFixture<CatalogSqlTestFixtu
             Assert.Equal(HttpStatusCode.OK, loginResp.StatusCode);
 
             using var setupResp = await raceClient.PostAsync(
-                $"/api/stores/{slug}/auth/mfa/enroll/setup",
+                $"/api/stores/{slug}/merchant/auth/mfa/enroll/setup",
                 null);
             Assert.Equal(HttpStatusCode.OK, setupResp.StatusCode);
             var setupDto = await setupResp.Content.ReadFromJsonAsync<TwoFactorSetupDto>();
@@ -444,7 +446,7 @@ public sealed class InventoryAdjustmentTests : IClassFixture<CatalogSqlTestFixtu
             var offset = hash[^1] & 0x0F;
             var code = ((((hash[offset] & 0x7F) << 24) | ((hash[offset + 1] & 0xFF) << 16) | ((hash[offset + 2] & 0xFF) << 8) | (hash[offset + 3] & 0xFF)) % 1_000_000).ToString("D6");
 
-            using var enableResp = await raceClient.PostAsJsonAsync($"/api/stores/{slug}/auth/mfa/enroll/verify", new EnableTwoFactorCommand(code));
+            using var enableResp = await raceClient.PostAsJsonAsync($"/api/stores/{slug}/merchant/auth/mfa/enroll/verify", new EnableTwoFactorCommand(code));
             Assert.Equal(HttpStatusCode.OK, enableResp.StatusCode);
 
             byte[] currentRowVersion;

@@ -174,7 +174,13 @@
   - `PLAYWRIGHT-401` (**Resolved / CI Verified on `main` @ `2955cbd`**): `store-auth.api.ts` is Customer login; `store-team-auth.api.ts` calls `/merchant/auth/login` via `Login.tsx`. All `3/3` Playwright E2E shards passed in `CI #1446` (`53211371854`) and `CI #1447` (`53276792610`).
 - **Owner Decisions (`ADR-024` Alignment):**
   - `OD-PORTAL-01`: **Accepted (Direction)** in `ADR-024` (multi-store within same `MerchantAccount` only; final operational details pending).
-  - `OD-PORTAL-02`: **`Accepted Design — Implementation Pending` (`2027-01-02`)** — Four distinct portal origins (`platform.*`, `company.*`, `merchant.*`, `storefront.*`) with one shared `IdentityConstants.ApplicationScheme`, `SqlSessionTicketStore`, host-only `__Host-RetailFlow.Session` cookie, and mandatory `rf:portal` claim validated against `Host`, endpoint `PortalKind` metadata, and persisted `IdentityCategory` (see `ADR-024`). Implementation (code, DNS/TLS, Reverse Proxy) remains pending.
+  - `OD-PORTAL-02`: **`Accepted — 2027-01-02` (`PR #172` Gate Breakdown):**
+    - `OD-PORTAL-02 Design Decision`: `Accepted — 2027-01-02` (four distinct portal origins `platform.*`, `company.*`, `merchant.*`, `storefront.*`, single `IdentityConstants.ApplicationScheme`, `SqlSessionTicketStore` fail-closed on contextless retrieval, host-only `__Host-RetailFlow.Session`, mandatory `rf:portal` claim validated against `Host`, endpoint `PortalKind` metadata, and persisted `IdentityCategory`; see `ADR-024`). `ADR-023 OD-5` remains separate and `Pending`.
+    - `Backend / Middleware / Ticket Store`: `Implemented in code — CI validation pending`
+    - `SQL & Redis Integration`: `In Progress — PR #172`
+    - `Playwright 4-Origin E2E`: `In Progress — PR #172` *(verifies host routing & cookie isolation; `Edge TLS / Nginx` verifies TLS/SAN cert validation)*
+    - `Nginx & Edge TLS`: `Passed — Edge TLS job in CI #1473` *(does not imply overall CI #1473 passed)*
+    - `Production DNS / TLS deployment`: `Pending — Out of scope for PR #172`
   - `OD-PORTAL-03` (`Accepted / Resolved`), `OD-PORTAL-04` (`Resolved / N/A on Dev DB`), `OD-PORTAL-05` (`Accepted / Implemented`).
 - **Owner Updates (`2026-12-30` / `2026-12-31`):**
   - `StoreStaff` onboarding reverted from Direct Add back to **`StoreManager`-issued invitation** (`Store`, `Member`, `StoreStaff`).
@@ -190,3 +196,12 @@
   - `SS-02` (**High**): `AuthService.AdminAndInvitations.cs:682, 792` accepts `StoreManager` only — must branch so `StoreStaff` never replaces `StoreManager`.
   - `SS-03` (**High**): Per-store email uniqueness cannot block cross-store/cross-category conflicts without `OD-PORTAL-03` + `OD-PORTAL-05`.
 - **Hard Gate:** `ADR-023` `OD-5` remains **`Proposed — Pending Owner Decision`**; **Model C Stage 3 remains `PROHIBITED`**.
+
+## Operator Consoles Redesign — Frontend-Discovered Gaps (`2027-01-02`, `feature/console-dashboards-redesign`, uncommitted)
+
+> Frontend-only work (shared `ConsoleShell`, Company and Platform Admin consoles). No backend, authorization, or migration changes. The items below were found while wiring existing endpoints and are **Open** (not implemented, not decided).
+
+- `CONSOLE-GAP-01` (**Medium**): No Company-scope logout/`me` endpoint exists (`/api/companies/{companySlug}/auth` exposes `POST /login` only). The Company console therefore offers no Sign-out action. Related to `CO-04`.
+- `CONSOLE-GAP-02` (**Medium**): No Company-scope read endpoint lists Store memberships (StoreManager/StoreStaff) per store; `POST /stores/{storeId}/memberships` (A-008) is wired, but granted StoreStaff cannot be displayed or revoked from the Company console.
+- `CONSOLE-GAP-03` (**Pending Owner Decision**): `POST /api/platform/merchant-accounts/{id}/founding-owner` and `/founding-owner/replace` exist in the API but are intentionally **not** exposed in the Platform Admin UI, because this backlog still records designation/replacement as "deferred to a separately approved phase". The owner must confirm before UI exposure.
+- `CONSOLE-GAP-04` (**Low**): `GET /invitations` (used for the Company manager/team invitation lists) is authorized at `Admin` level; if a Founding Owner lacks that role evaluation the lists degrade to empty (the UI tolerates the failure silently). Needs an authenticated end-to-end check.

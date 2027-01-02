@@ -427,13 +427,13 @@ public sealed class WP02IdentityClaimsAndRoleStoreTests : IClassFixture<CatalogS
                 issuedKey = await store.StoreAsync(ticket, CreateHttpContext(issueScope.ServiceProvider), CancellationToken.None);
             }
 
-            // Unscoped public renewal (Scope == null) must succeed without querying Identity
-            // and keep ExpiresUtc <= AbsoluteExpiresAtUtc.
+            // Unscoped public renewal (Scope == null) MUST fail closed with SessionRenewalRejectedException.
             await using (var publicScope = _fixture.CreateAsyncScope())
             {
                 publicScope.ServiceProvider.GetRequiredService<IIdentityLookupScopeAccessor>().Clear();
                 var store = publicScope.ServiceProvider.GetRequiredService<ITicketStore>();
-                await store.RenewAsync(issuedKey, ticket, CreateHttpContext(publicScope.ServiceProvider), CancellationToken.None);
+                await Assert.ThrowsAsync<RetailFlow.Api.Auth.SessionRenewalRejectedException>(() =>
+                    store.RenewAsync(issuedKey, ticket, CreateHttpContext(publicScope.ServiceProvider), CancellationToken.None));
             }
 
             await using var verifyDb = _fixture.CreateDbContext();
@@ -500,6 +500,10 @@ public sealed class WP02IdentityClaimsAndRoleStoreTests : IClassFixture<CatalogS
                     });
                 }
 
+                // Logout storefront session before mutating IdentityCategory to StoreManager
+                var logoutResp = await client.PostAsync($"/api/stores/{slug}/auth/logout", null);
+                Assert.Equal(HttpStatusCode.NoContent, logoutResp.StatusCode);
+
                 var seedDb = seedScope.ServiceProvider.GetRequiredService<RetailFlow.Infrastructure.Persistence.RetailFlowDbContext>();
                 var merchantRoleId = await seedDb.Roles
                     .AsNoTracking()
@@ -513,10 +517,6 @@ public sealed class WP02IdentityClaimsAndRoleStoreTests : IClassFixture<CatalogS
                 await seedDb.SaveChangesAsync();
                 await TestMembershipSeedHelper.EnsureOwnerMembershipAsync(seedDb, storeId, userId);
             }
-
-            // Logout auto-signed-in registration session, then re-login so session has MerchantOwner
-            var logoutResp = await client.PostAsync($"/api/stores/{slug}/auth/logout", null);
-            Assert.Equal(HttpStatusCode.NoContent, logoutResp.StatusCode);
 
             var loginResp = await client.PostAsJsonAsync(
                 $"/api/stores/{slug}/merchant/auth/login",
@@ -774,6 +774,10 @@ public sealed class WP02IdentityClaimsAndRoleStoreTests : IClassFixture<CatalogS
                     "Dual Role",
                     "Str0ngPassphrase!2026")).UserId;
 
+                // Logout storefront session before mutating IdentityCategory to StoreManager
+                var logoutResp = await client.PostAsync($"/api/stores/{slug}/auth/logout", null);
+                Assert.Equal(HttpStatusCode.NoContent, logoutResp.StatusCode);
+
                 var seedDb = seedScope.ServiceProvider.GetRequiredService<RetailFlow.Infrastructure.Persistence.RetailFlowDbContext>();
                 var merchantRoleId = await seedDb.Roles
                     .AsNoTracking()
@@ -787,9 +791,6 @@ public sealed class WP02IdentityClaimsAndRoleStoreTests : IClassFixture<CatalogS
                 await seedDb.SaveChangesAsync();
                 await TestMembershipSeedHelper.EnsureOwnerMembershipAsync(seedDb, storeId, userId);
             }
-
-            var logoutResp = await client.PostAsync($"/api/stores/{slug}/auth/logout", null);
-            Assert.Equal(HttpStatusCode.NoContent, logoutResp.StatusCode);
 
             var loginResp = await client.PostAsJsonAsync(
                 $"/api/stores/{slug}/merchant/auth/login",
@@ -960,12 +961,16 @@ public sealed class WP02IdentityClaimsAndRoleStoreTests : IClassFixture<CatalogS
                     .Where(t => t.UserId == userId)
                     .Select(t => t.Key)
                     .SingleAsync();
-                var ticket = await ticketStore.RetrieveAsync(key);
+                var ticket = await ticketStore.RetrieveAsync(
+                    key,
+                    TestPortalOriginsHelper.CreatePortalHttpContext(scope.ServiceProvider, RetailFlow.Api.Auth.PortalKind.Storefront),
+                    CancellationToken.None);
                 Assert.NotNull(ticket);
 
-                // Unscoped renewal succeeds and remains clamped to AbsoluteExpiresAtUtc
+                // Unscoped renewal MUST fail closed with SessionRenewalRejectedException.
                 scope.ServiceProvider.GetRequiredService<IIdentityLookupScopeAccessor>().Clear();
-                await ticketStore.RenewAsync(key, ticket!, CreateHttpContext(scope.ServiceProvider), CancellationToken.None);
+                await Assert.ThrowsAsync<RetailFlow.Api.Auth.SessionRenewalRejectedException>(() =>
+                    ticketStore.RenewAsync(key, ticket!, CreateHttpContext(scope.ServiceProvider), CancellationToken.None));
             }
         }
         finally
@@ -1029,6 +1034,19 @@ public sealed class WP02IdentityClaimsAndRoleStoreTests : IClassFixture<CatalogS
 
         claims.Add(new Claim("mfa_enrolled", mfaEnrolled));
 
+        if (roles.Contains(nameof(AppRole.PlatformAdmin)))
+        {
+            claims.Add(new Claim("rf:portal", "platform"));
+        }
+        else if (roles.Contains(nameof(AppRole.MerchantOwner)))
+        {
+            claims.Add(new Claim("rf:portal", "merchant"));
+        }
+        else if (roles.Contains(nameof(AppRole.Customer)))
+        {
+            claims.Add(new Claim("rf:portal", "storefront"));
+        }
+
         return new ClaimsPrincipal(new ClaimsIdentity(claims, CookieAuthenticationDefaults.AuthenticationScheme));
     }
 
@@ -1051,7 +1069,15 @@ public sealed class WP02IdentityClaimsAndRoleStoreTests : IClassFixture<CatalogS
     }
 
     private static DefaultHttpContext CreateHttpContext(IServiceProvider requestServices) =>
-        new() { RequestServices = requestServices };
+        new()
+        {
+            RequestServices = requestServices,
+            Request =
+            {
+                Scheme = "https",
+                Host = new Microsoft.AspNetCore.Http.HostString("localhost")
+            }
+        };
 
     private static AuthenticationTicket CreateTicket(ClaimsPrincipal principal) =>
         new(principal, new AuthenticationProperties(), CookieAuthenticationDefaults.AuthenticationScheme);

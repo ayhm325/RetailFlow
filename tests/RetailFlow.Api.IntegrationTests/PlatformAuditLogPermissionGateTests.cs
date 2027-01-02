@@ -452,7 +452,6 @@ public sealed class PlatformAuditLogPermissionGateTests : IClassFixture<CatalogS
                 {
                     var values = new Dictionary<string, string?>
                     {
-                        ["AllowedHosts"] = "retail.example.com",
                         ["RETAILFLOW_CONNECTION"] = connectionString,
                         ["ConnectionStrings:RetailFlow"] = connectionString,
                         ["Email:RequireConfiguredInProduction"] = "false",
@@ -460,6 +459,7 @@ public sealed class PlatformAuditLogPermissionGateTests : IClassFixture<CatalogS
                         ["PlatformAuditLogPermissions:VerificationIntervalSeconds"] = intervalSeconds.ToString()
                     };
                     TestDataProtectionCertHelper.ApplyTestCertificate(values);
+                    TestPortalOriginsHelper.ApplyDefaultPortalOrigins(values);
                     TestRedisConfigurationHelper.ApplyTestRedisConfig(values);
                     config.AddInMemoryCollection(values);
                 });
@@ -468,10 +468,7 @@ public sealed class PlatformAuditLogPermissionGateTests : IClassFixture<CatalogS
     }
 
     private static HttpClient CreateHttpsClient(WebApplicationFactory<Program> factory) =>
-        factory.CreateClient(new WebApplicationFactoryClientOptions
-        {
-            BaseAddress = new Uri("https://retail.example.com")
-        });
+        TestPortalOriginsHelper.CreatePortalClient(factory, RetailFlow.Api.Auth.PortalKind.Platform);
 
     private static PlatformAuditLogPermissionHealthCheck CreateHealthCheck(
         PlatformAuditLogPermissionVerifier verifier,

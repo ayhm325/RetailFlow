@@ -59,7 +59,6 @@ public sealed class AuthAccountEnumerationHardeningTests : IClassFixture<Catalog
                 {
                     var values = new Dictionary<string, string?>
                     {
-                        ["AllowedHosts"] = "retail.example.com",
                         ["RETAILFLOW_CONNECTION"] = _fixture.ConnectionString,
                         ["ConnectionStrings:RetailFlow"] = _fixture.ConnectionString,
                         ["Email:RequireConfiguredInProduction"] = "false",
@@ -67,6 +66,7 @@ public sealed class AuthAccountEnumerationHardeningTests : IClassFixture<Catalog
                         ["RateLimiting:PermitLimit"] = "5000",
                         ["RateLimiting:AuthPermitLimit"] = "5000"
                     };
+                    TestPortalOriginsHelper.ApplyDefaultPortalOrigins(values);
                     TestDataProtectionCertHelper.ApplyTestCertificate(values);
                     TestRedisConfigurationHelper.ApplyTestRedisConfig(values);
                     config.AddInMemoryCollection(values);
@@ -83,14 +83,18 @@ public sealed class AuthAccountEnumerationHardeningTests : IClassFixture<Catalog
             });
     }
 
-    private static HttpClient CreateClient(WebApplicationFactory<Program> factory)
+    private static HttpClient CreateClient(
+        WebApplicationFactory<Program> factory,
+        RetailFlow.Api.Auth.PortalKind portal = RetailFlow.Api.Auth.PortalKind.Storefront)
     {
-        var client = factory.CreateClient(new WebApplicationFactoryClientOptions
-        {
-            BaseAddress = new Uri("https://retail.example.com"),
-            HandleCookies = true,
-            AllowAutoRedirect = false
-        });
+        var client = TestPortalOriginsHelper.CreatePortalClient(
+            factory,
+            portal,
+            new WebApplicationFactoryClientOptions
+            {
+                HandleCookies = true,
+                AllowAutoRedirect = false
+            });
         client.DefaultRequestHeaders.Add("X-CSRF", "1");
         return client;
     }
@@ -282,7 +286,7 @@ public sealed class AuthAccountEnumerationHardeningTests : IClassFixture<Catalog
             using var customerOk = await client.PostAsJsonAsync(loginUrl, new LoginCommand(activeEmail, validPass));
             Assert.Equal(HttpStatusCode.OK, customerOk.StatusCode);
 
-            using var merchantClient = CreateClient(factory);
+            using var merchantClient = CreateClient(factory, RetailFlow.Api.Auth.PortalKind.Merchant);
             using var merchantOk = await merchantClient.PostAsJsonAsync($"/api/stores/{store.Slug}/merchant/auth/login", new LoginCommand(merchantEmail, validPass));
             Assert.Equal(HttpStatusCode.OK, merchantOk.StatusCode);
         }
@@ -305,7 +309,7 @@ public sealed class AuthAccountEnumerationHardeningTests : IClassFixture<Catalog
 
         try
         {
-            using var client = CreateClient(factory);
+            using var client = CreateClient(factory, RetailFlow.Api.Auth.PortalKind.Platform);
             const string loginUrl = "/api/platform/auth/login";
 
             // Scenario A: Unknown PlatformAdmin
@@ -350,7 +354,7 @@ public sealed class AuthAccountEnumerationHardeningTests : IClassFixture<Catalog
             var recovery = await enableResp.Content.ReadFromJsonAsync<TwoFactorRecoveryCodesDto>(JsonOptions);
 
             // Scenario E: Valid Password + MFA Required preserves Two-factor challenge
-            using var mfaClient = CreateClient(factory);
+            using var mfaClient = CreateClient(factory, RetailFlow.Api.Auth.PortalKind.Platform);
             using var challengeResp = await mfaClient.PostAsJsonAsync(loginUrl, new LoginCommand(adminEmail, validPass));
             Assert.Equal(HttpStatusCode.Unauthorized, challengeResp.StatusCode);
             var challengeProblem = await challengeResp.Content.ReadFromJsonAsync<ProblemDetails>(JsonOptions);

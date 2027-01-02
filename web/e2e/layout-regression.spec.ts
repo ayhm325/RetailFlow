@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { getStoreSlug } from './e2e-env.ts';
+import { getStoreSlug, resolvePortalE2EUrls } from './e2e-env.ts';
 
 const STORE_SLUG = getStoreSlug();
 
@@ -12,16 +12,18 @@ const VIEWPORTS = [
   { width: 1920, height: 1080, name: 'wide-desktop' },
 ] as const;
 
+const PORTAL_URLS = resolvePortalE2EUrls();
+
 const ROUTES = [
-  { name: 'storefront cards', path: `/s/${STORE_SLUG}`, hasFooter: true },
-  { name: 'short information page', path: `/s/${STORE_SLUG}/about`, hasFooter: true },
-  { name: 'saved products', path: `/s/${STORE_SLUG}/saved`, hasFooter: true },
-  { name: 'cart form', path: `/s/${STORE_SLUG}/cart`, hasFooter: true },
-  { name: 'checkout form', path: `/s/${STORE_SLUG}/checkout`, hasFooter: true },
-  { name: 'customer orders table', path: `/s/${STORE_SLUG}/orders`, hasFooter: true },
-  { name: 'email recovery page', path: `/s/${STORE_SLUG}/confirm-email`, hasFooter: false },
-  { name: 'password recovery page', path: `/s/${STORE_SLUG}/reset-password`, hasFooter: false },
-  { name: 'merchant dashboard', path: `/s/${STORE_SLUG}/merchant/overview`, hasFooter: false },
+  { name: 'storefront cards', path: `${PORTAL_URLS.storefront}/s/${STORE_SLUG}`, hasFooter: true },
+  { name: 'short information page', path: `${PORTAL_URLS.storefront}/s/${STORE_SLUG}/about`, hasFooter: true },
+  { name: 'saved products', path: `${PORTAL_URLS.storefront}/s/${STORE_SLUG}/saved`, hasFooter: true },
+  { name: 'cart form', path: `${PORTAL_URLS.storefront}/s/${STORE_SLUG}/cart`, hasFooter: true },
+  { name: 'checkout form', path: `${PORTAL_URLS.storefront}/s/${STORE_SLUG}/checkout`, hasFooter: true },
+  { name: 'customer orders table', path: `${PORTAL_URLS.storefront}/s/${STORE_SLUG}/orders`, hasFooter: true },
+  { name: 'email recovery page', path: `${PORTAL_URLS.storefront}/s/${STORE_SLUG}/confirm-email`, hasFooter: false },
+  { name: 'password recovery page', path: `${PORTAL_URLS.storefront}/s/${STORE_SLUG}/reset-password`, hasFooter: false },
+  { name: 'merchant dashboard', path: `${PORTAL_URLS.merchant}/s/${STORE_SLUG}/merchant/overview`, hasFooter: false },
 ] as const;
 
 async function assertResponsiveDocument(page: import('@playwright/test').Page, context: string) {

@@ -130,7 +130,11 @@ public sealed class BrevoEmailIntegrationTests : IClassFixture<CatalogSqlTestFix
             BrevoApiKey = "xkeysib-test-secret-do-not-leak",
             FromAddress = "noreply@retailflow.test",
             BrevoSenderName = "RetailFlow Test",
-            PublicBaseUrl = "https://retail.example.com"
+            PublicBaseUrl = "https://retail.example.com",
+            PlatformPortalBaseUrl = "https://platform.example.com",
+            CompanyPortalBaseUrl = "https://company.example.com",
+            MerchantPortalBaseUrl = "https://merchant.example.com",
+            StorefrontPortalBaseUrl = "https://storefront.example.com",
         });
         var env = scope.ServiceProvider.GetRequiredService<IHostEnvironment>();
         var sender = new BrevoEmailSender(httpClient, settings, env, NullLogger<BrevoEmailSender>.Instance, suppressionStore);
@@ -195,6 +199,10 @@ public sealed class BrevoEmailIntegrationTests : IClassFixture<CatalogSqlTestFix
             Provider = "Brevo",
             FromAddress = "noreply@retailflow.test",
             PublicBaseUrl = "https://retail.example.com",
+            PlatformPortalBaseUrl = "https://platform.example.com",
+            CompanyPortalBaseUrl = "https://company.example.com",
+            MerchantPortalBaseUrl = "https://merchant.example.com",
+            StorefrontPortalBaseUrl = "https://storefront.example.com",
             BrevoBaseUrl = "https://api.brevo.com/v3/"
         });
         Assert.True(missingKey.Failed);
@@ -213,6 +221,10 @@ public sealed class BrevoEmailIntegrationTests : IClassFixture<CatalogSqlTestFix
             BrevoApiKey = "xkeysib-valid-key",
             FromAddress = "noreply@retailflow.test",
             PublicBaseUrl = "https://retail.example.com",
+            PlatformPortalBaseUrl = "https://platform.example.com",
+            CompanyPortalBaseUrl = "https://company.example.com",
+            MerchantPortalBaseUrl = "https://merchant.example.com",
+            StorefrontPortalBaseUrl = "https://storefront.example.com",
             BrevoBaseUrl = "https://api.brevo.com/v3/"
         });
         Assert.True(validBrevo.Succeeded);

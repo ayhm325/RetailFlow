@@ -361,7 +361,12 @@ public sealed class Stage2Wp0209HardeningTests
             scopeAccessor,
             Options.Create(new PlatformSecurityOptions { RequireMerchantMfa = true }),
             TimeProvider.System,
-            NullLogger<RetailFlowCookieEvents>.Instance);
+            NullLogger<RetailFlowCookieEvents>.Instance,
+            Options.Create(new PortalOriginsOptions()),
+            new Microsoft.Extensions.Hosting.Internal.HostingEnvironment
+            {
+                EnvironmentName = Microsoft.Extensions.Hosting.Environments.Development
+            });
 
         // Verify cross-store MFA-disabled fails closed (rejects principal) AND restores route scope A2 AND ShouldRenew=false.
         await events.ValidatePrincipal(validateCtx);

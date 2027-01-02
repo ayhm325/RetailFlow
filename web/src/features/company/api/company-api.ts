@@ -99,6 +99,22 @@ export interface CreateAccountInvitationPayload {
   storeMembershipRole?: 1 | 2 | null;
 }
 
+export interface AssignStoreStaffPayload {
+  merchantAccountMembershipId: string;
+  twoFactorCode: string;
+  reason?: string;
+}
+
+export interface CompanyStoreMembershipDto {
+  id: string;
+  merchantAccountId: string;
+  storeId: string;
+  merchantAccountMembershipId: string;
+  role: number | string;
+  status: number | string;
+  createdAtUtc: string;
+}
+
 export interface AccountStepUpPayload {
   twoFactorCode: string;
   reason?: string;
@@ -216,6 +232,21 @@ export const companyApi = {
       {
         method: 'POST',
         body: payload,
+      }
+    );
+  },
+
+  /** A-008: delegated StoreStaff grant (role is always StoreStaff = 2; fresh MFA required). */
+  assignStoreStaff(
+    merchantAccountId: string,
+    storeId: string,
+    payload: AssignStoreStaffPayload
+  ): Promise<CompanyStoreMembershipDto> {
+    return apiRequest<CompanyStoreMembershipDto>(
+      `/api/merchant-accounts/${enc(merchantAccountId)}/stores/${enc(storeId)}/memberships`,
+      {
+        method: 'POST',
+        body: { ...payload, role: 2 },
       }
     );
   },

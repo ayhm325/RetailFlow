@@ -16,14 +16,12 @@ public static partial class AuthEndpoints
         var storeAuth = app.MapGroup("/api/stores/{slug}/auth")
             .WithTags("StoreAuth")
             .WithMetadata(new IdentityScopeMetadata(IdentityScopeType.Store))
+            .WithMetadata(new PortalKindMetadata(PortalKind.Storefront))
             .WithSensitiveNoStoreCacheControl()
             .AddEndpointFilter<StoreResolutionEndpointFilter>();
 
         storeAuth.MapPost("/register", RegisterCustomerAsync)
             .WithName("RegisterStoreCustomer");
-
-        storeAuth.MapPost("/accept-invitation", AcceptMerchantInvitationAsync)
-            .WithName("AcceptMerchantInvitation");
 
         storeAuth.MapPost("/login", LoginStoreUserAsync)
             .WithName("LoginStoreUser");
@@ -31,19 +29,142 @@ public static partial class AuthEndpoints
         var storeTeamAuth = app.MapGroup("/api/stores/{slug}/merchant/auth")
             .WithTags("StoreTeamAuth")
             .WithMetadata(new IdentityScopeMetadata(IdentityScopeType.Store))
+            .WithMetadata(new PortalKindMetadata(PortalKind.Merchant))
             .WithSensitiveNoStoreCacheControl()
             .AddEndpointFilter<StoreResolutionEndpointFilter>();
 
         storeTeamAuth.MapPost("/login", LoginStoreTeamUserAsync)
             .WithName("LoginStoreTeamUser");
 
+        storeTeamAuth.MapPost("/accept-invitation", AcceptMerchantInvitationAsync)
+            .WithName("AcceptMerchantInvitation");
+
+        storeTeamAuth.MapPost("/logout", (Delegate)LogoutAsync)
+            .RequireAuthorization()
+            .AddEndpointFilter<TenantClaimMatchEndpointFilter>()
+            .WithName("LogoutStoreTeamUser");
+
+        storeTeamAuth.MapGet("/me", GetCurrentUserAsync)
+            .RequireAuthorization()
+            .AddEndpointFilter<TenantClaimMatchEndpointFilter>()
+            .WithName("GetCurrentStoreTeamUser");
+
+        storeTeamAuth.MapPost("/change-password", ChangePasswordAsync)
+            .RequireAuthorization()
+            .AddEndpointFilter<TenantClaimMatchEndpointFilter>()
+            .WithName("ChangeStoreTeamPassword");
+
+        storeTeamAuth.MapGet("/sessions", GetActiveSessionsAsync)
+            .RequireAuthorization()
+            .AddEndpointFilter<TenantClaimMatchEndpointFilter>()
+            .WithName("GetStoreTeamUserSessions");
+
+        storeTeamAuth.MapPost("/sessions/revoke-all", RevokeAllSessionsAsync)
+            .RequireAuthorization()
+            .AddEndpointFilter<TenantClaimMatchEndpointFilter>()
+            .WithName("RevokeAllStoreTeamUserSessions");
+
+        storeTeamAuth.MapPost("/2fa/setup", BeginStoreTwoFactorSetupAsync)
+            .RequireAuthorization()
+            .AddEndpointFilter<TenantClaimMatchEndpointFilter>()
+            .WithName("SetupStoreTeamTwoFactor");
+
+        storeTeamAuth.MapPost("/2fa/enable", EnableTwoFactorAsync)
+            .RequireAuthorization()
+            .AddEndpointFilter<TenantClaimMatchEndpointFilter>()
+            .WithName("EnableStoreTeamTwoFactor");
+
+        storeTeamAuth.MapPost("/2fa/replace/setup", BeginStoreTwoFactorReplacementAsync)
+            .RequireAuthorization()
+            .AddEndpointFilter<TenantClaimMatchEndpointFilter>()
+            .WithName("BeginReplaceStoreTeamTwoFactor");
+
+        storeTeamAuth.MapPost("/2fa/replace/confirm", ConfirmTwoFactorReplacementAsync)
+            .RequireAuthorization()
+            .AddEndpointFilter<TenantClaimMatchEndpointFilter>()
+            .WithName("ConfirmReplaceStoreTeamTwoFactor");
+
+        storeTeamAuth.MapPost("/2fa/disable", DisableTwoFactorAsync)
+            .RequireAuthorization()
+            .AddEndpointFilter<TenantClaimMatchEndpointFilter>()
+            .WithName("DisableStoreTeamTwoFactor");
+
+        storeTeamAuth.MapPost("/2fa/recovery-codes", RegenerateRecoveryCodesAsync)
+            .RequireAuthorization()
+            .AddEndpointFilter<TenantClaimMatchEndpointFilter>()
+            .WithName("RegenerateStoreTeamRecoveryCodes");
+
+        storeTeamAuth.MapGet("/mfa/challenge", GetMerchantMfaChallengeAsync)
+            .WithName("GetStoreTeamMfaChallenge");
+
+        storeTeamAuth.MapPost("/mfa/enroll/setup", BeginMerchantMfaSetupFromChallengeAsync)
+            .WithMetadata(new PreAuthMfaCsrfMetadata())
+            .WithName("BeginStoreTeamMfaEnrollment");
+
+        storeTeamAuth.MapPost("/mfa/enroll/verify", CompleteMerchantMfaEnrollmentFromChallengeAsync)
+            .WithMetadata(new PreAuthMfaCsrfMetadata())
+            .WithName("CompleteStoreTeamMfaEnrollment");
+
+        storeTeamAuth.MapPost("/mfa/verify", VerifyMerchantMfaChallengeAsync)
+            .WithMetadata(new PreAuthMfaCsrfMetadata())
+            .WithName("VerifyStoreTeamMfaChallenge");
+
+        storeTeamAuth.MapPost("/mfa/cancel", CancelMerchantMfaChallengeAsync)
+            .WithMetadata(new PreAuthMfaCsrfMetadata())
+            .WithName("CancelStoreTeamMfaChallenge");
+
         var companyAuth = app.MapGroup("/api/companies/{companySlug}/auth")
             .WithTags("CompanyAuth")
             .WithMetadata(new IdentityScopeMetadata(IdentityScopeType.Company))
+            .WithMetadata(new PortalKindMetadata(PortalKind.Company))
             .WithSensitiveNoStoreCacheControl();
 
         companyAuth.MapPost("/login", LoginCompanyFoundingOwnerAsync)
             .WithName("LoginCompanyFoundingOwner");
+
+        companyAuth.MapPost("/logout", (Delegate)LogoutAsync)
+            .RequireAuthorization("MerchantOwner")
+            .WithName("LogoutCompanyOwner");
+
+        companyAuth.MapGet("/me", GetCurrentCompanyOwnerAsync)
+            .RequireAuthorization("MerchantOwner")
+            .WithName("GetCurrentCompanyOwner");
+
+        companyAuth.MapPost("/change-password", ChangePasswordAsync)
+            .RequireAuthorization("MerchantOwner")
+            .WithName("ChangeCompanyOwnerPassword");
+
+        companyAuth.MapGet("/sessions", GetActiveSessionsAsync)
+            .RequireAuthorization("MerchantOwner")
+            .WithName("GetCompanyOwnerSessions");
+
+        companyAuth.MapPost("/sessions/revoke-all", RevokeAllSessionsAsync)
+            .RequireAuthorization("MerchantOwner")
+            .WithName("RevokeAllCompanyOwnerSessions");
+
+        companyAuth.MapPost("/2fa/setup", BeginStoreTwoFactorSetupAsync)
+            .RequireAuthorization("MerchantOwner")
+            .WithName("SetupCompanyOwnerTwoFactor");
+
+        companyAuth.MapPost("/2fa/enable", EnableTwoFactorAsync)
+            .RequireAuthorization("MerchantOwner")
+            .WithName("EnableCompanyOwnerTwoFactor");
+
+        companyAuth.MapPost("/2fa/replace/setup", BeginStoreTwoFactorReplacementAsync)
+            .RequireAuthorization("MerchantOwner")
+            .WithName("BeginReplaceCompanyOwnerTwoFactor");
+
+        companyAuth.MapPost("/2fa/replace/confirm", ConfirmTwoFactorReplacementAsync)
+            .RequireAuthorization("MerchantOwner")
+            .WithName("ConfirmReplaceCompanyOwnerTwoFactor");
+
+        companyAuth.MapPost("/2fa/disable", DisableTwoFactorAsync)
+            .RequireAuthorization("MerchantOwner")
+            .WithName("DisableCompanyOwnerTwoFactor");
+
+        companyAuth.MapPost("/2fa/recovery-codes", RegenerateRecoveryCodesAsync)
+            .RequireAuthorization("MerchantOwner")
+            .WithName("RegenerateCompanyOwnerRecoveryCodes");
 
         storeAuth.MapPost("/logout", (Delegate)LogoutAsync)
             .RequireAuthorization()
@@ -134,6 +255,7 @@ public static partial class AuthEndpoints
         var platformAuth = app.MapGroup("/api/platform/auth")
             .WithTags("PlatformAuth")
             .WithMetadata(new IdentityScopeMetadata(IdentityScopeType.Platform))
+            .WithMetadata(new PortalKindMetadata(PortalKind.Platform))
             .WithSensitiveNoStoreCacheControl();
 
         platformAuth.MapPost("/login", LoginPlatformAdminAsync)

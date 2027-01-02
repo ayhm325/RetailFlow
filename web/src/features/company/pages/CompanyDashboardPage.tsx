@@ -8,10 +8,14 @@ import '@fontsource/readex-pro/latin-500.css';
 import '@fontsource/readex-pro/latin-600.css';
 import '@fontsource/readex-pro/latin-700.css';
 import {
+  AlertTriangle,
   Building2,
+  CheckCircle2,
   Home,
   Languages,
   LayoutDashboard,
+  MailPlus,
+  Plus,
   RefreshCw,
   Settings,
   Store,
@@ -26,6 +30,8 @@ import {
   type ConsoleNavGroup,
 } from '@/components/console';
 import { ApiErrorBanner } from '@/components/shared/ApiErrorBanner';
+import type { CommandPaletteItem } from '@/components/shared/CommandPalette';
+import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import {
   Sheet,
@@ -42,6 +48,7 @@ import {
   type CompanyOverviewMemberDto,
   type CompanyOverviewStoreDto,
 } from '../api/company-api';
+import { CompanyAssignStaffDialog } from '../components/CompanyAssignStaffDialog';
 import { CompanyCreateStoreCard } from '../components/CompanyCreateStoreCard';
 import { CompanyManagerInvitationsCard } from '../components/CompanyManagerInvitationsCard';
 import { CompanyOverviewSection } from '../components/CompanyOverviewSection';
@@ -87,6 +94,9 @@ export function CompanyDashboardPage({
   const [error, setError] = useState<ApiError | string | null>(null);
   const [reloadTick, setReloadTick] = useState(0);
   const [newStoreOpen, setNewStoreOpen] = useState(false);
+  const [accountStatus, setAccountStatus] = useState<number | string>(1);
+  const [staffStore, setStaffStore] = useState<CompanyOverviewStoreDto | null>(null);
+  const [pageSuccess, setPageSuccess] = useState<string | null>(null);
 
   const requestKey = `${merchantAccountId}:${reloadTick}`;
   const [settledKey, setSettledKey] = useState('');
@@ -108,6 +118,7 @@ export function CompanyDashboardPage({
       .then(([data, invs]) => {
         if (cancelled || controller.signal.aborted) return;
         setCompanyName(data.account.name);
+        setAccountStatus(data.account.status);
         setFoundingOwnerMembershipId(data.account.foundingOwnerMembershipId);
         setStores(data.stores);
         setMembers(data.members);
@@ -240,6 +251,53 @@ export function CompanyDashboardPage({
       : []),
   ];
 
+  const accountSuspended = accountStatus === 2 || String(accountStatus).toLowerCase() === 'suspended';
+  const accountClosed = accountStatus === 3 || String(accountStatus).toLowerCase() === 'closed';
+
+  const commandItems: CommandPaletteItem[] = [
+    ...navGroups.flatMap((g) =>
+      g.items.map((item) => ({
+        id: `nav:${item.id}`,
+        group: isAr ? 'الأقسام' : 'Sections',
+        label: item.label,
+        icon: <item.icon className="size-4" aria-hidden="true" />,
+        onSelect: () => handleSectionChange(item.id),
+      }))
+    ),
+    {
+      id: 'action:new-store',
+      group: isAr ? 'إجراءات' : 'Actions',
+      label: isAr ? 'إنشاء متجر جديد' : 'Create new store',
+      keywords: ['store', 'new', 'متجر'],
+      icon: <Plus className="size-4" aria-hidden="true" />,
+      onSelect: () => setNewStoreOpen(true),
+    },
+    {
+      id: 'action:invite-manager',
+      group: isAr ? 'إجراءات' : 'Actions',
+      label: isAr ? 'دعوة مدير متجر' : 'Invite a store manager',
+      keywords: ['manager', 'invite', 'مدير'],
+      icon: <MailPlus className="size-4" aria-hidden="true" />,
+      onSelect: () => handleSectionChange('managers'),
+    },
+    {
+      id: 'action:refresh',
+      group: isAr ? 'إجراءات' : 'Actions',
+      label: isAr ? 'تحديث البيانات' : 'Refresh data',
+      icon: <RefreshCw className="size-4" aria-hidden="true" />,
+      onSelect: refreshOverview,
+    },
+    ...stores.map((s) => ({
+      id: `store:${s.id}`,
+      group: isAr ? 'المتاجر' : 'Stores',
+      label: s.name,
+      description: `/${s.slug}`,
+      keywords: [s.slug],
+      icon: <Store className="size-4" aria-hidden="true" />,
+      onSelect: () => openStoreDashboard(s.slug),
+    })),
+  ];
+
   return (
     <ConsoleShell
       isAr={isAr}
@@ -255,9 +313,26 @@ export function CompanyDashboardPage({
           <p className="truncate text-xs font-semibold text-white">
             {companyName || (isAr ? 'الشركة' : 'Company')}
           </p>
-          <p className="mt-0.5 truncate font-mono text-[11px] text-[var(--console-sidebar-muted)]">
-            <bdi dir="ltr">{merchantAccountId.slice(0, 8)}</bdi>
-          </p>
+          <div className="mt-1 flex items-center justify-between gap-2">
+            <p className="truncate font-mono text-[11px] text-[var(--console-sidebar-muted)]">
+              <bdi dir="ltr">{merchantAccountId.slice(0, 8)}</bdi>
+            </p>
+            {!loading && !error ? (
+              <span
+                className={`rounded-full px-1.5 py-px text-[10px] font-semibold ${
+                  accountSuspended || accountClosed
+                    ? 'bg-rose-500/25 text-rose-100'
+                    : 'bg-emerald-400/20 text-emerald-100'
+                }`}
+              >
+                {accountClosed
+                  ? isAr ? 'مغلق' : 'Closed'
+                  : accountSuspended
+                    ? isAr ? 'معلّق' : 'Suspended'
+                    : isAr ? 'نشط' : 'Active'}
+              </span>
+            ) : null}
+          </div>
         </div>
       }
       topbarTitle={sectionTitles[activeSection]}
@@ -270,6 +345,7 @@ export function CompanyDashboardPage({
             className="gap-1.5 text-xs"
             onClick={refreshOverview}
             disabled={loading}
+            aria-label={isAr ? 'تحديث البيانات' : 'Refresh data'}
           >
             <RefreshCw className={`size-3.5 ${loading ? 'animate-spin' : ''}`} aria-hidden="true" />
             <span className="hidden sm:inline">{isAr ? 'تحديث' : 'Refresh'}</span>
@@ -289,8 +365,31 @@ export function CompanyDashboardPage({
       accountName={companyName || (isAr ? 'حساب الشركة' : 'Company Account')}
       accountDetail={isAr ? 'لوحة حوكمة الشركة' : 'Company Governance'}
       accountMenuItems={accountMenuItems}
+      commandItems={commandItems}
     >
       {error ? <ApiErrorBanner error={error} /> : null}
+
+      {accountSuspended || accountClosed ? (
+        <Alert variant="warning" role="status">
+          <AlertTriangle className="size-4 shrink-0" aria-hidden="true" />
+          <AlertDescription className="text-warn-ink">
+            {accountClosed
+              ? isAr
+                ? 'حساب الشركة مغلق. لا يمكن إجراء تغييرات حتى يعيد مسؤول المنصة فتحه.'
+                : 'This company account is closed. Changes are blocked until a Platform Admin reopens it.'
+              : isAr
+                ? 'حساب الشركة معلّق حالياً. قد يرفض النظام عمليات الإنشاء والتعيين حتى يعيد مسؤول المنصة تفعيله.'
+                : 'This company account is suspended. Create and appoint actions may be rejected until a Platform Admin reactivates it.'}
+          </AlertDescription>
+        </Alert>
+      ) : null}
+
+      {pageSuccess ? (
+        <Alert variant="success" role="status">
+          <CheckCircle2 className="size-4 shrink-0" aria-hidden="true" />
+          <AlertDescription className="text-ok-ink">{pageSuccess}</AlertDescription>
+        </Alert>
+      ) : null}
 
       {activeSection === 'overview' ? (
         <CompanyOverviewSection
@@ -313,6 +412,7 @@ export function CompanyDashboardPage({
           onOpenNewStore={() => setNewStoreOpen(true)}
           onOpenStoreDashboard={openStoreDashboard}
           onGoToManagers={() => handleSectionChange('managers')}
+          onAddStaff={setStaffStore}
         />
       ) : null}
 
@@ -329,11 +429,11 @@ export function CompanyDashboardPage({
           />
           <div className="grid gap-6 xl:grid-cols-2">
             <CompanyStoreManagerCard
-              key={`mgr:${stores.length}:${members.length}`}
               isAr={isAr}
               merchantAccountId={merchantAccountId}
               stores={stores}
               members={members}
+              invitations={invitations}
               onAppointed={() => refreshOverview()}
             />
             <CompanyManagerInvitationsCard
@@ -387,6 +487,21 @@ export function CompanyDashboardPage({
           </div>
         </div>
       ) : null}
+
+      <CompanyAssignStaffDialog
+        isAr={isAr}
+        merchantAccountId={merchantAccountId}
+        store={staffStore}
+        members={members}
+        foundingOwnerMembershipId={foundingOwnerMembershipId}
+        onOpenChange={(open) => {
+          if (!open) setStaffStore(null);
+        }}
+        onAssigned={(message) => {
+          setPageSuccess(message);
+          refreshOverview();
+        }}
+      />
 
       <Sheet open={newStoreOpen} onOpenChange={setNewStoreOpen}>
         <SheetContent

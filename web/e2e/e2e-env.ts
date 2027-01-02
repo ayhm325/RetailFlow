@@ -1,6 +1,7 @@
 import { createHmac } from 'node:crypto';
 
 const LOOPBACK_HOSTS = new Set(['localhost', '127.0.0.1', '::1', '[::1]']);
+const APPROVED_NON_LOCAL_E2E_HOST_PATTERN = /^[a-z0-9-]+\.e2e\.test$/i;
 const PRODUCTION_HOST_PATTERNS = [
   /(^|\.)prod(uction)?\./i,
   /\.retailflow\./i,
@@ -21,6 +22,49 @@ export function requireEnvVar(
   return value;
 }
 
+function validateE2EUrl(
+  raw: string,
+  envVarName: string,
+  env: Record<string, string | undefined>,
+): string {
+  let parsed: URL;
+  try {
+    parsed = new URL(raw);
+  } catch {
+    throw new Error(`Invalid ${envVarName}: "${raw}".`);
+  }
+
+  if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') {
+    throw new Error(
+      `Unsupported ${envVarName} protocol "${parsed.protocol}". Expected https: or http:.`,
+    );
+  }
+
+  const hostname = parsed.hostname.toLowerCase();
+  const isLoopback = LOOPBACK_HOSTS.has(hostname);
+
+  if (PRODUCTION_HOST_PATTERNS.some(pattern => pattern.test(hostname))) {
+    throw new Error(
+      `Refusing to run E2E against potential production target "${hostname}".`,
+    );
+  }
+
+  if (!isLoopback) {
+    if (env.E2E_ALLOW_NON_LOCAL_TARGET !== 'true') {
+      throw new Error(
+        `Refusing to run E2E against non-loopback target "${hostname}". Set E2E_ALLOW_NON_LOCAL_TARGET=true only for explicitly isolated *.e2e.test targets.`,
+      );
+    }
+    if (!APPROVED_NON_LOCAL_E2E_HOST_PATTERN.test(hostname)) {
+      throw new Error(
+        `Refusing to run E2E against unapproved non-loopback host "${hostname}". Only *.e2e.test hosts are permitted with E2E_ALLOW_NON_LOCAL_TARGET=true.`,
+      );
+    }
+  }
+
+  return parsed.origin;
+}
+
 export function resolveE2EBaseUrl(
   env: Record<string, string | undefined> = process.env,
 ): string {
@@ -36,35 +80,41 @@ export function resolveE2EBaseUrl(
     return 'https://localhost:56062';
   }
 
-  let parsed: URL;
-  try {
-    parsed = new URL(raw);
-  } catch {
-    throw new Error(`Invalid PLAYWRIGHT_BASE_URL: "${raw}".`);
-  }
+  return validateE2EUrl(raw, 'PLAYWRIGHT_BASE_URL', env);
+}
 
-  if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') {
-    throw new Error(
-      `Unsupported PLAYWRIGHT_BASE_URL protocol "${parsed.protocol}". Expected https: or http:.`,
-    );
-  }
+export interface PortalE2EUrls {
+  platform: string;
+  company: string;
+  merchant: string;
+  storefront: string;
+}
 
-  const hostname = parsed.hostname.toLowerCase();
-  const isLoopback = LOOPBACK_HOSTS.has(hostname);
+export function resolvePortalE2EUrls(
+  env: Record<string, string | undefined> = process.env,
+): PortalE2EUrls {
+  const isCi = env.CI === 'true';
+  const fallback = resolveE2EBaseUrl(env);
 
-  if (PRODUCTION_HOST_PATTERNS.some(pattern => pattern.test(hostname))) {
-    throw new Error(
-      `Refusing to run E2E against potential production target "${hostname}".`,
-    );
-  }
+  const resolvePortal = (varName: string): string => {
+    const raw = env[varName]?.trim();
+    if (!raw) {
+      if (isCi) {
+        throw new Error(
+          `${varName} is required in CI and must not fall back to PLAYWRIGHT_BASE_URL.`,
+        );
+      }
+      return fallback;
+    }
+    return validateE2EUrl(raw, varName, env);
+  };
 
-  if (!isLoopback && env.E2E_ALLOW_NON_LOCAL_TARGET !== 'true') {
-    throw new Error(
-      `Refusing to run E2E against non-loopback target "${hostname}". Set E2E_ALLOW_NON_LOCAL_TARGET=true only for explicitly isolated non-production environments.`,
-    );
-  }
-
-  return parsed.origin;
+  return {
+    platform: resolvePortal('PLAYWRIGHT_PLATFORM_URL'),
+    company: resolvePortal('PLAYWRIGHT_COMPANY_URL'),
+    merchant: resolvePortal('PLAYWRIGHT_MERCHANT_URL'),
+    storefront: resolvePortal('PLAYWRIGHT_STOREFRONT_URL'),
+  };
 }
 
 export function getStoreSlug(
@@ -95,6 +145,17 @@ export function getMerchantE2EConfig(
     password: requireEnvVar('E2E_MERCHANT_PASSWORD', env),
     storeBSlug: requireEnvVar('E2E_STORE_B_SLUG', env),
     totpSecret: requireEnvVar('E2E_MERCHANT_TOTP_SECRET', env),
+  };
+}
+
+export function getCompanyE2EConfig(
+  env: Record<string, string | undefined> = process.env,
+) {
+  const storeSlug = getStoreSlug(env);
+  return {
+    companySlug: env.E2E_COMPANY_SLUG?.trim() || `${storeSlug}-craft`,
+    email: env.E2E_FOUNDING_OWNER_EMAIL?.trim() || `founding-owner+${storeSlug}@cedar.test`,
+    password: env.E2E_FOUNDING_OWNER_PASSWORD?.trim() || requireEnvVar('E2E_MERCHANT_PASSWORD', env),
   };
 }
 

@@ -829,7 +829,7 @@ public sealed class SqlSessionTicketStoreIdentityScopeTests : IClassFixture<Cata
                 Assert.Equal(TimeSpan.FromHours(24) - TimeSpan.FromHours(4), ticketB.AbsoluteExpiresAtUtc - ticketB.ExpiresAtUtc);
             }
 
-            using var meB = await client.GetAsync($"/api/stores/{slug}/auth/me");
+            using var meB = await client.GetAsync($"/api/stores/{slug}/merchant/auth/me");
             Assert.Equal(HttpStatusCode.OK, meB.StatusCode);
             var meJson = await meB.Content.ReadFromJsonAsync<System.Text.Json.JsonElement>();
             Assert.Equal(userB, meJson.GetProperty("userId").GetGuid());
@@ -1038,7 +1038,10 @@ public sealed class SqlSessionTicketStoreIdentityScopeTests : IClassFixture<Cata
             await using (var scope = _fixture.CreateAsyncScope())
             {
                 var ticketStore = scope.ServiceProvider.GetRequiredService<ITicketStore>();
-                var ticket = await ticketStore.RetrieveAsync(remainingKey);
+                var ticket = await ticketStore.RetrieveAsync(
+                    remainingKey,
+                    TestPortalOriginsHelper.CreatePortalHttpContext(scope.ServiceProvider, RetailFlow.Api.Auth.PortalKind.Storefront),
+                    CancellationToken.None);
                 Assert.NotNull(ticket);
                 Assert.Equal("true", ticket!.Principal.FindFirstValue("mfa_enrolled"));
                 Assert.True(ticket.Principal.HasClaim("amr", "mfa"));
@@ -1335,6 +1338,13 @@ public sealed class SqlSessionTicketStoreIdentityScopeTests : IClassFixture<Cata
         {
             claims.Add(new Claim(ClaimTypes.Role, role));
         }
+
+        var portalClaim = roles.Contains(nameof(AppRole.PlatformAdmin), StringComparer.Ordinal)
+            ? "platform"
+            : roles.Contains(nameof(AppRole.MerchantOwner), StringComparer.Ordinal)
+                ? "merchant"
+                : "storefront";
+        claims.Add(new Claim("rf:portal", portalClaim));
 
         if (mfaEnrolled is not null)
         {

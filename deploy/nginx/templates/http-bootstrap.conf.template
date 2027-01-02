@@ -12,7 +12,7 @@ server {
 server {
     listen 80;
     listen [::]:80;
-    server_name ${PUBLIC_HOSTNAME};
+    server_name ${PORTAL_PLATFORM_HOSTNAME} ${PORTAL_COMPANY_HOSTNAME} ${PORTAL_MERCHANT_HOSTNAME} ${PORTAL_STOREFRONT_HOSTNAME};
 
     location ^~ /.well-known/acme-challenge/ {
         root /var/www/certbot;
