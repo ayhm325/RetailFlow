@@ -102,6 +102,21 @@ public static class PortalOriginContract
         return TryResolve(host, options, out var actual) && actual == For(category);
     }
 
+    public static bool IsHostForClaim(
+        string host,
+        string? portalClaim,
+        PortalOriginsOptions options,
+        bool isDevelopment)
+    {
+        if (!options.IsComplete)
+        {
+            return isDevelopment && !options.HasAnyValue;
+        }
+
+        return TryResolve(host, options, out var actual) &&
+               string.Equals(ClaimValue(actual), portalClaim, StringComparison.Ordinal);
+    }
+
     public static bool IsValidDnsHostname(string? value)
     {
         if (string.IsNullOrWhiteSpace(value) || !string.Equals(value, value.Trim(), StringComparison.Ordinal))

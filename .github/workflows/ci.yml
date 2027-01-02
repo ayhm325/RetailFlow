@@ -119,10 +119,10 @@ jobs:
           }
           trap cleanup EXIT
 
-          mkdir -p "$TMP_CERT_DIR/live/example.duckdns.org" "$TMP_CERT_DIR/conf.d" "$TMP_CERT_DIR/webroot/.well-known/acme-challenge"
+          mkdir -p "$TMP_CERT_DIR/live/platform.example.duckdns.org" "$TMP_CERT_DIR/conf.d" "$TMP_CERT_DIR/webroot/.well-known/acme-challenge"
           echo "acme-ok" > "$TMP_CERT_DIR/webroot/.well-known/acme-challenge/test-token"
 
-          # Create an isolated CI-only CA and leaf cert with SAN + serverAuth EKU.
+          # Create an isolated CI-only CA and leaf cert with 4-portal SAN + serverAuth EKU.
           openssl req -x509 -newkey rsa:2048 -nodes -days 2 \
             -subj "/CN=RetailFlow-CI-Edge-CA" \
             -addext "basicConstraints=critical,CA:TRUE" \
@@ -133,14 +133,14 @@ jobs:
           basicConstraints=critical,CA:FALSE
           keyUsage=digitalSignature,keyEncipherment
           extendedKeyUsage=serverAuth
-          subjectAltName=DNS:example.duckdns.org
+          subjectAltName=DNS:platform.example.duckdns.org,DNS:company.example.duckdns.org,DNS:merchant.example.duckdns.org,DNS:storefront.example.duckdns.org
           EOF
           issue_leaf() {
-            local leaf_dir="$TMP_CERT_DIR/live/example.duckdns.org"
+            local leaf_dir="$TMP_CERT_DIR/live/platform.example.duckdns.org"
             local tmp_key="$TMP_CERT_DIR/leaf.key.tmp"
             local tmp_crt="$TMP_CERT_DIR/leaf.crt.tmp"
             openssl req -newkey rsa:2048 -nodes \
-              -subj "/CN=example.duckdns.org" \
+              -subj "/CN=platform.example.duckdns.org" \
               -keyout "$tmp_key" \
               -out "$TMP_CERT_DIR/leaf.csr" >/dev/null 2>&1
             openssl x509 -req -in "$TMP_CERT_DIR/leaf.csr" \
@@ -171,7 +171,11 @@ jobs:
             return 1
           }
 
-          PUBLIC_HOSTNAME=example.duckdns.org envsubst '${PUBLIC_HOSTNAME}' \
+          PORTAL_PLATFORM_HOSTNAME=platform.example.duckdns.org \
+            PORTAL_COMPANY_HOSTNAME=company.example.duckdns.org \
+            PORTAL_MERCHANT_HOSTNAME=merchant.example.duckdns.org \
+            PORTAL_STOREFRONT_HOSTNAME=storefront.example.duckdns.org \
+            envsubst '${PORTAL_PLATFORM_HOSTNAME} ${PORTAL_COMPANY_HOSTNAME} ${PORTAL_MERCHANT_HOSTNAME} ${PORTAL_STOREFRONT_HOSTNAME}' \
             < deploy/nginx/templates/http-bootstrap.conf.template \
             > "$TMP_CERT_DIR/conf.d/default.conf"
           docker run --rm \
@@ -179,7 +183,11 @@ jobs:
             -v "$TMP_CERT_DIR/conf.d:/etc/nginx/conf.d:ro" \
             "$NGINX_IMG" nginx -t
 
-          PUBLIC_HOSTNAME=example.duckdns.org envsubst '${PUBLIC_HOSTNAME}' \
+          PORTAL_PLATFORM_HOSTNAME=platform.example.duckdns.org \
+            PORTAL_COMPANY_HOSTNAME=company.example.duckdns.org \
+            PORTAL_MERCHANT_HOSTNAME=merchant.example.duckdns.org \
+            PORTAL_STOREFRONT_HOSTNAME=storefront.example.duckdns.org \
+            envsubst '${PORTAL_PLATFORM_HOSTNAME} ${PORTAL_COMPANY_HOSTNAME} ${PORTAL_MERCHANT_HOSTNAME} ${PORTAL_STOREFRONT_HOSTNAME}' \
             < deploy/nginx/templates/https.conf.template \
             > "$TMP_CERT_DIR/conf.d/default.conf"
           docker run --rm \
@@ -193,7 +201,10 @@ jobs:
           # 1. Bootstrap mode with NO API, SQL Server, or Redis running.
           docker run -d --name rf-nginx-bootstrap \
             -p 127.0.0.1:18080:80 \
-            -e PUBLIC_HOSTNAME=example.duckdns.org \
+            -e PORTAL_PLATFORM_HOSTNAME=platform.example.duckdns.org \
+            -e PORTAL_COMPANY_HOSTNAME=company.example.duckdns.org \
+            -e PORTAL_MERCHANT_HOSTNAME=merchant.example.duckdns.org \
+            -e PORTAL_STOREFRONT_HOSTNAME=storefront.example.duckdns.org \
             -v "$PWD/deploy/nginx/nginx.conf:/etc/nginx/nginx.conf:ro" \
             -v "$PWD/deploy/nginx/templates:/etc/nginx/templates:ro" \
             -v "$PWD/deploy/nginx/docker-entrypoint-wrapper.sh:/etc/nginx/docker-entrypoint-wrapper.sh:ro" \
@@ -203,9 +214,9 @@ jobs:
             --security-opt no-new-privileges:true \
             --tmpfs /tmp --tmpfs /etc/nginx/conf.d \
             "$NGINX_IMG" /etc/nginx/docker-entrypoint-wrapper.sh
-          wait_for_http "http://127.0.0.1:18080/.well-known/acme-challenge/test-token" -H 'Host: example.duckdns.org'
-          ACME_CODE="$(curl -s -o /dev/null -w '%{http_code}' -H 'Host: example.duckdns.org' http://127.0.0.1:18080/.well-known/acme-challenge/test-token)"
-          ROOT_CODE="$(curl -s -o /dev/null -w '%{http_code}' -H 'Host: example.duckdns.org' http://127.0.0.1:18080/)"
+          wait_for_http "http://127.0.0.1:18080/.well-known/acme-challenge/test-token" -H 'Host: platform.example.duckdns.org'
+          ACME_CODE="$(curl -s -o /dev/null -w '%{http_code}' -H 'Host: platform.example.duckdns.org' http://127.0.0.1:18080/.well-known/acme-challenge/test-token)"
+          ROOT_CODE="$(curl -s -o /dev/null -w '%{http_code}' -H 'Host: storefront.example.duckdns.org' http://127.0.0.1:18080/)"
           test "$ACME_CODE" = "200"
           test "$ROOT_CODE" = "503"
           echo "PASS: Bootstrap mode (API absent) ACME=$ACME_CODE, root=$ROOT_CODE"
@@ -222,7 +233,10 @@ jobs:
           docker run -d --name rf-nginx-https --network "$TEST_NET" \
             -p 127.0.0.1:18081:80 \
             -p 127.0.0.1:18443:443 \
-            -e PUBLIC_HOSTNAME=example.duckdns.org \
+            -e PORTAL_PLATFORM_HOSTNAME=platform.example.duckdns.org \
+            -e PORTAL_COMPANY_HOSTNAME=company.example.duckdns.org \
+            -e PORTAL_MERCHANT_HOSTNAME=merchant.example.duckdns.org \
+            -e PORTAL_STOREFRONT_HOSTNAME=storefront.example.duckdns.org \
             -e NGINX_CERT_CHECK_INTERVAL_SECONDS=2 \
             -v "$PWD/deploy/nginx/nginx.conf:/etc/nginx/nginx.conf:ro" \
             -v "$PWD/deploy/nginx/templates:/etc/nginx/templates:ro" \
@@ -234,41 +248,41 @@ jobs:
             --security-opt no-new-privileges:true \
             --tmpfs /tmp --tmpfs /etc/nginx/conf.d \
             "$NGINX_IMG" /etc/nginx/docker-entrypoint-wrapper.sh
-          wait_for_http "http://127.0.0.1:18081/shop?a=1" -H 'Host: example.duckdns.org'
-          wait_for_http "https://example.duckdns.org:18443/" --cacert "$TMP_CERT_DIR/ca.crt" --resolve example.duckdns.org:18443:127.0.0.1
+          wait_for_http "http://127.0.0.1:18081/shop?a=1" -H 'Host: storefront.example.duckdns.org'
+          wait_for_http "https://platform.example.duckdns.org:18443/" --cacert "$TMP_CERT_DIR/ca.crt" --resolve platform.example.duckdns.org:18443:127.0.0.1
 
           # HTTP redirect preserves path & query and emits NO HSTS.
-          HTTP_HEADERS="$(curl -sI -H 'Host: example.duckdns.org' 'http://127.0.0.1:18081/shop?a=1' | tr -d '\r')"
+          HTTP_HEADERS="$(curl -sI -H 'Host: storefront.example.duckdns.org' 'http://127.0.0.1:18081/shop?a=1' | tr -d '\r')"
           REDIRECT_CODE="$(echo "$HTTP_HEADERS" | awk 'NR==1{print $2}')"
           REDIRECT_LOC="$(echo "$HTTP_HEADERS" | awk -F': ' 'tolower($1)=="location"{print $2}')"
           test "$REDIRECT_CODE" = "301"
-          test "$REDIRECT_LOC" = "https://example.duckdns.org/shop?a=1"
+          test "$REDIRECT_LOC" = "https://storefront.example.duckdns.org/shop?a=1"
           ! echo "$HTTP_HEADERS" | grep -iq '^strict-transport-security:'
 
           # Real HTTPS response MUST include Strict-Transport-Security: max-age=31536000.
           HTTPS_HEADERS="$(curl -sS -D - -o /dev/null --cacert "$TMP_CERT_DIR/ca.crt" --tlsv1.2 --tls-max 1.2 \
-            --resolve example.duckdns.org:18443:127.0.0.1 https://example.duckdns.org:18443/ | tr -d '\r')"
+            --resolve platform.example.duckdns.org:18443:127.0.0.1 https://platform.example.duckdns.org:18443/ | tr -d '\r')"
           echo "$HTTPS_HEADERS" | grep -iq '^HTTP/.* 200'
           echo "$HTTPS_HEADERS" | grep -iq '^strict-transport-security: max-age=31536000$'
 
-          # TLS 1.3 succeeds.
+          # TLS 1.3 succeeds across portal SANs.
           curl -sS --cacert "$TMP_CERT_DIR/ca.crt" --tlsv1.3 \
-            --resolve example.duckdns.org:18443:127.0.0.1 -o /dev/null https://example.duckdns.org:18443/
+            --resolve storefront.example.duckdns.org:18443:127.0.0.1 -o /dev/null https://storefront.example.duckdns.org:18443/
 
           # Negative tests: TLS 1.0/1.1, untrusted CA, wrong hostname, unknown SNI must fail.
-          ! openssl s_client -connect 127.0.0.1:18443 -servername example.duckdns.org -tls1 </dev/null >/dev/null 2>&1
-          ! openssl s_client -connect 127.0.0.1:18443 -servername example.duckdns.org -tls1_1 </dev/null >/dev/null 2>&1
-          ! curl -sS --resolve example.duckdns.org:18443:127.0.0.1 -o /dev/null https://example.duckdns.org:18443/ 2>/dev/null
+          ! openssl s_client -connect 127.0.0.1:18443 -servername platform.example.duckdns.org -tls1 </dev/null >/dev/null 2>&1
+          ! openssl s_client -connect 127.0.0.1:18443 -servername platform.example.duckdns.org -tls1_1 </dev/null >/dev/null 2>&1
+          ! curl -sS --resolve platform.example.duckdns.org:18443:127.0.0.1 -o /dev/null https://platform.example.duckdns.org:18443/ 2>/dev/null
           ! curl -sS --cacert "$TMP_CERT_DIR/ca.crt" --resolve wrong.example.test:18443:127.0.0.1 -o /dev/null https://wrong.example.test:18443/ 2>/dev/null
           ! openssl s_client -connect 127.0.0.1:18443 -servername evil.invalid </dev/null >/dev/null 2>&1
 
           # Automatic certificate watcher rotation (NO manual nginx -s reload).
-          SERIAL_BEFORE="$(openssl s_client -connect 127.0.0.1:18443 -servername example.duckdns.org -CAfile "$TMP_CERT_DIR/ca.crt" </dev/null 2>/dev/null | openssl x509 -noout -serial)"
+          SERIAL_BEFORE="$(openssl s_client -connect 127.0.0.1:18443 -servername platform.example.duckdns.org -CAfile "$TMP_CERT_DIR/ca.crt" </dev/null 2>/dev/null | openssl x509 -noout -serial)"
           issue_leaf
           rotated=0
           SERIAL_AFTER=""
           for _ in $(seq 1 20); do
-            SERIAL_AFTER="$(openssl s_client -connect 127.0.0.1:18443 -servername example.duckdns.org -CAfile "$TMP_CERT_DIR/ca.crt" </dev/null 2>/dev/null | openssl x509 -noout -serial)"
+            SERIAL_AFTER="$(openssl s_client -connect 127.0.0.1:18443 -servername platform.example.duckdns.org -CAfile "$TMP_CERT_DIR/ca.crt" </dev/null 2>/dev/null | openssl x509 -noout -serial)"
             if [[ -n "$SERIAL_AFTER" && "$SERIAL_AFTER" != "$SERIAL_BEFORE" ]]; then
               rotated=1
               break

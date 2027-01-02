@@ -740,8 +740,24 @@ public sealed class SqlSessionTicketStore : ITicketStore
         }
     }
 
-    public async Task<AuthenticationTicket?> RetrieveAsync(string key)
+    public Task<AuthenticationTicket?> RetrieveAsync(string key) =>
+        RetrieveCoreAsync(key, httpContext: null, CancellationToken.None);
+
+    public Task<AuthenticationTicket?> RetrieveAsync(
+        string key,
+        HttpContext httpContext,
+        CancellationToken cancellationToken)
     {
+        ArgumentNullException.ThrowIfNull(httpContext);
+        return RetrieveCoreAsync(key, httpContext, cancellationToken);
+    }
+
+    private async Task<AuthenticationTicket?> RetrieveCoreAsync(
+        string key,
+        HttpContext? httpContext,
+        CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
         var now = _timeProvider.GetUtcNow();
 
         await using var scope = _scopeFactory.CreateAsyncScope();
@@ -749,7 +765,7 @@ public sealed class SqlSessionTicketStore : ITicketStore
 
         var entity = await db.SessionTickets
             .AsNoTracking()
-            .SingleOrDefaultAsync(t => t.Key == key, CancellationToken.None);
+            .SingleOrDefaultAsync(t => t.Key == key, cancellationToken);
 
         if (entity is null)
         {
@@ -760,6 +776,27 @@ public sealed class SqlSessionTicketStore : ITicketStore
         if (ticket is null || !IdentityPortalClaim.HasExactlyOneRecognizedClaim(ticket.Principal))
         {
             return null;
+        }
+
+        if (httpContext is not null)
+        {
+            var options = httpContext.RequestServices.GetRequiredService<IOptions<PortalOriginsOptions>>().Value;
+            var environment = httpContext.RequestServices.GetRequiredService<IHostEnvironment>();
+            var portalClaim = ticket.Principal.FindFirst(IdentityPortalClaim.ClaimType)?.Value;
+            if (!PortalOriginContract.IsHostForClaim(
+                    httpContext.Request.Host.Host,
+                    portalClaim,
+                    options,
+                    environment.IsDevelopment()))
+            {
+                _logger.LogWarning(
+                    "Audit: SessionPortalHostMismatch UserId={UserId} StoreId={StoreId} PortalClaim={PortalClaim} Host={Host}",
+                    entity.UserId,
+                    entity.StoreId,
+                    portalClaim,
+                    httpContext.Request.Host.Host);
+                return null;
+            }
         }
 
         var validation = ValidateProtectedTicketAndSqlMetadata(entity, ticket);

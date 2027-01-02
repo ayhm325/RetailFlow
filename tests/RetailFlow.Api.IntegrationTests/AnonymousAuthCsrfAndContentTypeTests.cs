@@ -2,6 +2,8 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Text;
 
+using Microsoft.EntityFrameworkCore;
+
 using RetailFlow.Application.Identity;
 using RetailFlow.Domain.Currencies;
 using RetailFlow.Domain.Stores;
@@ -24,11 +26,13 @@ public sealed class AnonymousAuthCsrfAndContentTypeTests : IClassFixture<Catalog
         var suffix = Guid.NewGuid().ToString("N")[..8];
         var store = Store.Create(Guid.NewGuid(), $"CSRF Auth Store {suffix}", $"csrf-auth-{suffix}", StoreType.OnlineOnly, StoreStatus.Active, DateTimeOffset.UtcNow);
         var settings = StoreSettings.Create(Guid.NewGuid(), store, Jod, "Asia/Amman", true, false);
+        var company = MerchantAccount.Create(Guid.NewGuid(), $"CSRF Company {suffix}", DateTimeOffset.UtcNow, slug: $"csrf-co-{suffix}");
 
         await using (var db = _fixture.CreateDbContext())
         {
             db.Stores.Add(store);
             db.StoreSettings.Add(settings);
+            db.MerchantAccounts.Add(company);
             await db.SaveChangesAsync();
         }
 
@@ -103,7 +107,7 @@ public sealed class AnonymousAuthCsrfAndContentTypeTests : IClassFixture<Catalog
                 ($"/api/stores/{store.Slug}/merchant/auth/mfa/enroll/setup", null),
                 ($"/api/stores/{store.Slug}/merchant/auth/mfa/cancel", null),
                 ($"/api/stores/{store.Slug}/merchant/auth/mfa/verify", new { }),
-                ("/api/companies/demo/auth/login", new LoginCommand("nobody@example.com", "Str0ngPassphrase!1")),
+                ($"/api/companies/{company.Slug}/auth/login", new LoginCommand("nobody@example.com", "Str0ngPassphrase!1")),
                 ("/api/platform/auth/login", new LoginCommand("nobody@example.com", "Str0ngPassphrase!1"))
             };
 
@@ -164,6 +168,8 @@ public sealed class AnonymousAuthCsrfAndContentTypeTests : IClassFixture<Catalog
         }
         finally
         {
+            await using var db = _fixture.CreateDbContext();
+            await db.MerchantAccounts.Where(a => a.Id == company.Id).ExecuteDeleteAsync();
             await _fixture.DeleteStoresAsync(store.Id);
         }
     }

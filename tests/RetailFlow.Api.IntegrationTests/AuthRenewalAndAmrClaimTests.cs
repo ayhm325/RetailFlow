@@ -209,7 +209,12 @@ public sealed class AuthRenewalAndAmrClaimTests
             scopeAccessor,
             Options.Create(new PlatformSecurityOptions()),
             TimeProvider.System,
-            NullLogger<RetailFlowCookieEvents>.Instance);
+            NullLogger<RetailFlowCookieEvents>.Instance,
+            Options.Create(new PortalOriginsOptions()),
+            new Microsoft.Extensions.Hosting.Internal.HostingEnvironment
+            {
+                EnvironmentName = Microsoft.Extensions.Hosting.Environments.Development
+            });
 
     private static CookieSlidingExpirationContext CreateSlidingContext(ClaimsPrincipal principal)
     {

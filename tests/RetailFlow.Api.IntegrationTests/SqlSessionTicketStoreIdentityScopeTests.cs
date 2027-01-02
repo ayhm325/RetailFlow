@@ -829,7 +829,7 @@ public sealed class SqlSessionTicketStoreIdentityScopeTests : IClassFixture<Cata
                 Assert.Equal(TimeSpan.FromHours(24) - TimeSpan.FromHours(4), ticketB.AbsoluteExpiresAtUtc - ticketB.ExpiresAtUtc);
             }
 
-            using var meB = await client.GetAsync($"/api/stores/{slug}/auth/me");
+            using var meB = await client.GetAsync($"/api/stores/{slug}/merchant/auth/me");
             Assert.Equal(HttpStatusCode.OK, meB.StatusCode);
             var meJson = await meB.Content.ReadFromJsonAsync<System.Text.Json.JsonElement>();
             Assert.Equal(userB, meJson.GetProperty("userId").GetGuid());

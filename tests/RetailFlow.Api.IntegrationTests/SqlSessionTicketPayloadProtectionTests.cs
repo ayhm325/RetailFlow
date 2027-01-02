@@ -52,7 +52,11 @@ public sealed class SqlSessionTicketPayloadProtectionTests : IClassFixture<Catal
                 {
                     var values = new Dictionary<string, string?>
                     {
-                        ["AllowedHosts"] = "retail.example.com",
+                        ["AllowedHosts"] = "platform.example.com;company.example.com;merchant.example.com;storefront.example.com",
+                        ["PortalOrigins:Platform"] = "platform.example.com",
+                        ["PortalOrigins:Company"] = "company.example.com",
+                        ["PortalOrigins:Merchant"] = "merchant.example.com",
+                        ["PortalOrigins:Storefront"] = "storefront.example.com",
                         ["RETAILFLOW_CONNECTION"] = _fixture.ConnectionString,
                         ["ConnectionStrings:RetailFlow"] = _fixture.ConnectionString,
                         ["Email:RequireConfiguredInProduction"] = "false",
@@ -179,7 +183,9 @@ public sealed class SqlSessionTicketPayloadProtectionTests : IClassFixture<Catal
         var scope = rootServices.CreateScope();
         scope.ServiceProvider.GetRequiredService<IIdentityLookupScopeAccessor>()
             .SetCurrent(IdentityLookupScope.ForStore(storeId));
-        return new DefaultHttpContext { RequestServices = scope.ServiceProvider };
+        var context = new DefaultHttpContext { RequestServices = scope.ServiceProvider };
+        context.Request.Host = new HostString("storefront.example.com");
+        return context;
     }
 
     [Fact]
@@ -198,6 +204,12 @@ public sealed class SqlSessionTicketPayloadProtectionTests : IClassFixture<Catal
             var httpCtx = CreateScopedHttpContext(factory.Services, storeId);
             var key = await ticketStore.StoreAsync(ticket, httpCtx, CancellationToken.None);
             Assert.False(string.IsNullOrWhiteSpace(key));
+
+            var retrievedWithHttpContext = await ticketStore.RetrieveAsync(key, httpCtx, CancellationToken.None);
+            Assert.NotNull(retrievedWithHttpContext);
+            var wrongPortalCtx = CreateScopedHttpContext(factory.Services, storeId);
+            wrongPortalCtx.Request.Host = new HostString("merchant.example.com");
+            Assert.Null(await ticketStore.RetrieveAsync(key, wrongPortalCtx, CancellationToken.None));
 
             var retrieved = await ticketStore.RetrieveAsync(key);
             Assert.NotNull(retrieved);
@@ -298,7 +310,7 @@ public sealed class SqlSessionTicketPayloadProtectionTests : IClassFixture<Catal
             // Test 13: Browser Cookie is Data-Protected and NOT equal to SessionTickets.Key
             using var client = factory.CreateClient(new WebApplicationFactoryClientOptions
             {
-                BaseAddress = new Uri("https://retail.example.com"),
+                BaseAddress = new Uri("https://storefront.example.com"),
                 HandleCookies = true,
                 AllowAutoRedirect = false
             });

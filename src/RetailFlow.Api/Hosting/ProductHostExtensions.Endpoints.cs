@@ -1,6 +1,7 @@
 using Microsoft.AspNetCore.Diagnostics.HealthChecks;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
 using Microsoft.Net.Http.Headers;
+using RetailFlow.Api.Auth;
 using RetailFlow.Api.Catalog;
 using RetailFlow.Infrastructure.Identity;
 
