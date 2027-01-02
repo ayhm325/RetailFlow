@@ -3,6 +3,8 @@ using System.Security.Claims;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.Extensions.Options;
 
+using RetailFlow.Domain.Identity;
+
 namespace RetailFlow.Infrastructure.Identity;
 
 /// <summary>
@@ -33,6 +35,17 @@ public sealed class RetailFlowClaimsPrincipalFactory
         {
             identity.RemoveClaim(existingName);
         }
+
+        // The portal discriminator is generated from persisted IdentityCategory, never from request data.
+        foreach (var existingPortalClaim in identity.FindAll(IdentityPortalClaim.ClaimType).ToArray())
+        {
+            identity.RemoveClaim(existingPortalClaim);
+        }
+        foreach (var legacyPortalClaim in identity.FindAll("portal").ToArray())
+        {
+            identity.RemoveClaim(legacyPortalClaim);
+        }
+        identity.AddClaim(new Claim(IdentityPortalClaim.ClaimType, IdentityPortalClaim.For(user.IdentityCategory)));
 
         identity.AddClaim(new Claim(ClaimTypes.Name, user.DisplayName));
 
