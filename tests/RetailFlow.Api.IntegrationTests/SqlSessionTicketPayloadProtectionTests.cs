@@ -163,6 +163,7 @@ public sealed class SqlSessionTicketPayloadProtectionTests : IClassFixture<Catal
             new Claim(ClaimTypes.Name, "SEC06 User"),
             new Claim(ClaimTypes.Role, nameof(AppRole.Customer)),
             new Claim("store_id", storeId.ToString()),
+            new Claim("rf:portal", "storefront"),
             new Claim("mfa_enrolled", "true"),
             new Claim("amr", "mfa"),
             new Claim("AspNet.Identity.SecurityStamp", stamp)

@@ -78,7 +78,7 @@ public static class PortalOriginContract
 
         foreach (var candidate in Enum.GetValues<PortalKind>())
         {
-            if (string.Equals(host.TrimEnd('.'), options.GetHost(candidate), StringComparison.OrdinalIgnoreCase))
+            if (string.Equals(host, options.GetHost(candidate), StringComparison.OrdinalIgnoreCase))
             {
                 kind = candidate;
                 return true;
@@ -112,7 +112,7 @@ public static class PortalOriginContract
         var host = value.Trim();
         return host.Length <= 253 &&
                host.Contains('.') &&
-               !host.EndsWith('.', StringComparison.Ordinal) &&
+               !host.EndsWith('.') &&
                !host.Contains(':') &&
                !host.Contains('/') &&
                !host.Contains('*') &&
