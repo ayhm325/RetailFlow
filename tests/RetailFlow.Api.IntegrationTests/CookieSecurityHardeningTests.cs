@@ -4,6 +4,7 @@ using System.Text;
 
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Hosting;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc.Testing;
@@ -29,7 +30,7 @@ public sealed class CookieSecurityHardeningTests : IClassFixture<CatalogSqlTestF
         _fixture = fixture;
     }
 
-    private WebApplicationFactory<Program> CreateCustomFactory()
+    private WebApplicationFactory<Program> CreateCustomFactory(bool configurePortalOrigins = false)
     {
         return new WebApplicationFactory<Program>()
             .WithWebHostBuilder(builder =>
@@ -39,13 +40,22 @@ public sealed class CookieSecurityHardeningTests : IClassFixture<CatalogSqlTestF
                 {
                     var values = new Dictionary<string, string?>
                     {
-                        ["AllowedHosts"] = "localhost",
+                        ["AllowedHosts"] = configurePortalOrigins
+                            ? "platform.retailflow.test;company.retailflow.test;merchant.retailflow.test;storefront.retailflow.test"
+                            : "localhost",
                         ["RETAILFLOW_CONNECTION"] = _fixture.ConnectionString,
                         ["ConnectionStrings:RetailFlow"] = _fixture.ConnectionString,
                         ["PlatformSecurity:RequireAdminMfa"] = "false",
                         ["Email:RequireConfiguredInProduction"] = "false"
                     };
                     TestDataProtectionCertHelper.ApplyTestCertificate(values);
+                    if (configurePortalOrigins)
+                    {
+                        values["PortalOrigins:Platform"] = "platform.retailflow.test";
+                        values["PortalOrigins:Company"] = "company.retailflow.test";
+                        values["PortalOrigins:Merchant"] = "merchant.retailflow.test";
+                        values["PortalOrigins:Storefront"] = "storefront.retailflow.test";
+                    }
                     config.AddInMemoryCollection(values);
                 });
             });
@@ -261,6 +271,92 @@ public sealed class CookieSecurityHardeningTests : IClassFixture<CatalogSqlTestF
             replayReq.Headers.Add("Cookie", cookiePair);
             using var replayResp = await replayClient.SendAsync(replayReq);
             Assert.Equal(HttpStatusCode.Unauthorized, replayResp.StatusCode);
+        }
+        finally
+        {
+            await _fixture.DeleteStoresAsync(store.Id);
+        }
+    }
+
+    [Fact]
+    public async Task PortalSession_RejectsCopiedCookieOnSiblingPortalAndInvalidatesAfterIdentityCategoryChange()
+    {
+        var suffix = Guid.NewGuid().ToString("N")[..8];
+        var store = Store.Create(Guid.NewGuid(), "Portal Boundary", $"portal-boundary-{suffix}", StoreType.OnlineOnly, StoreStatus.Active, DateTimeOffset.UtcNow);
+        var settings = StoreSettings.Create(Guid.NewGuid(), store, Jod, "Asia/Amman", true, false);
+
+        await using (var db = _fixture.CreateDbContext())
+        {
+            db.Stores.Add(store);
+            db.StoreSettings.Add(settings);
+            await db.SaveChangesAsync();
+        }
+
+        try
+        {
+            await using var factory = CreateCustomFactory(configurePortalOrigins: true);
+            using var storefrontClient = factory.CreateClient(new WebApplicationFactoryClientOptions
+            {
+                BaseAddress = new Uri("https://storefront.retailflow.test"),
+                AllowAutoRedirect = false
+            });
+
+            var email = $"portal-customer-{suffix}@retailflow.test";
+            const string password = "Portal-Boundary-Passphrase-2027!";
+            using var register = await storefrontClient.PostAsJsonAsync(
+                $"/api/stores/{store.Slug}/auth/register",
+                new RegisterCustomerCommand(email, "Portal Boundary Customer", password));
+            Assert.Equal(HttpStatusCode.OK, register.StatusCode);
+
+            await TestAuthRegistrationHelper.ConfirmEmailByAddressAsync(factory.Services, store.Id, email);
+
+            using var login = await storefrontClient.PostAsJsonAsync(
+                $"/api/stores/{store.Slug}/auth/login",
+                new LoginCommand(email, password));
+            Assert.Equal(HttpStatusCode.OK, login.StatusCode);
+
+            var cookieHeader = GetSessionSetCookieHeader(login);
+            var cookiePair = cookieHeader.Split(';', 2)[0];
+
+            // The current portal and category combination is valid.
+            using var ownPortal = await storefrontClient.GetAsync($"/api/stores/{store.Slug}/auth/me");
+            Assert.Equal(HttpStatusCode.OK, ownPortal.StatusCode);
+
+            // Simulate an attacker manually copying the host-only cookie to the Merchant portal.
+            using var merchantClient = factory.CreateClient(new WebApplicationFactoryClientOptions
+            {
+                BaseAddress = new Uri("https://merchant.retailflow.test"),
+                AllowAutoRedirect = false
+            });
+            using var copiedCookieRequest = new HttpRequestMessage(
+                HttpMethod.Get,
+                $"/api/stores/{store.Slug}/merchant/overview/summary");
+            copiedCookieRequest.Headers.Add("Cookie", cookiePair);
+            using var copiedCookieResponse = await merchantClient.SendAsync(copiedCookieRequest);
+            Assert.Equal(HttpStatusCode.Unauthorized, copiedCookieResponse.StatusCode);
+
+            Guid userId;
+            await using (var db = _fixture.CreateDbContext())
+            {
+                userId = await db.Users
+                    .Where(user => user.NormalizedEmail == email.ToUpperInvariant())
+                    .Select(user => user.Id)
+                    .SingleAsync();
+
+                // Changing the persisted category must invalidate all old sessions carrying storefront.
+                await db.Users
+                    .Where(user => user.Id == userId)
+                    .ExecuteUpdateAsync(setters => setters.SetProperty(
+                        user => user.IdentityCategory,
+                        IdentityCategory.StoreManager));
+            }
+
+            using var staleCookieRequest = new HttpRequestMessage(
+                HttpMethod.Get,
+                $"/api/stores/{store.Slug}/auth/me");
+            staleCookieRequest.Headers.Add("Cookie", cookiePair);
+            using var staleCookieResponse = await storefrontClient.SendAsync(staleCookieRequest);
+            Assert.Equal(HttpStatusCode.Unauthorized, staleCookieResponse.StatusCode);
         }
         finally
         {
