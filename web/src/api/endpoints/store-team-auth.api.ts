@@ -1,5 +1,13 @@
 import { apiRequest } from '../client';
-import type { AcceptMerchantInvitationCommand, AuthenticatedUserDto, MfaChallengeType, StoreLoginResult } from '../contracts';
+import type {
+  AcceptMerchantInvitationCommand,
+  AuthenticatedUserDto,
+  MfaChallengeStatusDto,
+  MfaChallengeType,
+  MfaEnrollmentCompletionDto,
+  StoreLoginResult,
+  TwoFactorSetupDto,
+} from '../contracts';
 import { enc, normalizeAuthenticatedUser, type RawAuthenticatedUser } from './shared';
 
 interface RawStoreTeamLoginChallengeResponse {
@@ -51,4 +59,65 @@ export const storeTeamAuthApi = {
         body: payload,
       }
     ).then(normalizeAuthenticatedUser),
+
+  me: (slug: string, signal?: AbortSignal) =>
+    apiRequest<RawAuthenticatedUser>(`/api/stores/${enc(slug)}/merchant/auth/me`, {
+      signal,
+      notifyOn401: false,
+    }).then(normalizeAuthenticatedUser),
+
+  logout: (slug: string) =>
+    apiRequest<void>(`/api/stores/${enc(slug)}/merchant/auth/logout`, { method: 'POST' }),
+
+  changePassword: (slug: string, payload: { currentPassword: string; newPassword: string }) =>
+    apiRequest<void>(`/api/stores/${enc(slug)}/merchant/auth/change-password`, {
+      method: 'POST',
+      body: payload,
+    }),
+
+  getSessions: (slug: string, signal?: AbortSignal) =>
+    apiRequest<Array<{
+      sessionId: string;
+      storeId: string | null;
+      createdAtUtc: string;
+      lastSeenAtUtc: string;
+      expiresAtUtc: string;
+    }>>(`/api/stores/${enc(slug)}/merchant/auth/sessions`, { signal }),
+
+  revokeAllSessions: (slug: string) =>
+    apiRequest<{ revokedCount: number }>(`/api/stores/${enc(slug)}/merchant/auth/sessions/revoke-all`, {
+      method: 'POST',
+    }),
+
+  getMfaChallenge: (slug: string, signal?: AbortSignal) =>
+    apiRequest<MfaChallengeStatusDto>(`/api/stores/${enc(slug)}/merchant/auth/mfa/challenge`, {
+      signal,
+      notifyOn401: false,
+    }),
+
+  beginMfaEnrollmentSetup: (slug: string) =>
+    apiRequest<TwoFactorSetupDto>(`/api/stores/${enc(slug)}/merchant/auth/mfa/enroll/setup`, {
+      method: 'POST',
+    }),
+
+  completeMfaEnrollment: (slug: string, code: string): Promise<MfaEnrollmentCompletionDto> =>
+    apiRequest<{ user: RawAuthenticatedUser; recoveryCodes: string[] }>(
+      `/api/stores/${enc(slug)}/merchant/auth/mfa/enroll/verify`,
+      { method: 'POST', body: { code } }
+    ).then(raw => ({
+      user: normalizeAuthenticatedUser(raw.user),
+      recoveryCodes: raw.recoveryCodes,
+    })),
+
+  verifyMfaChallenge: (
+    slug: string,
+    payload: { twoFactorCode?: string; recoveryCode?: string }
+  ): Promise<AuthenticatedUserDto> =>
+    apiRequest<RawAuthenticatedUser>(`/api/stores/${enc(slug)}/merchant/auth/mfa/verify`, {
+      method: 'POST',
+      body: payload,
+    }).then(normalizeAuthenticatedUser),
+
+  cancelMfaChallenge: (slug: string) =>
+    apiRequest<void>(`/api/stores/${enc(slug)}/merchant/auth/mfa/cancel`, { method: 'POST' }),
 };

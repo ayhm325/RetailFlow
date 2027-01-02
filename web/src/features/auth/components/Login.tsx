@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { ApiError } from '@/api/client';
 import { getUserFacingErrorMessage } from '@/api/error-messages';
-import { AppRole, type AuthenticatedUserDto, type MfaChallengeType } from '@/api/contracts';
+import type { AuthenticatedUserDto, MfaChallengeType } from '@/api/contracts';
 import { storeAuthApi, storeTeamAuthApi } from '@/api/endpoints';
 import { ApiErrorBanner } from '@/components/shared/ApiErrorBanner';
 import { Button } from '@/components/ui/button';
@@ -50,7 +50,11 @@ export function Login({
   const { isAr } = useAppPreferences();
   usePlatformConsoleTheme();
   const [mode, setMode] = useState<'login' | 'register'>('login');
-  const [accountType, setAccountType] = useState<'customer' | 'team'>('customer');
+  const [accountType, setAccountType] = useState<'customer' | 'team'>(() =>
+    window.location.hostname.trim().toLowerCase().replace(/\.$/, '').split('.', 1)[0] === 'merchant'
+      ? 'team'
+      : 'customer'
+  );
   const [loginEmail, setLoginEmail] = useState('');
   const [loginPassword, setLoginPassword] = useState('');
   const [twoFactorCode, setTwoFactorCode] = useState('');
@@ -159,7 +163,7 @@ export function Login({
 
       onAuthenticated(result.user);
       onNavigate(
-        result.user.role === AppRole.MerchantOwner
+        accountType === 'team'
           ? `/s/${encodeURIComponent(slug)}/merchant/overview`
           : `/s/${encodeURIComponent(slug)}`
       );
@@ -249,6 +253,7 @@ export function Login({
     return (
       <MerchantMfaFlow
         slug={slug}
+        portalKind={accountType === 'team' ? 'merchant' : 'storefront'}
         challengeType={effectiveChallengeType}
         isAr={isAr}
         onCompleted={user => {
