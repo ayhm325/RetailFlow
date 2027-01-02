@@ -975,10 +975,9 @@ public sealed class F01b09InvitationAndTeamModelTests
 
         var dp = DataProtectionProvider.Create("RetailFlow.PortalF03Toctou");
         var l3Resource = AppLockResourceFactory.MerchantAccountMembership(smMam.Id);
-        var l3WaitReached = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var l3LockAttempted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
 
-        // Hold Exclusive L3 lock on an external connection so CreateAsync reads Member pre-lock,
-        // then blocks at L3 Shared acquisition.
+        // Hold Exclusive L3 lock on an external connection and explicitly assert sp_getapplock @ReturnCode >= 0.
         await using var lockConn = new Microsoft.Data.SqlClient.SqlConnection(testDb.TargetConnectionString);
         await lockConn.OpenAsync();
         await using var lockTx = (Microsoft.Data.SqlClient.SqlTransaction)await lockConn.BeginTransactionAsync(System.Data.IsolationLevel.ReadCommitted);
@@ -991,17 +990,18 @@ public sealed class F01b09InvitationAndTeamModelTests
             lockCmd.Parameters.AddWithValue("@LockMode", "Exclusive");
             lockCmd.Parameters.AddWithValue("@LockOwner", "Transaction");
             lockCmd.Parameters.AddWithValue("@LockTimeout", 5000);
+            var returnCodeParam = new Microsoft.Data.SqlClient.SqlParameter("@ReturnCode", System.Data.SqlDbType.Int)
+            {
+                Direction = System.Data.ParameterDirection.ReturnValue
+            };
+            lockCmd.Parameters.Add(returnCodeParam);
             await lockCmd.ExecuteNonQueryAsync();
+            var returnCode = Convert.ToInt32(returnCodeParam.Value);
+            Assert.True(returnCode >= 0, $"External sp_getapplock failed with return code {returnCode}.");
         }
 
-        var preLockReadDone = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        var roleUpdated = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        var l3Interceptor = new PreLockReadPauseInterceptor(preLockReadDone, roleUpdated);
-        await using var createDb = new RetailFlowDbContext(
-            new DbContextOptionsBuilder<RetailFlowDbContext>()
-                .UseSqlServer(testDb.TargetConnectionString)
-                .AddInterceptors(l3Interceptor)
-                .Options);
+        using var appLockObserver = new L3AppLockAttemptObserver(l3Resource, l3LockAttempted);
+        await using var createDb = CreateDbContext(testDb.TargetConnectionString);
         var svc = new MerchantAccountInvitationService(createDb, dp, TimeProvider.System);
 
         var createTask = svc.CreateAsync(
@@ -1015,12 +1015,11 @@ public sealed class F01b09InvitationAndTeamModelTests
                 StoreMembershipRole.StoreStaff),
             CancellationToken.None);
 
-        // Wait until CreateAsync has completed the pre-lock MerchantAccountMemberships read (saw Member),
-        // then pause it before acquiring L3 Shared.
-        await preLockReadDone.Task.WaitAsync(TimeSpan.FromSeconds(15));
+        // Wait until CreateAsync has passed pre-lock eligibility (saw Member) and is executing sys.sp_getapplock for L3.
+        await l3LockAttempted.Task.WaitAsync(TimeSpan.FromSeconds(15));
 
         // Mutate MerchantAccountMembership.Role from Member -> Admin under the external Exclusive L3 lock,
-        // keeping StoreMembership(StoreManager) Active, then commit to release L3 Exclusive and resume CreateAsync.
+        // keeping StoreMembership(StoreManager) Active, then commit to release L3 Exclusive so CreateAsync acquires L3 Shared.
         await using (var updateCmd = lockConn.CreateCommand())
         {
             updateCmd.Transaction = lockTx;
@@ -1031,7 +1030,6 @@ public sealed class F01b09InvitationAndTeamModelTests
             Assert.Equal(1, rows);
         }
         await lockTx.CommitAsync();
-        roleUpdated.TrySetResult();
 
         var result = await createTask;
         Assert.False(result.Succeeded);
@@ -1042,27 +1040,65 @@ public sealed class F01b09InvitationAndTeamModelTests
         Assert.Equal(0, await verifyDb.EmailOutboxMessages.AsNoTracking().CountAsync());
     }
 
-    private sealed class PreLockReadPauseInterceptor(
-        TaskCompletionSource preLockReadDone,
-        TaskCompletionSource roleUpdated)
-        : Microsoft.EntityFrameworkCore.Diagnostics.DbCommandInterceptor
+    private sealed class L3AppLockAttemptObserver :
+        IObserver<System.Diagnostics.DiagnosticListener>,
+        IObserver<KeyValuePair<string, object?>>,
+        IDisposable
     {
-        private int _pausedOnce;
+        private readonly string _l3Resource;
+        private readonly TaskCompletionSource _signaled;
+        private readonly IDisposable _allListenersSub;
+        private readonly List<IDisposable> _sqlSubs = [];
 
-        public override async ValueTask<System.Data.Common.DbDataReader> ReaderExecutedAsync(
-            System.Data.Common.DbCommand command,
-            Microsoft.EntityFrameworkCore.Diagnostics.CommandExecutedEventData eventData,
-            System.Data.Common.DbDataReader result,
-            CancellationToken cancellationToken = default)
+        public L3AppLockAttemptObserver(string l3Resource, TaskCompletionSource signaled)
         {
-            if (command.CommandText.Contains("[MerchantAccountMemberships]", StringComparison.OrdinalIgnoreCase) &&
-                Interlocked.CompareExchange(ref _pausedOnce, 1, 0) == 0)
+            _l3Resource = l3Resource;
+            _signaled = signaled;
+            _allListenersSub = System.Diagnostics.DiagnosticListener.AllListeners.Subscribe(this);
+        }
+
+        public void OnNext(System.Diagnostics.DiagnosticListener listener)
+        {
+            if (listener.Name == "SqlClientDiagnosticListener")
             {
-                preLockReadDone.TrySetResult();
-                await roleUpdated.Task.WaitAsync(TimeSpan.FromSeconds(15), cancellationToken);
+                _sqlSubs.Add(listener.Subscribe(this));
+            }
+        }
+
+        public void OnNext(KeyValuePair<string, object?> evt)
+        {
+            if (evt.Key != "Microsoft.Data.SqlClient.WriteCommandBefore" || evt.Value is null)
+            {
+                return;
             }
 
-            return await base.ReaderExecutedAsync(command, eventData, result, cancellationToken);
+            var cmdProp = evt.Value.GetType().GetProperty("Command");
+            if (cmdProp?.GetValue(evt.Value) is not System.Data.Common.DbCommand cmd ||
+                !cmd.CommandText.Contains("sp_getapplock", StringComparison.OrdinalIgnoreCase))
+            {
+                return;
+            }
+
+            foreach (System.Data.Common.DbParameter p in cmd.Parameters)
+            {
+                if (string.Equals(p.Value as string, _l3Resource, StringComparison.Ordinal))
+                {
+                    _signaled.TrySetResult();
+                    break;
+                }
+            }
+        }
+
+        public void OnError(Exception error) { }
+        public void OnCompleted() { }
+
+        public void Dispose()
+        {
+            _allListenersSub.Dispose();
+            foreach (var sub in _sqlSubs)
+            {
+                sub.Dispose();
+            }
         }
     }
 
