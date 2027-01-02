@@ -24,7 +24,7 @@ public sealed class PlatformMerchantAccountService : IPlatformMerchantAccountSer
     private readonly IPlatformAuditLogService _auditLogService;
     private readonly IMerchantMembershipSystemProvisioning _membershipProvisioning;
     private readonly TimeProvider _timeProvider;
-    private readonly ICurrentActorAccessor? _currentActorAccessor;
+    private readonly ICurrentActorAccessor _currentActorAccessor;
     private readonly IDataProtectionProvider? _dataProtectionProvider;
     private readonly IAuthService? _authService;
 
@@ -33,10 +33,16 @@ public sealed class PlatformMerchantAccountService : IPlatformMerchantAccountSer
         IPlatformAuditLogService auditLogService,
         IMerchantMembershipService merchantMembershipService,
         TimeProvider timeProvider,
-        ICurrentActorAccessor? currentActorAccessor = null,
+        ICurrentActorAccessor currentActorAccessor,
         IDataProtectionProvider? dataProtectionProvider = null,
         IAuthService? authService = null)
     {
+        ArgumentNullException.ThrowIfNull(dbContext);
+        ArgumentNullException.ThrowIfNull(auditLogService);
+        ArgumentNullException.ThrowIfNull(merchantMembershipService);
+        ArgumentNullException.ThrowIfNull(timeProvider);
+        ArgumentNullException.ThrowIfNull(currentActorAccessor);
+
         _dbContext = dbContext;
         _auditLogService = auditLogService;
         _membershipProvisioning = merchantMembershipService as IMerchantMembershipSystemProvisioning
@@ -45,6 +51,28 @@ public sealed class PlatformMerchantAccountService : IPlatformMerchantAccountSer
         _currentActorAccessor = currentActorAccessor;
         _dataProtectionProvider = dataProtectionProvider;
         _authService = authService;
+    }
+
+    private async Task<Guid> RequireActivePlatformAdminAsync(CancellationToken cancellationToken)
+    {
+        var (actorId, actorError) = MerchantGovernanceAuthorization.ResolvePlatformAdminActor(
+            _currentActorAccessor,
+            claimedActorUserId: null);
+        if (actorError.HasValue || !actorId.HasValue)
+        {
+            throw new UnauthorizedAccessException(
+                actorError?.ErrorMessage ?? "An authenticated PlatformAdmin actor is required.");
+        }
+
+        if (!await MerchantGovernanceAuthorization.IsActivePlatformAdminAsync(
+                _dbContext,
+                actorId.Value,
+                cancellationToken))
+        {
+            throw new UnauthorizedAccessException("An active PlatformAdmin actor is required.");
+        }
+
+        return actorId.Value;
     }
 
     private async Task<PlatformMerchantAccountOperationResult<PlatformMerchantAccountDetailDto>?> EnsureFreshPlatformMfaAsync(
@@ -88,19 +116,8 @@ public sealed class PlatformMerchantAccountService : IPlatformMerchantAccountSer
     public async Task<IReadOnlyList<PlatformMerchantAccountSummaryDto>> ListAsync(
         CancellationToken cancellationToken)
     {
-        // F05: Enforce trusted PlatformAdmin actor at service layer when an actor accessor is wired.
-        if (_currentActorAccessor is not null)
-        {
-            var (actorId, actorError) = MerchantGovernanceAuthorization.ResolvePlatformAdminActor(
-                _currentActorAccessor,
-                claimedActorUserId: null);
-            if (actorError.HasValue || !actorId.HasValue ||
-                !await MerchantGovernanceAuthorization.IsActivePlatformAdminAsync(_dbContext, actorId.Value, cancellationToken))
-            {
-                throw new UnauthorizedAccessException(
-                    actorError?.ErrorMessage ?? "An active PlatformAdmin actor is required.");
-            }
-        }
+        // F05: Fail-closed trusted PlatformAdmin actor enforcement before any company/store data read.
+        await RequireActivePlatformAdminAsync(cancellationToken);
 
         var accounts = await _dbContext.MerchantAccounts
             .AsNoTracking()
@@ -151,19 +168,8 @@ public sealed class PlatformMerchantAccountService : IPlatformMerchantAccountSer
         Guid merchantAccountId,
         CancellationToken cancellationToken)
     {
-        // F05: Enforce trusted PlatformAdmin actor at service layer when an actor accessor is wired.
-        if (_currentActorAccessor is not null)
-        {
-            var (actorId, actorError) = MerchantGovernanceAuthorization.ResolvePlatformAdminActor(
-                _currentActorAccessor,
-                claimedActorUserId: null);
-            if (actorError.HasValue || !actorId.HasValue ||
-                !await MerchantGovernanceAuthorization.IsActivePlatformAdminAsync(_dbContext, actorId.Value, cancellationToken))
-            {
-                throw new UnauthorizedAccessException(
-                    actorError?.ErrorMessage ?? "An active PlatformAdmin actor is required.");
-            }
-        }
+        // F05: Fail-closed trusted PlatformAdmin actor enforcement before any company/store data read.
+        await RequireActivePlatformAdminAsync(cancellationToken);
 
         if (merchantAccountId == Guid.Empty)
         {

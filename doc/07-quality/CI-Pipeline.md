@@ -1,6 +1,6 @@
 # GitHub Actions CI & Supply Chain Security Pipelines
 
-**آخر تحديث لمراجعة ملفات Workflow:** `2026-12-22` | **المرجع:** `main` @ `ce338fb0049fae4b23415cc2e7b98248319735b8`
+**آخر تحديث لمراجعة ملفات Workflow:** `2027-01-02` | **المرجع:** `main` @ `2955cbdf550712100c9da11ce44564d204c786b0`
 
 > تمت مراجعة ملفات Workflow على SHA الحالي فقط. هذا التحديث لا يشغل GitHub Actions ولا يثبت نجاح CI على هذا SHA؛ استخدم run ID وhead SHA من صفحة Actions عند إغلاق أي بوابة.
 
@@ -23,7 +23,7 @@
 ```mermaid
 flowchart LR
     T["Trigger: push (main, feature/**, fix/**, security/**), PR (**), workflow_dispatch"] --> CI_Build["ci.yml: build-and-test"]
-    T --> CI_Shards["ci.yml: integration-shards (matrix 1..3)"]
+    T --> CI_Shards["ci.yml: integration-shards (matrix 1..8)"]
     T --> CI_Redis["ci.yml: redis-integration (Redis 8 TLS)"]
     T --> FE_QG["ci.yml: frontend-quality-gates"]
     FE_QG --> FE_E2E["ci.yml: frontend-e2e (Playwright matrix 1..3)"]
@@ -46,12 +46,12 @@ flowchart LR
 4. `dotnet restore RetailFlow.slnx --locked-mode` ثم `dotnet build RetailFlow.slnx --configuration Release --no-restore`.
 5. فحص ثغرات NuGet عبر `dotnet list RetailFlow.slnx package --vulnerable --include-transitive --format json` (يجب أن يعيد `0` ثغرات).
 6. بناء حلول التجارب (`IdentitySpike`, `SessionTransportSpike`, `SessionTransportSpike.Playwright`) وتطبيق EF Core migrations (`dotnet-ef database update`) على SQL Server.
-7. تثبيت Playwright Chromium وتشغيل `RetailFlow.Domain.UnitTests` (`59/59`).
-8. التحقق عبر **Coverage Guard** (`--list-tests` مع `scripts/ci-shard-filters.sh`) من تطابق اتحاد الشرائح الثلاث (`545` اختبار تكامل) مع القائمة الكاملة دون تكرار أو نقص.
+7. تثبيت Playwright Chromium وتشغيل `RetailFlow.Domain.UnitTests` (`138/138` على `main` @ `2955cbd`).
+8. التحقق عبر **Coverage Guard** (`--list-tests` مع `scripts/ci-shard-filters.sh`) من تطابق اتحاد الشرائح الثماني (`1..8`) مع القائمة الكاملة دون تكرار أو نقص.
 9. تشغيل اختبارات `IdentitySpike` و`SessionTransportSpike` و`SessionTransportSpike.PlaywrightTests`، ورفع `ci-test-diagnostics`.
 
-### ب. `integration-shards` (Matrix `[1, 2, 3]` على 3 Runners منفصلة)
-- كل Shard (`1`, `2`, `3`) يعمل على Runner مستقل وحاوية SQL Server 2022 مستقلة لمنع اختناق الموارد.
+### ب. `integration-shards` (Matrix `[1..8]` على 8 Runners منفصلة)
+- كل Shard (`1..8`) يعمل على Runner مستقل وحاوية SQL Server 2022 مستقلة لمنع اختناق الموارد.
 - ينفذ `dotnet test tests/RetailFlow.Api.IntegrationTests/RetailFlow.Api.IntegrationTests.csproj --configuration Release --no-build --blame-hang-timeout 60s --filter "$FILTER" -- xUnit.ParallelizeTestCollections=false`.
 - يرفع diagnostics خاصة بكل Shard عند `always()` (`ci-integration-shard-<n>-diagnostics`).
 

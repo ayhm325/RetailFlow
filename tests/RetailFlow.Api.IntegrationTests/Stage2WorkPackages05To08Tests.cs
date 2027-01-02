@@ -193,12 +193,16 @@ public sealed class Stage2WorkPackages05To08Tests
         var (accountId, storeId) = await SeedAccountAndStoreAsync(db, "wp0205-revoke");
         var ownerId = await SeedUserAsync(db, storeId, "owner@revoke.test", IdentityCategory.StoreManager);
         var adminId = await SeedUserAsync(db, storeId, "admin@revoke.test", IdentityCategory.StoreManager);
-        var inviteeId = await SeedUserAsync(db, storeId, "invitee@revoke.test", IdentityCategory.StoreStaff);
+        var inviteeId = await SeedUserAsync(db, storeId, "invitee@revoke.test", IdentityCategory.Customer);
         var now = DateTimeOffset.UtcNow;
 
         var ownerMem = MerchantAccountMembership.CreateInitialFoundingOwner(Guid.NewGuid(), accountId, ownerId, now);
-        var adminMem = MerchantAccountMembership.Create(Guid.NewGuid(), accountId, adminId, MerchantAccountMembershipRole.Admin, now);
+        var adminMem = MerchantAccountMembership.Create(Guid.NewGuid(), accountId, adminId, MerchantAccountMembershipRole.Member, now);
         db.MerchantAccountMemberships.AddRange(ownerMem, adminMem);
+        await db.SaveChangesAsync();
+
+        var adminStoreSm = StoreMembership.Create(Guid.NewGuid(), accountId, storeId, adminMem.Id, StoreMembershipRole.StoreManager, now);
+        db.StoreMemberships.Add(adminStoreSm);
         await db.SaveChangesAsync();
 
         // Phase 2.3: Owner invitations require an explicit Founding Owner designation.
@@ -213,10 +217,12 @@ public sealed class Stage2WorkPackages05To08Tests
             adminId,
             new CreateMerchantAccountInvitationRequest(
                 "invitee@revoke.test",
-                MerchantInvitationScope.Account,
-                MerchantAccountMembershipRole.Member),
+                MerchantInvitationScope.Store,
+                MerchantAccountMembershipRole.Member,
+                storeId,
+                StoreMembershipRole.StoreStaff),
             CancellationToken.None);
-        Assert.True(created.Succeeded);
+        Assert.True(created.Succeeded, $"{created.ErrorCode}: {created.ErrorMessage}");
 
         var memSvc = new MerchantMembershipService(db, TimeProvider.System, TestCurrentActorAccessor.ForUser(ownerId));
         var revoked = await memSvc.RevokeAsync(adminMem.Id, ownerId, "RemovedAdmin", CancellationToken.None);

@@ -90,7 +90,7 @@ public sealed class PlatformMerchantAccountGovernanceTests
 
     private static PlatformMerchantAccountService CreateService(
         RetailFlowDbContext db,
-        ICurrentActorAccessor? actorAccessor,
+        ICurrentActorAccessor actorAccessor,
         RecordingAuditLogService audit,
         IAuthService? authService = null) =>
         new(

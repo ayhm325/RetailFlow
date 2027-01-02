@@ -290,6 +290,7 @@ internal static class MerchantGovernanceAuthorization
             where u.Id == actorUserId
                   && u.IsActive
                   && u.StoreId == null
+                  && u.IdentityCategory == IdentityCategory.PlatformAdmin
                   && r.NormalizedName == IdentityRoleNames.PlatformAdmin.ToUpperInvariant()
             select u.Id)
             .AnyAsync(cancellationToken);

@@ -110,3 +110,9 @@ Related governance records:
   - OWASP Authorization Cheat Sheet: https://cheatsheetseries.owasp.org/cheatsheets/Authorization_Cheat_Sheet.html
   - OWASP Authorization Patterns Cheat Sheet: https://cheatsheetseries.owasp.org/cheatsheets/Authorization_Patterns_Cheat_Sheet.html
   - OWASP ASVS 5.0 V8 Authorization: https://github.com/OWASP/ASVS/blob/master/5.0/en/0x17-V8-Authorization.md
+
+## `S2-AUTHZ-F01` Phase 2 Addendum (`2027-01-02`, Local Verification)
+
+- **Scope (`Implementation Completed Locally — Pending Independent Review & Full CI`):** `PORTAL-F05` remediated locally in `PlatformMerchantAccountService` (`src/RetailFlow.Infrastructure/Stores/PlatformMerchantAccountService.cs`) by making `ICurrentActorAccessor` non-nullable/required in the constructor (`ArgumentNullException.ThrowIfNull`) and enforcing `RequireActivePlatformAdminAsync` in `ListAsync` and `GetByIdAsync` before any `MerchantAccounts` or `Stores` database read, and added `u.IdentityCategory == IdentityCategory.PlatformAdmin` in `MerchantGovernanceAuthorization.IsActivePlatformAdminAsync`.
+- **Verification:** `dotnet build RetailFlow.slnx -c Release` (`0` Errors; `0` warnings in `src/` and `IntegrationTests`; `4` pre-existing `CS0618` warnings in `RetailFlow.Domain.UnitTests/MerchantInvitationTests.cs`), `RetailFlow.Domain.UnitTests` (`138/138`), and targeted LocalDB SQL integration tests (`PortalF05PlatformMerchantAccountAuthzTests` + `IsActivePlatformAdminAsync` callers). Full CI, Playwright E2E, and Security gates on the new changes remain pending.
+- **Decision Status:** `OD-5` remains **`Proposed — Pending Owner Decision`** (not auto-accepted). GitHub Actions CI on the implementation commit remains pending until push/PR.

@@ -117,6 +117,17 @@ public sealed class MerchantAccountInvitationService : IMerchantAccountInvitatio
             }
         }
 
+        // F03 + ADR-024: Validate and classify contract before opening any DB transaction or acquiring SQL locks.
+        if (MerchantInvitationPolicy.ClassifyContract(
+                request.Scope,
+                request.MerchantAccountRole,
+                request.StoreMembershipRole) is not { } contractKind)
+        {
+            return MembershipOperationResult<CreatedMerchantAccountInvitation>.Failure(
+                "InvalidInvitationContract",
+                "This invitation scope or role combination is not permitted.");
+        }
+
         var normalizedEmail = request.Email.Trim().ToUpperInvariant();
         var nowUtc = _timeProvider.GetUtcNow();
 
@@ -148,18 +159,6 @@ public sealed class MerchantAccountInvitationService : IMerchantAccountInvitatio
                 return MembershipOperationResult<CreatedMerchantAccountInvitation>.Failure(
                     "StoreNotFound",
                     "Target store does not belong to this merchant account.");
-            }
-
-            // F03 + ADR-024: Validate all creation requests against the single authoritative 3-tuple policy.
-            if (!MerchantInvitationPolicy.IsAllowedContract(
-                    request.Scope,
-                    request.MerchantAccountRole,
-                    request.StoreMembershipRole))
-            {
-                await tx.RollbackAsync(CancellationToken.None);
-                return MembershipOperationResult<CreatedMerchantAccountInvitation>.Failure(
-                    "InvalidInvitationContract",
-                    "This invitation scope or role combination is not permitted.");
             }
 
             if (request.MerchantAccountRole != MerchantAccountMembershipRole.Member)
@@ -203,13 +202,7 @@ public sealed class MerchantAccountInvitationService : IMerchantAccountInvitatio
             .Select(m => new { m.Id, m.Role })
             .SingleOrDefaultAsync(cancellationToken);
 
-        var isStoreStaffInviteRequest =
-            request.Scope == MerchantInvitationScope.Store &&
-            request.StoreMembershipRole == StoreMembershipRole.StoreStaff &&
-            request.MerchantAccountRole == MerchantAccountMembershipRole.Member;
-
-        if (inviterMembership is null ||
-            (!isStoreStaffInviteRequest && !HasIssuerAuthority(inviterMembership.Role, request.MerchantAccountRole)))
+        if (inviterMembership is null || !HasIssuerRoleEligibility(inviterMembership.Role, contractKind))
         {
             await tx.RollbackAsync(CancellationToken.None);
             return MembershipOperationResult<CreatedMerchantAccountInvitation>.Failure(
@@ -292,7 +285,7 @@ public sealed class MerchantAccountInvitationService : IMerchantAccountInvitatio
             !inviterUserIsActive ||
             lockedInviter is null ||
             lockedInviter.Status != MembershipStatus.Active ||
-            (!isStoreStaffInviteRequest && !HasIssuerAuthority(lockedInviter.Role, request.MerchantAccountRole)))
+            !HasIssuerRoleEligibility(lockedInviter.Role, contractKind))
         {
             await tx.RollbackAsync(CancellationToken.None);
             return MembershipOperationResult<CreatedMerchantAccountInvitation>.Failure(
@@ -300,63 +293,24 @@ public sealed class MerchantAccountInvitationService : IMerchantAccountInvitatio
                 "Inviter does not have active authority to issue this invitation.");
         }
 
-        var inviterIsFoundingOwner =
-            lockedInviter.Role == MerchantAccountMembershipRole.Owner &&
-            lockedAccount.FoundingOwnerMembershipId.HasValue &&
-            lockedInviter.Id == lockedAccount.FoundingOwnerMembershipId.Value;
-
-        if (request.MerchantAccountRole == MerchantAccountMembershipRole.Owner)
+        var authError = await AuthorizeInvitationAsync(
+            merchantAccountId,
+            invitedByUserId,
+            lockedInviter.Id,
+            lockedInviter.Role,
+            lockedAccount.FoundingOwnerMembershipId,
+            contractKind,
+            request.StoreId,
+            cancellationToken);
+        if (authError is not null)
         {
-            // IA-04 (2026-12-30 Owner Decision): Additional Owner invitations are permanently disabled.
-            if (lockedAccount.FoundingOwnerMembershipId.HasValue)
-            {
-                await tx.RollbackAsync(CancellationToken.None);
-                return MembershipOperationResult<CreatedMerchantAccountInvitation>.Failure(
-                    "AdditionalOwnerDisabled",
-                    "Additional Owner invitations are permanently disabled. Each merchant account has exactly one Founding Owner.");
-            }
-
-            // Initial Founding Owner invitations must be issued via PlatformAdmin (PlatformMerchantAccountService).
-            if (!await MerchantGovernanceAuthorization.IsActivePlatformAdminAsync(_dbContext, invitedByUserId, cancellationToken))
-            {
-                await tx.RollbackAsync(CancellationToken.None);
-                return MembershipOperationResult<CreatedMerchantAccountInvitation>.Failure(
-                    "Forbidden",
-                    "Only an active PlatformAdmin may issue the initial Founding Owner invitation.");
-            }
+            await tx.RollbackAsync(CancellationToken.None);
+            return authError;
         }
 
         if (request.Scope == MerchantInvitationScope.Store)
         {
             var isStaffInvite = request.StoreMembershipRole == StoreMembershipRole.StoreStaff;
-            if (isStaffInvite)
-            {
-                // ADR-024: Only an active StoreManager of this exact StoreId may invite StoreStaff.
-                var inviterIsStoreManager = await _dbContext.StoreMemberships
-                    .AsNoTracking()
-                    .AnyAsync(sm =>
-                        sm.StoreId == request.StoreId!.Value &&
-                        sm.MerchantAccountId == merchantAccountId &&
-                        sm.MerchantAccountMembershipId == lockedInviter.Id &&
-                        sm.Role == StoreMembershipRole.StoreManager &&
-                        sm.Status == MembershipStatus.Active,
-                        cancellationToken);
-
-                if (!inviterIsStoreManager)
-                {
-                    await tx.RollbackAsync(CancellationToken.None);
-                    return MembershipOperationResult<CreatedMerchantAccountInvitation>.Failure(
-                        "Forbidden",
-                        "Only an active StoreManager of this store may invite StoreStaff.");
-                }
-            }
-            else if (!inviterIsFoundingOwner)
-            {
-                await tx.RollbackAsync(CancellationToken.None);
-                return MembershipOperationResult<CreatedMerchantAccountInvitation>.Failure(
-                    MerchantGovernanceErrors.FoundingOwnerRequired,
-                    "Only the designated Founding Owner may invite a StoreManager.");
-            }
 
             // ADR-024 Single-Company Exclusivity (2026-12-31):
             // - Allow same email if it belongs to Customer (any store) or another role inside THIS SAME company.
@@ -566,6 +520,17 @@ public sealed class MerchantAccountInvitationService : IMerchantAccountInvitatio
         {
             await tx.RollbackAsync(CancellationToken.None);
             return MembershipOperationResult<CreatedMerchantAccountInvitation>.Failure("NotFound", "Invitation was not found.");
+        }
+
+        if (!MerchantInvitationPolicy.IsAllowedContract(
+                invitation.InvitationScope,
+                invitation.MerchantAccountRole,
+                invitation.StoreMembershipRole))
+        {
+            await tx.RollbackAsync(CancellationToken.None);
+            return MembershipOperationResult<CreatedMerchantAccountInvitation>.Failure(
+                "ForbiddenInvitationContract",
+                "This invitation contract is no longer permitted.");
         }
 
         if (invitation.MerchantAccountRole.HasValue && !HasIssuerAuthority(lockedActor.Role, invitation.MerchantAccountRole.Value))
@@ -1653,6 +1618,85 @@ public sealed class MerchantAccountInvitationService : IMerchantAccountInvitatio
         return MembershipOperationResult<MerchantInvitationAcceptanceResult>.Failure(
             "ConcurrencyConflict",
             "A concurrent membership update changed the required lock scope. Please retry.");
+    }
+
+    private static bool HasIssuerRoleEligibility(
+        MerchantAccountMembershipRole inviterRole,
+        MerchantInvitationContractKind contractKind) =>
+        contractKind switch
+        {
+            MerchantInvitationContractKind.InitialFoundingOwner =>
+                inviterRole == MerchantAccountMembershipRole.Owner,
+            MerchantInvitationContractKind.StoreManagerAppointment =>
+                inviterRole is MerchantAccountMembershipRole.Owner or MerchantAccountMembershipRole.Admin,
+            MerchantInvitationContractKind.StoreStaffInvitation =>
+                inviterRole is MerchantAccountMembershipRole.Member or MerchantAccountMembershipRole.Owner,
+            _ => false
+        };
+
+    private async Task<MembershipOperationResult<CreatedMerchantAccountInvitation>?> AuthorizeInvitationAsync(
+        Guid merchantAccountId,
+        Guid invitedByUserId,
+        Guid inviterMembershipId,
+        MerchantAccountMembershipRole inviterRole,
+        Guid? foundingOwnerMembershipId,
+        MerchantInvitationContractKind contractKind,
+        Guid? storeId,
+        CancellationToken cancellationToken)
+    {
+        switch (contractKind)
+        {
+            case MerchantInvitationContractKind.InitialFoundingOwner:
+            {
+                if (foundingOwnerMembershipId.HasValue)
+                {
+                    return MembershipOperationResult<CreatedMerchantAccountInvitation>.Failure(
+                        "AdditionalOwnerDisabled",
+                        "Additional Owner invitations are permanently disabled. Each merchant account has exactly one Founding Owner.");
+                }
+
+                return await MerchantGovernanceAuthorization.IsActivePlatformAdminAsync(_dbContext, invitedByUserId, cancellationToken)
+                    ? null
+                    : MembershipOperationResult<CreatedMerchantAccountInvitation>.Failure(
+                        "Forbidden",
+                        "Only an active PlatformAdmin may issue the initial Founding Owner invitation.");
+            }
+            case MerchantInvitationContractKind.StoreManagerAppointment:
+            {
+                var inviterIsFoundingOwner =
+                    inviterRole == MerchantAccountMembershipRole.Owner &&
+                    foundingOwnerMembershipId.HasValue &&
+                    inviterMembershipId == foundingOwnerMembershipId.Value;
+
+                return inviterIsFoundingOwner
+                    ? null
+                    : MembershipOperationResult<CreatedMerchantAccountInvitation>.Failure(
+                        MerchantGovernanceErrors.FoundingOwnerRequired,
+                        "Only the designated Founding Owner may invite a StoreManager.");
+            }
+            case MerchantInvitationContractKind.StoreStaffInvitation:
+            {
+                var inviterIsStoreManager = await _dbContext.StoreMemberships
+                    .AsNoTracking()
+                    .AnyAsync(sm =>
+                        sm.StoreId == storeId!.Value &&
+                        sm.MerchantAccountId == merchantAccountId &&
+                        sm.MerchantAccountMembershipId == inviterMembershipId &&
+                        sm.Role == StoreMembershipRole.StoreManager &&
+                        sm.Status == MembershipStatus.Active,
+                        cancellationToken);
+
+                return inviterIsStoreManager
+                    ? null
+                    : MembershipOperationResult<CreatedMerchantAccountInvitation>.Failure(
+                        "Forbidden",
+                        "Only an active StoreManager of this store may invite StoreStaff.");
+            }
+            default:
+                return MembershipOperationResult<CreatedMerchantAccountInvitation>.Failure(
+                    "InvalidInvitationContract",
+                    "This invitation scope or role combination is not permitted.");
+        }
     }
 
     private static bool HasIssuerAuthority(
