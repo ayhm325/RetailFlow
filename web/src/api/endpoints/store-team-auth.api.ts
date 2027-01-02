@@ -1,5 +1,5 @@
 import { apiRequest } from '../client';
-import type { MfaChallengeType, StoreLoginResult } from '../contracts';
+import type { AcceptMerchantInvitationCommand, AuthenticatedUserDto, MfaChallengeType, StoreLoginResult } from '../contracts';
 import { enc, normalizeAuthenticatedUser, type RawAuthenticatedUser } from './shared';
 
 interface RawStoreTeamLoginChallengeResponse {
@@ -42,4 +42,13 @@ export const storeTeamAuthApi = {
             user: normalizeAuthenticatedUser(raw),
           }
     ),
+
+  acceptInvitation: (slug: string, payload: AcceptMerchantInvitationCommand): Promise<AuthenticatedUserDto> =>
+    apiRequest<RawAuthenticatedUser>(
+      `/api/stores/${enc(slug)}/merchant/auth/accept-invitation`,
+      {
+        method: 'POST',
+        body: payload,
+      }
+    ).then(normalizeAuthenticatedUser),
 };

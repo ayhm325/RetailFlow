@@ -93,7 +93,7 @@ public sealed class SecurityHardeningVerificationTests : IClassFixture<CatalogSq
 
         // 1st and 2nd requests consume AuthPermitLimit=2 (404 for unknown slug, still counted by auth limiter)
         using var r1 = await client.PostAsJsonAsync("/api/stores/unknown-rl-mfa/auth/mfa/verify", new VerifyMfaChallengeCommand("000000"));
-        using var r2 = await client.PostAsJsonAsync("/api/stores/unknown-rl-mfa/auth/accept-invitation", new AcceptMerchantInvitationCommand("tok", "Merchant", "Str0ngPassphrase!1"));
+        using var r2 = await client.PostAsJsonAsync("/api/stores/unknown-rl-mfa/merchant/auth/accept-invitation", new AcceptMerchantInvitationCommand("tok", "Merchant", "Str0ngPassphrase!1"));
         Assert.Equal(HttpStatusCode.NotFound, r1.StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, r2.StatusCode);
 

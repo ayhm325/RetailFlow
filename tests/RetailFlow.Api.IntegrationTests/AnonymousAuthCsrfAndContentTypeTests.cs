@@ -44,7 +44,7 @@ public sealed class AnonymousAuthCsrfAndContentTypeTests : IClassFixture<Catalog
                 $"/api/stores/{store.Slug}/auth/reset-password",
                 $"/api/stores/{store.Slug}/auth/confirm-email",
                 $"/api/stores/{store.Slug}/auth/resend-confirmation",
-                $"/api/stores/{store.Slug}/auth/accept-invitation",
+                $"/api/stores/{store.Slug}/merchant/auth/accept-invitation",
                 $"/api/stores/{store.Slug}/auth/mfa/enroll/verify",
                 $"/api/stores/{store.Slug}/auth/mfa/verify"
             };

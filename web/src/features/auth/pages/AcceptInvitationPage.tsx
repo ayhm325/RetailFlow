@@ -2,7 +2,7 @@ import { useEffect, useState, type FormEvent } from 'react';
 import { CheckCircle2, KeyRound, ShieldCheck } from 'lucide-react';
 import type { ApiError } from '@/api/client';
 import type { AuthenticatedUserDto } from '@/api/contracts';
-import { storeAuthApi } from '@/api/endpoints';
+import { storeTeamAuthApi } from '@/api/endpoints';
 import { ApiErrorBanner } from '@/components/shared/ApiErrorBanner';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
@@ -74,7 +74,7 @@ export function AcceptInvitationPage({ slug, onNavigate }: AcceptInvitationPageP
 
     setSubmitting(true);
     try {
-      const user = await storeAuthApi.acceptInvitation(slug, {
+      const user = await storeTeamAuthApi.acceptInvitation(slug, {
         token: token.trim(),
         displayName: displayName.trim(),
         password,

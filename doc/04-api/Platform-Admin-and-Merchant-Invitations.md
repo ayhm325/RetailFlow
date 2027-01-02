@@ -24,13 +24,17 @@ All endpoints require `PlatformAdmin` authorization (`__Host-RetailFlow.Session`
   - Resend rotates `TokenHash` and invalidates prior outbox jobs via `SecurityStampHash`.
   - Revoke transitions `Pending` → `Revoked` and clears `ProtectedDeliveryToken`.
   - `RejectStoreAsync` automatically revokes all `Pending` invitations for the rejected store.
-- **Acceptance (`POST /api/stores/{slug}/auth/accept-invitation`):**
+- **Acceptance (`POST /api/stores/{slug}/merchant/auth/accept-invitation`):**
   - Enforces `Store.Status == Active`, `Invitation.Status == Pending`, `ExpiresAtUtc > nowUtc`, and constant-time `CryptographicOperations.FixedTimeEquals` on `TokenHash`.
   - Server enforces `StoreId = invitation.StoreId` and `Role = AppRole.MerchantOwner` (never client-controlled).
   - Concurrent acceptance is guarded by SQL Server `RowVersion` inside `IsolationLevel.ReadCommitted` transaction.
   - Does not auto-issue a session cookie; merchant signs in via `/s/{slug}/auth`.
 - **Legacy Path (`POST /api/platform/stores/{storeId:guid}/merchant-owner`):**
   - **Permanently retired in all deployable environments** (Development, Staging, Production) per `ADR-021 D-05`: unconditionally returns HTTP `410 Gone`, `Cache-Control: no-store`, and `code = "LEGACY_DIRECT_OWNER_CREATION_DISABLED"` without request-body binding. Use the approved `MerchantOwner` invitation workflow instead. Removed from frontend `platformApi`.
+
+## Portal Boundary (OD-PORTAL-02 implementation)
+
+Store-team invitation acceptance is hosted by the Merchant portal at `POST /api/stores/{slug}/merchant/auth/accept-invitation`. It is intentionally not exposed by the Storefront authentication group; the invitation page is served from the Merchant portal origin.
 
 ## 3. Verification Summary
 
