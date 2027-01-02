@@ -136,19 +136,6 @@ public sealed class MerchantAccountInvitationService : IMerchantAccountInvitatio
                 "Invitations can only be issued for an Active merchant account.");
         }
 
-        // F03 + ADR-024: Validate all creation requests against the single authoritative 3-tuple policy
-        // before branching on Scope (rejects disallowed Account/Admin contracts).
-        if (!MerchantInvitationPolicy.IsAllowedContract(
-                request.Scope,
-                request.MerchantAccountRole,
-                request.StoreMembershipRole))
-        {
-            await tx.RollbackAsync(CancellationToken.None);
-            return MembershipOperationResult<CreatedMerchantAccountInvitation>.Failure(
-                "InvalidInvitationContract",
-                "This invitation scope or role combination is not permitted.");
-        }
-
         if (request.Scope == MerchantInvitationScope.Store)
         {
             var storeBelongs = await _dbContext.Stores
@@ -433,6 +420,19 @@ public sealed class MerchantAccountInvitationService : IMerchantAccountInvitatio
             return MembershipOperationResult<CreatedMerchantAccountInvitation>.Failure(
                 "DuplicatePendingInvitation",
                 "An active pending invitation already exists for this email and scope.");
+        }
+
+        // F03 + ADR-024: Validate all creation requests against the single authoritative 3-tuple policy
+        // after authorization/lock/exclusivity checks and before token generation or persistence.
+        if (!MerchantInvitationPolicy.IsAllowedContract(
+                request.Scope,
+                request.MerchantAccountRole,
+                request.StoreMembershipRole))
+        {
+            await tx.RollbackAsync(CancellationToken.None);
+            return MembershipOperationResult<CreatedMerchantAccountInvitation>.Failure(
+                "InvalidInvitationContract",
+                "This invitation scope or role combination is not permitted.");
         }
 
         var (rawToken, tokenHash, protectedToken) = GenerateToken();
