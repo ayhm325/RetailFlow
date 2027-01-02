@@ -153,18 +153,34 @@ public sealed class PortalOriginsOptionsValidator(
             return ValidateOptionsResult.Fail("PortalOrigins hostnames must be four distinct DNS names.");
         }
 
+        var expectedLabels = new Dictionary<PortalKind, string>
+        {
+            [PortalKind.Platform] = "platform",
+            [PortalKind.Company] = "company",
+            [PortalKind.Merchant] = "merchant",
+            [PortalKind.Storefront] = "storefront"
+        };
+        foreach (var (kind, label) in expectedLabels)
+        {
+            var actualLabel = options.GetHost(kind).Split('.', 2)[0];
+            if (!string.Equals(actualLabel, label, StringComparison.OrdinalIgnoreCase))
+            {
+                return ValidateOptionsResult.Fail($"PortalOrigins:{kind} hostname must begin with '{label}.'.");
+            }
+        }
+
         var allowedHosts = (configuration["AllowedHosts"] ?? string.Empty)
             .Split([';', ','], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
-        if (allowedHosts.Length == 0 || allowedHosts.Any(static host => host.Contains('*', StringComparison.Ordinal)))
+        if (allowedHosts.Length == 0 || allowedHosts.Any(static host => host.Contains('*')))
         {
             return ValidateOptionsResult.Fail("AllowedHosts must contain the four exact PortalOrigins hostnames and no wildcard.");
         }
 
         var allowed = allowedHosts.ToHashSet(StringComparer.OrdinalIgnoreCase);
-        var missing = hosts.Where(host => !allowed.Contains(host)).ToArray();
-        if (missing.Length > 0)
+        if (allowed.Count != 4 || !allowed.SetEquals(hosts))
         {
-            return ValidateOptionsResult.Fail($"AllowedHosts is missing PortalOrigins hostnames: {string.Join(", ", missing)}.");
+            return ValidateOptionsResult.Fail(
+                "AllowedHosts must contain exactly the four PortalOrigins hostnames and no additional entries.");
         }
 
         return ValidateOptionsResult.Success;

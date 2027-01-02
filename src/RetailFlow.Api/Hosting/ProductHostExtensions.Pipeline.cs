@@ -159,7 +159,11 @@ public static partial class ProductHostExtensions
             if (isUnsafeMethod)
             {
                 var isAuthenticated = context.User.Identity?.IsAuthenticated == true;
-                var requiresCsrfMarker = isAuthenticated || isPreAuthMfaTarget || RequiresPreAuthCsrfMarker(context.Request.Path);
+                var requiresCsrfMarker =
+                    isAuthenticated ||
+                    isPreAuthMfaTarget ||
+                    RequiresPreAuthCsrfMarker(context.Request.Path) ||
+                    IsSensitiveAuthPath(context.Request.Path);
                 var hasCsrfMarker = string.Equals(
                     context.Request.Headers["X-CSRF"].FirstOrDefault(),
                     "1",
