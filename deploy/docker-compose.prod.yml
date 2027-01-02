@@ -94,7 +94,11 @@ services:
       ConnectionStrings__Redis: ${REDIS_CONNECTION_STRING:?Set a managed Redis TLS and ACL connection string}
       RateLimiting__HmacKeyBase64: ${RATE_LIMIT_PARTITION_KEY_BASE64}
       Email__Provider: Brevo
-      Email__PublicBaseUrl: ${EMAIL_PUBLIC_BASE_URL}
+      Email__PublicBaseUrl: https://${PORTAL_STOREFRONT_HOSTNAME}
+      Email__PlatformPortalBaseUrl: https://${PORTAL_PLATFORM_HOSTNAME}
+      Email__CompanyPortalBaseUrl: https://${PORTAL_COMPANY_HOSTNAME}
+      Email__MerchantPortalBaseUrl: https://${PORTAL_MERCHANT_HOSTNAME}
+      Email__StorefrontPortalBaseUrl: https://${PORTAL_STOREFRONT_HOSTNAME}
       Email__BrevoApiKey: ${BREVO_API_KEY}
       Email__BrevoWebhookSecret: ${BREVO_WEBHOOK_SECRET}
       Email__FromAddress: ${EMAIL_FROM_ADDRESS}
