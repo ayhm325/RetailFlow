@@ -332,11 +332,11 @@ public sealed class OrderLifecycleConflictTests : IClassFixture<CatalogSqlTestFi
                 {
                     var values = new Dictionary<string, string?>
                     {
-                        ["AllowedHosts"] = "localhost",
                         ["RETAILFLOW_CONNECTION"] = _fixture.ConnectionString,
                         ["ConnectionStrings:RetailFlow"] = _fixture.ConnectionString,
                         ["Email:RequireConfiguredInProduction"] = "false"
                     };
+                    TestPortalOriginsHelper.ApplyDefaultPortalOrigins(values);
                     TestDataProtectionCertHelper.ApplyTestCertificate(values);
                     TestRedisConfigurationHelper.ApplyTestRedisConfig(values);
                     config.AddInMemoryCollection(values);
@@ -350,7 +350,7 @@ public sealed class OrderLifecycleConflictTests : IClassFixture<CatalogSqlTestFi
                 });
             });
 
-        using var client = factory.CreateClient(new WebApplicationFactoryClientOptions { BaseAddress = new Uri("https://localhost") });
+        using var client = TestPortalOriginsHelper.CreatePortalClient(factory, RetailFlow.Api.Auth.PortalKind.Storefront);
         using var resp = await client.GetAsync("/test-unexpected-invalid-op");
 
         Assert.Equal(HttpStatusCode.InternalServerError, resp.StatusCode);
@@ -505,11 +505,11 @@ public sealed class OrderLifecycleConflictTests : IClassFixture<CatalogSqlTestFi
                     {
                         var values = new Dictionary<string, string?>
                         {
-                            ["AllowedHosts"] = "localhost",
                             ["RETAILFLOW_CONNECTION"] = _fixture.ConnectionString,
                             ["ConnectionStrings:RetailFlow"] = _fixture.ConnectionString,
                             ["Email:RequireConfiguredInProduction"] = "false"
                         };
+                        TestPortalOriginsHelper.ApplyDefaultPortalOrigins(values);
                         TestDataProtectionCertHelper.ApplyTestCertificate(values);
                         TestRedisConfigurationHelper.ApplyTestRedisConfig(values);
                         config.AddInMemoryCollection(values);
@@ -535,18 +535,20 @@ public sealed class OrderLifecycleConflictTests : IClassFixture<CatalogSqlTestFi
 
             using var raceMerchantClient = raceFactory.CreateClient(new WebApplicationFactoryClientOptions
             {
-                BaseAddress = new Uri("https://localhost"),
+                BaseAddress = TestPortalOriginsHelper.GetBaseUri(RetailFlow.Api.Auth.PortalKind.Merchant),
                 AllowAutoRedirect = false
             });
             raceMerchantClient.DefaultRequestHeaders.Add("X-CSRF", "1");
-            raceMerchantClient.DefaultRequestHeaders.Add("Origin", "https://localhost");
+            raceMerchantClient.DefaultRequestHeaders.Add(
+                "Origin",
+                TestPortalOriginsHelper.GetBaseUri(RetailFlow.Api.Auth.PortalKind.Merchant).GetLeftPart(UriPartial.Authority));
 
             using var loginResp = await raceMerchantClient.PostAsJsonAsync(
                 $"/api/stores/{slug}/merchant/auth/login",
                 new LoginCommand(merchantEmail, "MerchPassphrase!1"));
             Assert.Equal(HttpStatusCode.OK, loginResp.StatusCode);
 
-            using var setupResp = await raceMerchantClient.PostAsync($"/api/stores/{slug}/auth/mfa/enroll/setup", null);
+            using var setupResp = await raceMerchantClient.PostAsync($"/api/stores/{slug}/merchant/auth/mfa/enroll/setup", null);
             Assert.Equal(HttpStatusCode.OK, setupResp.StatusCode);
             var setupDto = await setupResp.Content.ReadFromJsonAsync<TwoFactorSetupDto>();
             var query = System.Web.HttpUtility.ParseQueryString(new Uri(setupDto!.AuthenticatorUri).Query);
@@ -569,7 +571,7 @@ public sealed class OrderLifecycleConflictTests : IClassFixture<CatalogSqlTestFi
             var hash = hmac.ComputeHash(counterBytes);
             var offset = hash[^1] & 0x0F;
             var code = ((((hash[offset] & 0x7F) << 24) | ((hash[offset + 1] & 0xFF) << 16) | ((hash[offset + 2] & 0xFF) << 8) | (hash[offset + 3] & 0xFF)) % 1_000_000).ToString("D6");
-            using var enableResp = await raceMerchantClient.PostAsJsonAsync($"/api/stores/{slug}/auth/mfa/enroll/verify", new EnableTwoFactorCommand(code));
+            using var enableResp = await raceMerchantClient.PostAsJsonAsync($"/api/stores/{slug}/merchant/auth/mfa/enroll/verify", new EnableTwoFactorCommand(code));
             Assert.Equal(HttpStatusCode.OK, enableResp.StatusCode);
 
             using var confirmConflictResp = await raceMerchantClient.PostAsync(

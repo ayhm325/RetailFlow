@@ -211,7 +211,7 @@ public sealed class SqlSessionTicketPayloadProtectionTests : IClassFixture<Catal
             wrongPortalCtx.Request.Host = new HostString("merchant.example.com");
             Assert.Null(await ticketStore.RetrieveAsync(key, wrongPortalCtx, CancellationToken.None));
 
-            var retrieved = await ticketStore.RetrieveAsync(key);
+            var retrieved = await ticketStore.RetrieveAsync(key, httpCtx, CancellationToken.None);
             Assert.NotNull(retrieved);
             Assert.Equal(IdentityConstants.ApplicationScheme, retrieved!.AuthenticationScheme);
             Assert.Equal(userId.ToString(), retrieved.Principal.FindFirstValue(ClaimTypes.NameIdentifier));
@@ -255,7 +255,7 @@ public sealed class SqlSessionTicketPayloadProtectionTests : IClassFixture<Catal
             // Test 6: RenewAsync updates ticket, preserves Key/Properties, and stores PROTECTED payload
             retrieved.Properties.Items["renewed_marker"] = "yes";
             await ticketStore.RenewAsync(key, retrieved, httpCtx, CancellationToken.None);
-            var afterRenew = await ticketStore.RetrieveAsync(key);
+            var afterRenew = await ticketStore.RetrieveAsync(key, httpCtx, CancellationToken.None);
             Assert.NotNull(afterRenew);
             Assert.Equal("yes", afterRenew!.Properties.Items["renewed_marker"]);
 
@@ -275,7 +275,7 @@ public sealed class SqlSessionTicketPayloadProtectionTests : IClassFixture<Catal
                     .Where(t => t.Key == key)
                     .ExecuteUpdateAsync(s => s.SetProperty(t => t.Value, tampered));
             }
-            Assert.Null(await ticketStore.RetrieveAsync(key));
+            Assert.Null(await ticketStore.RetrieveAsync(key, httpCtx, CancellationToken.None));
 
             // Test 12: Legacy Plaintext Payload -> rejected (no plaintext fallback!)
             await using (var db = _fixture.CreateDbContext())
@@ -284,11 +284,11 @@ public sealed class SqlSessionTicketPayloadProtectionTests : IClassFixture<Catal
                     .Where(t => t.Key == key)
                     .ExecuteUpdateAsync(s => s.SetProperty(t => t.Value, plaintextBytes));
             }
-            Assert.Null(await ticketStore.RetrieveAsync(key));
+            Assert.Null(await ticketStore.RetrieveAsync(key, httpCtx, CancellationToken.None));
 
             // Test 7 & 14: RemoveAsync revokes session and RetrieveAsync returns null
             await ticketStore.RemoveAsync(key);
-            Assert.Null(await ticketStore.RetrieveAsync(key));
+            Assert.Null(await ticketStore.RetrieveAsync(key, httpCtx, CancellationToken.None));
 
             // Test 8: Expired row returns null
             var expiredKey = Guid.NewGuid().ToString("N");
@@ -305,7 +305,7 @@ public sealed class SqlSessionTicketPayloadProtectionTests : IClassFixture<Catal
                     DateTimeOffset.UtcNow.AddMinutes(-5)));
                 await db.SaveChangesAsync();
             }
-            Assert.Null(await ticketStore.RetrieveAsync(expiredKey));
+            Assert.Null(await ticketStore.RetrieveAsync(expiredKey, httpCtx, CancellationToken.None));
 
             // Test 13: Browser Cookie is Data-Protected and NOT equal to SessionTickets.Key
             using var client = factory.CreateClient(new WebApplicationFactoryClientOptions
@@ -371,13 +371,16 @@ public sealed class SqlSessionTicketPayloadProtectionTests : IClassFixture<Catal
             // Instance A stores protected ticket
             var key = await storeA.StoreAsync(ticket, ctxA, CancellationToken.None);
 
+            var ctxB = CreateScopedHttpContext(instanceB.Services, storeId);
+            var ctxWrongApp = CreateScopedHttpContext(wrongAppInstance.Services, storeId);
+
             // Test 9a: Instance B (same KeyRing + Cert + ApplicationName) retrieves successfully
-            var retrievedByB = await storeB.RetrieveAsync(key);
+            var retrievedByB = await storeB.RetrieveAsync(key, ctxB, CancellationToken.None);
             Assert.NotNull(retrievedByB);
             Assert.Equal(email, retrievedByB!.Principal.FindFirstValue(ClaimTypes.Email));
 
             // Test 9b: Different ApplicationName fails to unprotect (returns null)
-            Assert.Null(await storeWrongApp.RetrieveAsync(key));
+            Assert.Null(await storeWrongApp.RetrieveAsync(key, ctxWrongApp, CancellationToken.None));
 
             // Test 10: Key Rotation — create a new active key in the shared KeyManager
             var keyManager = instanceA.Services.GetRequiredService<IKeyManager>();
@@ -386,7 +389,7 @@ public sealed class SqlSessionTicketPayloadProtectionTests : IClassFixture<Catal
             Assert.NotNull(newKey);
 
             // Old ticket encrypted with previous key MUST still decrypt while previous key is in KeyRing
-            var retrievedAfterRotation = await storeB.RetrieveAsync(key);
+            var retrievedAfterRotation = await storeB.RetrieveAsync(key, ctxB, CancellationToken.None);
             Assert.NotNull(retrievedAfterRotation);
         }
         finally
@@ -425,7 +428,7 @@ public sealed class SqlSessionTicketPayloadProtectionTests : IClassFixture<Catal
             }
 
             // RetrieveAsync(keyB) MUST reject the substituted payload and return null (never User A's identity)
-            var substituted = await ticketStore.RetrieveAsync(keyB);
+            var substituted = await ticketStore.RetrieveAsync(keyB, ctxB, CancellationToken.None);
             Assert.Null(substituted);
         }
         finally

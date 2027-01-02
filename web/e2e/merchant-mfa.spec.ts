@@ -1,4 +1,7 @@
 import { expect, test } from '@playwright/test';
+import { resolvePortalE2EUrls } from './e2e-env.ts';
+
+const PORTAL_URLS = resolvePortalE2EUrls();
 
 const STORE_SLUG = 'storefront';
 const MERCHANT_USER = {
@@ -164,7 +167,7 @@ test.describe('Merchant MFA End-to-End Flow', () => {
       await route.fulfill({ status: 200, contentType: 'application/json', body: '{}' });
     });
 
-    await page.goto(`/s/${STORE_SLUG}/auth`);
+    await page.goto(`${PORTAL_URLS.merchant}/s/${STORE_SLUG}/auth`);
     await page.locator('#loginEmail').fill(MERCHANT_USER.email);
     await page.locator('#loginPassword').fill('MerchPass!2026');
     await page.locator('form button[type="submit"]').first().click();
@@ -189,7 +192,7 @@ test.describe('Merchant MFA End-to-End Flow', () => {
 
     // Logout and Flow B: Verification
     await page.locator('.rf-merchant-topbar__logout').click();
-    await page.goto(`/s/${STORE_SLUG}/auth`);
+    await page.goto(`${PORTAL_URLS.merchant}/s/${STORE_SLUG}/auth`);
     await page.locator('#loginEmail').fill(MERCHANT_USER.email);
     await page.locator('#loginPassword').fill('MerchPass!2026');
     await page.locator('form button[type="submit"]').first().click();

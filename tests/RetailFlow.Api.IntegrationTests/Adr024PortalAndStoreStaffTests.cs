@@ -2,12 +2,16 @@ using System.Net;
 using System.Net.Http.Json;
 
 using Microsoft.AspNetCore.DataProtection;
+using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
+
+using RetailFlow.Api.Auth;
 
 using RetailFlow.Api.IntegrationTests.Helpers;
 using RetailFlow.Application.Identity;
@@ -35,7 +39,6 @@ public sealed class Adr024PortalAndStoreStaffTests
                         ["ConnectionStrings:RetailFlow"] = connectionString,
                         ["RETAILFLOW_CONNECTION"] = connectionString,
                         ["Email:RequireConfiguredInProduction"] = "false",
-                        ["RateLimiting:UseRedis"] = "false",
                         ["BreachedPassword:Enabled"] = "false"
                     };
                     TestDataProtectionCertHelper.ApplyTestCertificate(settings);
@@ -486,5 +489,157 @@ public sealed class Adr024PortalAndStoreStaffTests
             CancellationToken.None);
         Assert.NotNull(customerInStore2);
         Assert.NotEqual(fo1Id, customerInStore2!.UserId);
+    }
+
+    private static WebApplicationFactory<Program> CreateProductionFourPortalFactory(string connectionString) =>
+        new WebApplicationFactory<Program>()
+            .WithWebHostBuilder(builder =>
+            {
+                builder.UseEnvironment(Environments.Production);
+                builder.ConfigureAppConfiguration((_, config) =>
+                {
+                    var settings = new Dictionary<string, string?>
+                    {
+                        ["ConnectionStrings:RetailFlow"] = connectionString,
+                        ["RETAILFLOW_CONNECTION"] = connectionString,
+                        ["Email:RequireConfiguredInProduction"] = "false",
+                        ["BreachedPassword:Enabled"] = "false"
+                    };
+                    TestDataProtectionCertHelper.ApplyTestCertificate(settings);
+                    TestRedisConfigurationHelper.ApplyTestRedisConfig(settings);
+                    TestPortalOriginsHelper.ApplyDefaultPortalOrigins(settings);
+                    config.AddInMemoryCollection(settings);
+                });
+                TestRedisConfigurationHelper.UseInMemoryRateLimiterForTestOnly(builder);
+                TestPlatformAuditLogPermissionHelper.UseAuthorizedGateForTestOnly(builder);
+            });
+
+    [Fact]
+    public async Task OdPortal02_HttpCrossPortalCookieReplay_CustomerCookieOnMerchantOrigin_Returns401()
+    {
+        await using var dbHandle = await MigratedSqlTestDatabaseTemplate.CreateRestoredOrEmptyAsync();
+        await using var factory = CreateProductionFourPortalFactory(dbHandle.TargetConnectionString);
+        using (var migScope = factory.Services.CreateScope())
+        {
+            await migScope.ServiceProvider.GetRequiredService<RetailFlowDbContext>().Database.MigrateAsync();
+        }
+
+        var now = DateTimeOffset.UtcNow;
+        var slug = $"replay-{Guid.NewGuid():N}"[..16];
+        var customerEmail = $"cust.{Guid.NewGuid():N}@example.test";
+
+        using (var scope = factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<RetailFlowDbContext>();
+            var roleManager = scope.ServiceProvider.GetRequiredService<RoleManager<RetailFlowIdentityRole>>();
+            var scopeAccessor = scope.ServiceProvider.GetRequiredService<IIdentityLookupScopeAccessor>();
+            var authService = scope.ServiceProvider.GetRequiredService<IAuthService>();
+
+            var customerRoleName = IdentityRoleNames.FromAppRole(AppRole.Customer);
+            if (!await roleManager.RoleExistsAsync(customerRoleName))
+            {
+                await roleManager.CreateAsync(new RetailFlowIdentityRole
+                {
+                    Id = RetailFlowIdentityRole.GetSystemRoleId(AppRole.Customer),
+                    Name = customerRoleName,
+                    NormalizedName = customerRoleName.ToUpperInvariant()
+                });
+            }
+
+            var currency = await db.Currencies.FirstAsync(c => c.Code == "JOD");
+            var company = MerchantAccount.Create(Guid.NewGuid(), "Replay Co", now);
+            var store = Store.Create(Guid.NewGuid(), company.Id, "Replay Store", slug, StoreType.OnlineOnly, StoreStatus.Active, now);
+            var settings = StoreSettings.Create(Guid.NewGuid(), store, currency, "Asia/Amman", deliveryEnabled: true, pickupEnabled: false);
+            db.MerchantAccounts.Add(company);
+            db.Stores.Add(store);
+            db.StoreSettings.Add(settings);
+            await db.SaveChangesAsync();
+
+            scopeAccessor.SetCurrent(IdentityLookupScope.ForStore(store.Id));
+            var registered = await authService.RegisterCustomerAsync(
+                store.Id,
+                new RegisterCustomerCommand(customerEmail, "Replay Customer", StrongPassword),
+                CancellationToken.None);
+            Assert.NotNull(registered);
+            await TestAuthRegistrationHelper.ConfirmEmailByAddressAsync(scope.ServiceProvider, store.Id, customerEmail);
+        }
+
+        using var storefrontClient = TestPortalOriginsHelper.CreatePortalClient(
+            factory,
+            PortalKind.Storefront,
+            new WebApplicationFactoryClientOptions { HandleCookies = false, AllowAutoRedirect = false });
+        storefrontClient.DefaultRequestHeaders.Add("X-CSRF", "1");
+
+        var loginResp = await storefrontClient.PostAsJsonAsync(
+            $"/api/stores/{slug}/auth/login",
+            new { email = customerEmail, password = StrongPassword });
+        Assert.Equal(HttpStatusCode.OK, loginResp.StatusCode);
+
+        var sessionCookie = loginResp.Headers.GetValues("Set-Cookie")
+            .First(h => h.StartsWith("__Host-RetailFlow.Session=", StringComparison.Ordinal))
+            .Split(';', 2)[0];
+
+        // Control: same cookie on storefront origin returns 200 OK
+        using var storefrontMeReq = new HttpRequestMessage(HttpMethod.Get, $"/api/stores/{slug}/auth/me");
+        storefrontMeReq.Headers.Add("Cookie", sessionCookie);
+        var storefrontMeResp = await storefrontClient.SendAsync(storefrontMeReq);
+        Assert.Equal(HttpStatusCode.OK, storefrontMeResp.StatusCode);
+
+        // Replay: Customer (storefront) cookie sent to Merchant endpoint on merchant origin
+        // MUST pass PortalHostBoundaryMiddleware (Host=merchant, Endpoint=Merchant) and be rejected (401)
+        // by SqlSessionTicketStore.RetrieveAsync(key, HttpContext, ct) due to rf:portal=storefront mismatch.
+        using var merchantClient = TestPortalOriginsHelper.CreatePortalClient(
+            factory,
+            PortalKind.Merchant,
+            new WebApplicationFactoryClientOptions { HandleCookies = false, AllowAutoRedirect = false });
+        using var replayReq = new HttpRequestMessage(HttpMethod.Get, $"/api/stores/{slug}/merchant/auth/me");
+        replayReq.Headers.Add("Cookie", sessionCookie);
+        var replayResp = await merchantClient.SendAsync(replayReq);
+        Assert.Equal(HttpStatusCode.Unauthorized, replayResp.StatusCode);
+    }
+
+    [Theory]
+    [InlineData(PortalKind.Platform, "/api/platform/auth/me")]
+    [InlineData(PortalKind.Company, "/api/companies/demo-company/auth/me")]
+    [InlineData(PortalKind.Merchant, "/api/stores/demo-store/merchant/auth/me")]
+    [InlineData(PortalKind.Storefront, "/api/stores/demo-store/auth/me")]
+    public async Task OdPortal02_PortalHostMatrix_Enforces421OnWrongPortalHosts_And401OnDesignatedPortal(
+        PortalKind designatedPortal,
+        string path)
+    {
+        await using var dbHandle = await MigratedSqlTestDatabaseTemplate.CreateRestoredOrEmptyAsync();
+        await using var factory = CreateProductionFourPortalFactory(dbHandle.TargetConnectionString);
+        using (var migScope = factory.Services.CreateScope())
+        {
+            var db = migScope.ServiceProvider.GetRequiredService<RetailFlowDbContext>();
+            await db.Database.MigrateAsync();
+            var now = DateTimeOffset.UtcNow;
+            var currency = await db.Currencies.FirstAsync(c => c.Code == "JOD");
+            var company = MerchantAccount.Create(Guid.NewGuid(), "Demo Company", now, slug: "demo-company");
+            var store = Store.Create(Guid.NewGuid(), company.Id, "Demo Store", "demo-store", StoreType.OnlineOnly, StoreStatus.Active, now);
+            var settings = StoreSettings.Create(Guid.NewGuid(), store, currency, "Asia/Amman", deliveryEnabled: true, pickupEnabled: false);
+            db.MerchantAccounts.Add(company);
+            db.Stores.Add(store);
+            db.StoreSettings.Add(settings);
+            await db.SaveChangesAsync();
+        }
+
+        foreach (var candidatePortal in Enum.GetValues<PortalKind>())
+        {
+            using var client = TestPortalOriginsHelper.CreatePortalClient(
+                factory,
+                candidatePortal,
+                new WebApplicationFactoryClientOptions { HandleCookies = false, AllowAutoRedirect = false });
+            using var resp = await client.GetAsync(path);
+
+            if (candidatePortal == designatedPortal)
+            {
+                Assert.Equal(HttpStatusCode.Unauthorized, resp.StatusCode);
+            }
+            else
+            {
+                Assert.Equal(HttpStatusCode.MisdirectedRequest, resp.StatusCode);
+            }
+        }
     }
 }

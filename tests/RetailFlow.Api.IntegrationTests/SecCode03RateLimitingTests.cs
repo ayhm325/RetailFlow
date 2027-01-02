@@ -232,7 +232,6 @@ public sealed class SecCode03RateLimitingTests : IClassFixture<CatalogSqlTestFix
                     {
                         var values = new Dictionary<string, string?>
                         {
-                            ["AllowedHosts"] = "localhost",
                             ["RETAILFLOW_CONNECTION"] = _fixture.ConnectionString,
                             ["ConnectionStrings:RetailFlow"] = _fixture.ConnectionString,
                             ["Email:RequireConfiguredInProduction"] = "false",
@@ -240,13 +239,14 @@ public sealed class SecCode03RateLimitingTests : IClassFixture<CatalogSqlTestFix
                             ["RateLimiting:RedisConnectionString"] = "127.0.0.1:6399,user=retailflow-test,password=integration-test-only,ssl=true,abortConnect=false",
                             ["RateLimiting:HmacKeyBase64"] = TestDataProtectionCertHelper.TestEmailCooldownKeyBase64
                         };
+                        TestPortalOriginsHelper.ApplyDefaultPortalOrigins(values);
                         TestDataProtectionCertHelper.ApplyTestCertificate(values);
                         config.AddInMemoryCollection(values);
                     });
                     TestPlatformAuditLogPermissionHelper.UseAuthorizedGateForTestOnly(builder);
                 });
 
-            using var client = factory.CreateClient(new WebApplicationFactoryClientOptions { BaseAddress = new Uri("https://localhost") });
+            using var client = TestPortalOriginsHelper.CreatePortalClient(factory, RetailFlow.Api.Auth.PortalKind.Storefront);
             client.DefaultRequestHeaders.Add("X-CSRF", "1");
             using var resp = await client.PostAsJsonAsync(
                 $"/api/stores/{store.Slug}/auth/reset-password",
@@ -300,13 +300,13 @@ public sealed class SecCode03RateLimitingTests : IClassFixture<CatalogSqlTestFix
                 {
                     var values = new Dictionary<string, string?>
                     {
-                        ["AllowedHosts"] = "retail.example.com",
                         ["RETAILFLOW_CONNECTION"] = _fixture.ConnectionString,
                         ["ConnectionStrings:RetailFlow"] = _fixture.ConnectionString,
                         ["Email:RequireConfiguredInProduction"] = "false",
                         ["PlatformBootstrap:RequireAdminInProduction"] = "false",
                         ["RateLimiting:RedisConnectionString"] = "127.0.0.1:6399,user=retailflow-test,password=integration-test-only,ssl=true,abortConnect=false"
                     };
+                    TestPortalOriginsHelper.ApplyDefaultPortalOrigins(values);
                     TestDataProtectionCertHelper.ApplyTestCertificate(values);
                     config.AddInMemoryCollection(values);
                 });
@@ -394,12 +394,12 @@ public sealed class SecCode03RateLimitingTests : IClassFixture<CatalogSqlTestFix
                 {
                     var values = new Dictionary<string, string?>
                     {
-                        ["AllowedHosts"] = "retail.example.com",
                         ["RETAILFLOW_CONNECTION"] = _fixture.ConnectionString,
                         ["ConnectionStrings:RetailFlow"] = _fixture.ConnectionString,
                         ["Email:RequireConfiguredInProduction"] = "false",
                         ["PlatformBootstrap:RequireAdminInProduction"] = "false"
                     };
+                    TestPortalOriginsHelper.ApplyDefaultPortalOrigins(values);
                     TestDataProtectionCertHelper.ApplyTestCertificate(values);
                     foreach (var kv in extraConfig)
                     {
@@ -522,12 +522,11 @@ public sealed class SecCode03RateLimitingTests : IClassFixture<CatalogSqlTestFix
     {
         using var prodUnavailable = CreateEnvironmentFactory("Production", new Dictionary<string, string?>
         {
-            ["AllowedHosts"] = "localhost",
             ["RateLimiting:RedisConnectionString"] = "127.0.0.1:6399,user=retailflow-test,password=integration-test-only,ssl=true,abortConnect=false,connectTimeout=100",
             ["RateLimiting:HmacKeyBase64"] = TestDataProtectionCertHelper.TestEmailCooldownKeyBase64
         });
 
-        using var client = prodUnavailable.CreateClient(new WebApplicationFactoryClientOptions { BaseAddress = new Uri("https://localhost") });
+        using var client = TestPortalOriginsHelper.CreatePortalClient(prodUnavailable, RetailFlow.Api.Auth.PortalKind.Storefront);
         using var liveResp = await client.GetAsync("/health/live");
         Assert.Equal(HttpStatusCode.OK, liveResp.StatusCode);
 
@@ -675,7 +674,6 @@ public sealed class SecCode03RateLimitingTests : IClassFixture<CatalogSqlTestFix
     {
         using var factory = CreateEnvironmentFactory("Staging", new Dictionary<string, string?>
         {
-            ["AllowedHosts"] = "localhost",
             ["RETAILFLOW_CONNECTION"] = "Server=localhost;Database=RetailFlowTest;User Id=sa;Password=Test123!;Encrypt=True;TrustServerCertificate=False",
             ["ConnectionStrings:RetailFlow"] = "Server=localhost;Database=RetailFlowTest;User Id=sa;Password=Test123!;Encrypt=True;TrustServerCertificate=False",
             ["PlatformSecurity:RequireAdminInProduction"] = "false",
@@ -689,7 +687,7 @@ public sealed class SecCode03RateLimitingTests : IClassFixture<CatalogSqlTestFix
             ["RateLimiting:AuthPermitLimit"] = "5"
         });
 
-        using var client = factory.CreateClient(new WebApplicationFactoryClientOptions { BaseAddress = new Uri("https://localhost") });
+        using var client = TestPortalOriginsHelper.CreatePortalClient(factory, RetailFlow.Api.Auth.PortalKind.Storefront);
 
         // 1. Health live -> 200 OK
         using var liveResp = await client.GetAsync("/health/live");

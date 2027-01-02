@@ -64,7 +64,6 @@ public sealed class DataProtectionHardeningTests : IClassFixture<CatalogSqlTestF
                 {
                     var baseValues = new Dictionary<string, string?>
                     {
-                        ["AllowedHosts"] = "retail.example.com",
                         ["RETAILFLOW_CONNECTION"] = _fixture.ConnectionString,
                         ["ConnectionStrings:RetailFlow"] = _fixture.ConnectionString,
                         ["Email:RequireConfiguredInProduction"] = "false",
@@ -72,6 +71,7 @@ public sealed class DataProtectionHardeningTests : IClassFixture<CatalogSqlTestF
                         ["RateLimiting:RedisConnectionString"] = "127.0.0.1:6399,user=retailflow-test,password=integration-test-only,ssl=true,abortConnect=false",
                         ["RateLimiting:HmacKeyBase64"] = TestDataProtectionCertHelper.TestEmailCooldownKeyBase64
                     };
+                    TestPortalOriginsHelper.ApplyDefaultPortalOrigins(baseValues);
 
                     foreach (var kvp in settings)
                     {
@@ -291,9 +291,8 @@ public sealed class DataProtectionHardeningTests : IClassFixture<CatalogSqlTestF
                 builder.UseEnvironment(Environments.Production);
                 builder.ConfigureAppConfiguration((_, config) =>
                 {
-                    config.AddInMemoryCollection(new Dictionary<string, string?>
+                    var values = new Dictionary<string, string?>
                     {
-                        ["AllowedHosts"] = "retail.example.com",
                         ["RETAILFLOW_CONNECTION"] = _fixture.ConnectionString,
                         ["ConnectionStrings:RetailFlow"] = _fixture.ConnectionString,
                         ["DataProtection:RequireCertificateInProduction"] = "false",
@@ -301,7 +300,9 @@ public sealed class DataProtectionHardeningTests : IClassFixture<CatalogSqlTestF
                         ["EmailCooldown:FingerprintKeyBase64"] = TestDataProtectionCertHelper.TestEmailCooldownKeyBase64,
                         ["RateLimiting:RedisConnectionString"] = "127.0.0.1:6399,user=retailflow-test,password=integration-test-only,ssl=true,abortConnect=false",
                         ["RateLimiting:HmacKeyBase64"] = TestDataProtectionCertHelper.TestEmailCooldownKeyBase64
-                    });
+                    };
+                    TestPortalOriginsHelper.ApplyDefaultPortalOrigins(values);
+                    config.AddInMemoryCollection(values);
                 });
             });
 
@@ -378,9 +379,8 @@ public sealed class DataProtectionHardeningTests : IClassFixture<CatalogSqlTestF
                     builder.UseEnvironment(Environments.Production);
                     builder.ConfigureAppConfiguration((_, config) =>
                     {
-                        config.AddInMemoryCollection(new Dictionary<string, string?>
+                        var values = new Dictionary<string, string?>
                         {
-                            ["AllowedHosts"] = "retail.example.com",
                             ["RETAILFLOW_CONNECTION"] = _fixture.ConnectionString,
                             ["ConnectionStrings:RetailFlow"] = _fixture.ConnectionString,
                             ["Email:RequireConfiguredInProduction"] = "false",
@@ -389,7 +389,9 @@ public sealed class DataProtectionHardeningTests : IClassFixture<CatalogSqlTestF
                             ["RateLimiting:HmacKeyBase64"] = TestDataProtectionCertHelper.TestEmailCooldownKeyBase64,
                             ["DataProtection:CertificatePath"] = cert1Path,
                             ["DataProtection:CertificatePassword"] = pass1
-                        });
+                        };
+                        TestPortalOriginsHelper.ApplyDefaultPortalOrigins(values);
+                        config.AddInMemoryCollection(values);
                     });
                     builder.ConfigureServices(s =>
                     {

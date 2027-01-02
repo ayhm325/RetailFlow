@@ -1,8 +1,9 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
-import { getCustomerE2EConfig, getStoreSlug } from './e2e-env.ts';
+import { getCustomerE2EConfig, getStoreSlug, resolvePortalE2EUrls } from './e2e-env.ts';
 
 const STORE_SLUG = getStoreSlug();
+const PORTAL_URLS = resolvePortalE2EUrls();
 
 interface CspViolation {
   violatedDirective: string;
@@ -130,7 +131,7 @@ test.describe('Storefront & Platform Accessibility Gates', () => {
     await page.emulateMedia({ reducedMotion: 'reduce' });
     const monitors = await attachRuntimeMonitors(page);
     await page.setViewportSize({ width: 1440, height: 900 });
-    await page.goto('/platform');
+    await page.goto(`${PORTAL_URLS.platform}/platform`);
     await assertNoHorizontalOverflow(page, 'platform-desktop-ar');
     await assertAxeClean(page, 'platform-desktop-ar');
 

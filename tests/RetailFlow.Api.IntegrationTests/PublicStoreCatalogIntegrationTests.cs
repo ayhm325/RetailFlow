@@ -1160,11 +1160,13 @@ public sealed class PublicStoreCatalogIntegrationTests : IClassFixture<CatalogSq
     public async Task ProductionHost_CatalogErrorsDoNotLeakInternalDetails()
     {
         await using var prodFactory = _fixture.CreateProductionFactory();
-        using var client = prodFactory.CreateClient(new WebApplicationFactoryClientOptions
-        {
-            BaseAddress = new Uri("https://retail.example.com"),
-            AllowAutoRedirect = false
-        });
+        using var client = TestPortalOriginsHelper.CreatePortalClient(
+            prodFactory,
+            RetailFlow.Api.Auth.PortalKind.Storefront,
+            new WebApplicationFactoryClientOptions
+            {
+                AllowAutoRedirect = false
+            });
 
         using var notFoundResp = await client.GetAsync($"/api/stores/missing-{NewSuffix()}/catalog/products");
         var notFoundBody = await notFoundResp.Content.ReadAsStringAsync();
@@ -1199,11 +1201,13 @@ public sealed class PublicStoreCatalogIntegrationTests : IClassFixture<CatalogSq
             Environment.SetEnvironmentVariable("RETAILFLOW_CONNECTION", _fixture.ConnectionString);
 
             await using var unreachableFactory = _fixture.CreateProductionFactory(unreachableConn);
-            using var unreachableClient = unreachableFactory.CreateClient(new WebApplicationFactoryClientOptions
-            {
-                BaseAddress = new Uri("https://retail.example.com"),
-                AllowAutoRedirect = false
-            });
+            using var unreachableClient = TestPortalOriginsHelper.CreatePortalClient(
+                unreachableFactory,
+                RetailFlow.Api.Auth.PortalKind.Storefront,
+                new WebApplicationFactoryClientOptions
+                {
+                    AllowAutoRedirect = false
+                });
 
             using var liveStillOk = await unreachableClient.GetAsync("/health/live");
             Assert.Equal(HttpStatusCode.OK, liveStillOk.StatusCode);
@@ -2100,11 +2104,11 @@ public sealed class CatalogSqlTestFixture : IAsyncLifetime
                 {
                     var values = new Dictionary<string, string?>
                     {
-                        ["AllowedHosts"] = "retail.example.com",
                         ["RETAILFLOW_CONNECTION"] = effectiveConnection,
                         ["ConnectionStrings:RetailFlow"] = effectiveConnection,
                         ["Email:RequireConfiguredInProduction"] = "false"
                     };
+                    TestPortalOriginsHelper.ApplyDefaultPortalOrigins(values);
                     TestDataProtectionCertHelper.ApplyTestCertificate(values);
                     TestRedisConfigurationHelper.ApplyTestRedisConfig(values);
                     config.AddInMemoryCollection(values);

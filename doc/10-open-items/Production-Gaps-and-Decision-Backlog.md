@@ -174,7 +174,13 @@
   - `PLAYWRIGHT-401` (**Resolved / CI Verified on `main` @ `2955cbd`**): `store-auth.api.ts` is Customer login; `store-team-auth.api.ts` calls `/merchant/auth/login` via `Login.tsx`. All `3/3` Playwright E2E shards passed in `CI #1446` (`53211371854`) and `CI #1447` (`53276792610`).
 - **Owner Decisions (`ADR-024` Alignment):**
   - `OD-PORTAL-01`: **Accepted (Direction)** in `ADR-024` (multi-store within same `MerchantAccount` only; final operational details pending).
-  - `OD-PORTAL-02`: **`Accepted Design — Implementation in Progress (PR #172)` (`2027-01-02`)** — Four distinct portal origins (`platform.*`, `company.*`, `merchant.*`, `storefront.*`) with one shared `IdentityConstants.ApplicationScheme`, `SqlSessionTicketStore` (including ASP.NET Core 10 `RetrieveAsync(key, HttpContext, CancellationToken)` host validation), host-only `__Host-RetailFlow.Session` cookie, and mandatory `rf:portal` claim validated against `Host`, endpoint `PortalKind` metadata, and persisted `IdentityCategory` (see `ADR-024`). Application code, Nginx/CI alignment, and integration/E2E tests are in progress in `PR #172`; production DNS/TLS/proxy rollout remains separate.
+  - `OD-PORTAL-02`: **`Accepted — 2027-01-02` (`PR #172` Gate Breakdown):**
+    - `OD-PORTAL-02 Design Decision`: `Accepted — 2027-01-02` (four distinct portal origins `platform.*`, `company.*`, `merchant.*`, `storefront.*`, single `IdentityConstants.ApplicationScheme`, `SqlSessionTicketStore` fail-closed on contextless retrieval, host-only `__Host-RetailFlow.Session`, mandatory `rf:portal` claim validated against `Host`, endpoint `PortalKind` metadata, and persisted `IdentityCategory`; see `ADR-024`). `ADR-023 OD-5` remains separate and `Pending`.
+    - `Backend / Middleware / Ticket Store`: `Implemented in code — CI validation pending`
+    - `SQL & Redis Integration`: `In Progress — PR #172`
+    - `Playwright 4-Origin E2E`: `In Progress — PR #172` *(verifies host routing & cookie isolation; `Edge TLS / Nginx` verifies TLS/SAN cert validation)*
+    - `Nginx & Edge TLS`: `Passed — Edge TLS job in CI #1473` *(does not imply overall CI #1473 passed)*
+    - `Production DNS / TLS deployment`: `Pending — Out of scope for PR #172`
   - `OD-PORTAL-03` (`Accepted / Resolved`), `OD-PORTAL-04` (`Resolved / N/A on Dev DB`), `OD-PORTAL-05` (`Accepted / Implemented`).
 - **Owner Updates (`2026-12-30` / `2026-12-31`):**
   - `StoreStaff` onboarding reverted from Direct Add back to **`StoreManager`-issued invitation** (`Store`, `Member`, `StoreStaff`).

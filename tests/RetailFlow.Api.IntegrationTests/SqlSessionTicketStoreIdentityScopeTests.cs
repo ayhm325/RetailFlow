@@ -1038,7 +1038,10 @@ public sealed class SqlSessionTicketStoreIdentityScopeTests : IClassFixture<Cata
             await using (var scope = _fixture.CreateAsyncScope())
             {
                 var ticketStore = scope.ServiceProvider.GetRequiredService<ITicketStore>();
-                var ticket = await ticketStore.RetrieveAsync(remainingKey);
+                var ticket = await ticketStore.RetrieveAsync(
+                    remainingKey,
+                    TestPortalOriginsHelper.CreatePortalHttpContext(scope.ServiceProvider, RetailFlow.Api.Auth.PortalKind.Storefront),
+                    CancellationToken.None);
                 Assert.NotNull(ticket);
                 Assert.Equal("true", ticket!.Principal.FindFirstValue("mfa_enrolled"));
                 Assert.True(ticket.Principal.HasClaim("amr", "mfa"));

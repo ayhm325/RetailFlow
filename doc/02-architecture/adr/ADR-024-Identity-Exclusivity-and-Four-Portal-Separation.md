@@ -72,7 +72,7 @@ On `2026-12-30`, the Project Owner confirmed a binding business decision establi
 | Decision | Topic | Status | Summary |
 |---|---|---|---|
 | `OD-PORTAL-01` | Multi-store assignment within same company | `Accepted (Direction)` | Allowed within the same `MerchantAccount` only (`One Human -> One MerchantAccount` across `FoundingOwner`/`StoreManager`/`StoreStaff`). |
-| `OD-PORTAL-02` | Cookie / origin topology | `Accepted Design — Implementation in Progress (PR #172, 2027-01-02)` | Four distinct portal origins (`platform.*`, `company.*`, `merchant.*`, `storefront.*`) + one shared `IdentityConstants.ApplicationScheme` + `SqlSessionTicketStore` + host-only `__Host-RetailFlow.Session` + mandatory `rf:portal` claim. Code, integration tests, Nginx CI, and Playwright E2E in progress in `PR #172`; production DNS/TLS/proxy rollout remains separate. |
+| `OD-PORTAL-02` | Cookie / origin topology | `Accepted Design (2027-01-02) — Implementation in Progress (PR #172)` | Four distinct portal origins (`platform.*`, `company.*`, `merchant.*`, `storefront.*`) + one shared `IdentityConstants.ApplicationScheme` + `SqlSessionTicketStore` + host-only `__Host-RetailFlow.Session` + mandatory `rf:portal` claim. See gate-by-gate status table below; `OD-5` remains `Pending` and `Edge TLS` passing in `CI #1473` does not imply `CI #1473` passed overall. |
 | `OD-PORTAL-03` | Email uniqueness scope | `Accepted / Resolved` | Multiple Scoped Identities selected (`UX_AspNetUsers_StoreId_Category_NormalizedEmail`, `UX_AspNetUsers_Platform_NormalizedEmail`, `PlatformAdmin` globally exclusive, `Customer` anywhere). |
 | `OD-PORTAL-04` | Legacy conflict reconciliation policy | `Resolved (N/A on Dev DB)` | Current dev DB contains only `PlatformAdmin`; read-only reconciliation audit remains required before any production/non-empty DB rollout. |
 | `OD-PORTAL-05` | Identity category SSoT representation | `Accepted / Implemented` | Persisted `AspNetUsers.IdentityCategory` discriminator (`CK_AspNetUsers_IdentityCategory`) + `IdentityExclusivityGuard` + `L0` lock via `TransactionLockCoordinator`. |
@@ -86,9 +86,18 @@ On `2026-12-30`, the Project Owner confirmed a binding business decision establi
   - Pending `RetailFlow CI #53018394047` completion on `main` @ `46d4c21` (SQL Integration Shards 1–3 were still running at check time; PR head `c0791fe` passed `15/15` in `#53014548471`).
   - Owner formal sign-off on `ADR-024` (`OD-PORTAL-02` **Accepted Design — Implementation Pending** as of `2027-01-02`; `OD-PORTAL-01` Accepted Direction) and `ADR-023` `OD-5` (`Pending Owner Decision`).
 
-## `OD-PORTAL-02` — Authentication Cookie and Portal Origin Topology (`Accepted Design — Implementation in Progress (PR #172)`, `2027-01-02`)
+## `OD-PORTAL-02` — Authentication Cookie and Portal Origin Topology (`Accepted — 2027-01-02`)
 
-**Owner Decision:** `Accepted Design — Implementation in Progress (PR #172)` *(Project Owner approved architectural design on `2027-01-02`; application code, Nginx/CI alignment, and tests are in progress in `PR #172`; production DNS, TLS, and deployment configuration remain separate).*
+**Gate-by-Gate Status (`PR #172`):**
+
+| Component / Gate | Status |
+|---|---|
+| `OD-PORTAL-02` Design Decision | `Accepted — 2027-01-02` |
+| Backend / Middleware / Ticket Store | `Implemented in code — CI validation pending` |
+| SQL & Redis Integration | `In Progress — PR #172` |
+| Playwright 4-Origin E2E | `In Progress — PR #172` *(Playwright verifies host routing & cookie isolation with `ignoreHTTPSErrors: true`; `Edge TLS / Nginx` verifies TLS/SAN cert validation)* |
+| Nginx & Edge TLS | `Passed — Edge TLS job in CI #1473` *(does not imply CI #1473 passed)* |
+| Production DNS / TLS deployment | `Pending — Out of scope for PR #172` |
 
 ### 1. Selected Architecture
 - **Four Portal Origins / Hostnames:** `platform.*` (`PlatformAdmin`), `company.*` (`FoundingOwner`), `merchant.*` (`StoreManager` / `StoreStaff`), and `storefront.*` (`Customer`) — routed same-origin (`/api/...` on each portal hostname) behind a trusted Reverse Proxy to the shared `.NET 10` Product Host (`RetailFlow.Api`).

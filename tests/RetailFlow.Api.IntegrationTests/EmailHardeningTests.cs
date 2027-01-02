@@ -37,7 +37,6 @@ public sealed class EmailHardeningTests : IClassFixture<CatalogSqlTestFixture>
                 {
                     var values = new Dictionary<string, string?>
                     {
-                        ["AllowedHosts"] = "retail.example.com",
                         ["RETAILFLOW_CONNECTION"] = _fixture.ConnectionString,
                         ["ConnectionStrings:RetailFlow"] = _fixture.ConnectionString,
                         // Isolate from any machine-level Email__* env vars or secrets.
@@ -47,6 +46,7 @@ public sealed class EmailHardeningTests : IClassFixture<CatalogSqlTestFixture>
                         ["Email:Username"] = "",
                         ["Email:Password"] = ""
                     };
+                    TestPortalOriginsHelper.ApplyDefaultPortalOrigins(values);
                     TestDataProtectionCertHelper.ApplyTestCertificate(values);
                     TestRedisConfigurationHelper.ApplyTestRedisConfig(values);
 
@@ -81,7 +81,11 @@ public sealed class EmailHardeningTests : IClassFixture<CatalogSqlTestFixture>
         {
             ["Email:Provider"] = "Brevo",
             ["Email:FromAddress"] = "noreply@retail.example.com",
-            ["Email:PublicBaseUrl"] = "https://retail.example.com"
+            ["Email:PublicBaseUrl"] = "https://retail.example.com",
+            ["Email:PlatformPortalBaseUrl"] = "https://platform.example.com",
+            ["Email:CompanyPortalBaseUrl"] = "https://company.example.com",
+            ["Email:MerchantPortalBaseUrl"] = "https://merchant.example.com",
+            ["Email:StorefrontPortalBaseUrl"] = "https://shop.retail.example.com"
         });
 
         var ex = Assert.Throws<OptionsValidationException>(() =>
@@ -102,7 +106,11 @@ public sealed class EmailHardeningTests : IClassFixture<CatalogSqlTestFixture>
             ["Email:BrevoApiKey"] = "test-brevo-api-key",
             ["Email:FromAddress"] = "noreply@retail.example.com",
             ["Email:FromName"] = "RetailFlow",
-            ["Email:PublicBaseUrl"] = "https://retail.example.com"
+            ["Email:PublicBaseUrl"] = "https://retail.example.com",
+            ["Email:PlatformPortalBaseUrl"] = "https://platform.example.com",
+            ["Email:CompanyPortalBaseUrl"] = "https://company.example.com",
+            ["Email:MerchantPortalBaseUrl"] = "https://merchant.example.com",
+            ["Email:StorefrontPortalBaseUrl"] = "https://shop.retail.example.com"
         });
 
         using var client = factory.CreateClient();
@@ -121,10 +129,7 @@ public sealed class EmailHardeningTests : IClassFixture<CatalogSqlTestFixture>
             ["Email:RequireConfiguredInProduction"] = "false"
         });
 
-        using var client = factory.CreateClient(new WebApplicationFactoryClientOptions
-        {
-            BaseAddress = new Uri("https://retail.example.com")
-        });
+        using var client = TestPortalOriginsHelper.CreatePortalClient(factory, RetailFlow.Api.Auth.PortalKind.Storefront);
 
         var health = await client.GetAsync("/health/live");
         Assert.Equal(HttpStatusCode.OK, health.StatusCode);
@@ -226,7 +231,6 @@ public sealed class EmailHardeningTests : IClassFixture<CatalogSqlTestFixture>
                 {
                     var values = new Dictionary<string, string?>
                     {
-                        ["AllowedHosts"] = "retail.example.com;evil.attacker",
                         ["RETAILFLOW_CONNECTION"] = _fixture.ConnectionString,
                         ["ConnectionStrings:RetailFlow"] = _fixture.ConnectionString,
                         ["Email:SmtpHost"] = "smtp.retail.example.com",
@@ -234,8 +238,13 @@ public sealed class EmailHardeningTests : IClassFixture<CatalogSqlTestFixture>
                         ["Email:EnableSsl"] = "true",
                         ["Email:FromAddress"] = "noreply@retail.example.com",
                         ["Email:PublicBaseUrl"] = "https://shop.retail.example.com",
+            ["Email:PlatformPortalBaseUrl"] = "https://platform.example.com",
+            ["Email:CompanyPortalBaseUrl"] = "https://company.example.com",
+            ["Email:MerchantPortalBaseUrl"] = "https://merchant.example.com",
+            ["Email:StorefrontPortalBaseUrl"] = "https://shop.retail.example.com",
                         ["EmailOutbox:PollIntervalMilliseconds"] = "50"
                     };
+                    TestPortalOriginsHelper.ApplyDefaultPortalOrigins(values);
                     TestDataProtectionCertHelper.ApplyTestCertificate(values);
                     TestRedisConfigurationHelper.ApplyTestRedisConfig(values);
                     config.AddInMemoryCollection(values);
@@ -266,11 +275,13 @@ public sealed class EmailHardeningTests : IClassFixture<CatalogSqlTestFixture>
 
         try
         {
-            using var client = factory.CreateClient(new WebApplicationFactoryClientOptions
-            {
-                BaseAddress = new Uri("https://retail.example.com"),
-                HandleCookies = true
-            });
+            using var client = TestPortalOriginsHelper.CreatePortalClient(
+                factory,
+                RetailFlow.Api.Auth.PortalKind.Storefront,
+                new WebApplicationFactoryClientOptions
+                {
+                    HandleCookies = true
+                });
             client.DefaultRequestHeaders.Add("X-CSRF", "1");
 
             var email = $"user-{suffix}@test.local";
@@ -284,13 +295,19 @@ public sealed class EmailHardeningTests : IClassFixture<CatalogSqlTestFixture>
                 "EmailPassphrase!2026");
             userId = userDto.UserId;
 
-            // Attempt Host Header Injection
-            using var forgotReq = new HttpRequestMessage(HttpMethod.Post, $"/api/stores/{slug}/auth/forgot-password")
+            // Attempt Host Header Injection -> blocked at HostFiltering boundary (400 BadRequest)
+            using var evilHostReq = new HttpRequestMessage(HttpMethod.Post, $"/api/stores/{slug}/auth/forgot-password")
             {
                 Content = JsonContent.Create(new ForgotPasswordCommand(email))
             };
-            forgotReq.Headers.Host = "evil.attacker";
-            using var forgotResp = await client.SendAsync(forgotReq);
+            evilHostReq.Headers.Host = "evil.attacker";
+            using var evilHostResp = await client.SendAsync(evilHostReq);
+            Assert.Equal(HttpStatusCode.BadRequest, evilHostResp.StatusCode);
+
+            // Valid storefront host request still builds reset link strictly from Email:StorefrontPortalBaseUrl (never Request.Host)
+            using var forgotResp = await client.PostAsJsonAsync(
+                $"/api/stores/{slug}/auth/forgot-password",
+                new ForgotPasswordCommand(email));
             Assert.Equal(HttpStatusCode.Accepted, forgotResp.StatusCode);
 
             var deadline = DateTime.UtcNow.AddSeconds(5);
@@ -301,6 +318,7 @@ public sealed class EmailHardeningTests : IClassFixture<CatalogSqlTestFixture>
 
             Assert.NotNull(capturing.LastResetLink);
             Assert.StartsWith("https://shop.retail.example.com/", capturing.LastResetLink, StringComparison.Ordinal);
+            Assert.DoesNotContain("storefront.example.com", capturing.LastResetLink, StringComparison.OrdinalIgnoreCase);
             Assert.DoesNotContain("evil.attacker", capturing.LastResetLink, StringComparison.OrdinalIgnoreCase);
 
             // Unknown account returns identical 202 Accepted
@@ -338,6 +356,10 @@ public sealed class EmailHardeningTests : IClassFixture<CatalogSqlTestFixture>
             ["Email:EnableSsl"] = "true",
             ["Email:FromAddress"] = "noreply@retail.example.com",
             ["Email:PublicBaseUrl"] = "https://shop.retail.example.com",
+            ["Email:PlatformPortalBaseUrl"] = "https://platform.example.com",
+            ["Email:CompanyPortalBaseUrl"] = "https://company.example.com",
+            ["Email:MerchantPortalBaseUrl"] = "https://merchant.example.com",
+            ["Email:StorefrontPortalBaseUrl"] = "https://shop.retail.example.com",
             ["Email:TimeoutSeconds"] = "2"
         });
 

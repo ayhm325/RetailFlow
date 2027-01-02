@@ -355,10 +355,7 @@ public sealed class LiveRedisRateLimitingTests :
                 });
             });
 
-            using var client = factory.CreateClient(new WebApplicationFactoryClientOptions
-            {
-                BaseAddress = new Uri("https://localhost")
-            });
+            using var client = TestPortalOriginsHelper.CreatePortalClient(factory, RetailFlow.Api.Auth.PortalKind.Storefront);
 
             var payload = new { email, password = "WrongPassword!123" };
 
@@ -438,8 +435,8 @@ public sealed class LiveRedisRateLimitingTests :
             Assert.IsType<RedisAccountRateLimiter>(limiterB);
             Assert.NotSame(limiterA, limiterB);
 
-            using var clientA = factoryA.CreateClient(new WebApplicationFactoryClientOptions { BaseAddress = new Uri("https://localhost") });
-            using var clientB = factoryB.CreateClient(new WebApplicationFactoryClientOptions { BaseAddress = new Uri("https://localhost") });
+            using var clientA = TestPortalOriginsHelper.CreatePortalClient(factoryA, RetailFlow.Api.Auth.PortalKind.Storefront);
+            using var clientB = TestPortalOriginsHelper.CreatePortalClient(factoryB, RetailFlow.Api.Auth.PortalKind.Storefront);
 
             var firstClient = consumeFirstOnA ? clientA : clientB;
             var secondClient = consumeFirstOnA ? clientB : clientA;
@@ -543,7 +540,6 @@ public sealed class LiveRedisRateLimitingTests :
             {
                 var values = new Dictionary<string, string?>
                 {
-                    ["AllowedHosts"] = "localhost",
                     ["RETAILFLOW_CONNECTION"] = _sqlFixture.ConnectionString,
                     ["ConnectionStrings:RetailFlow"] = _sqlFixture.ConnectionString,
                     ["Email:RequireConfiguredInProduction"] = "false",
@@ -558,6 +554,7 @@ public sealed class LiveRedisRateLimitingTests :
                     ["RateLimiting:AuthPermitLimit"] = "500"
                 };
                 TestDataProtectionCertHelper.ApplyTestCertificate(values);
+                TestPortalOriginsHelper.ApplyDefaultPortalOrigins(values);
                 config.AddInMemoryCollection(values);
             });
             TestPlatformAuditLogPermissionHelper.UseAuthorizedGateForTestOnly(builder);

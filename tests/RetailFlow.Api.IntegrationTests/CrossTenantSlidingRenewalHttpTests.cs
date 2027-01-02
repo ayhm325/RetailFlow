@@ -61,14 +61,16 @@ public sealed class CrossTenantSlidingRenewalHttpTests : IClassFixture<CatalogSq
             var (createdUserId, email) = await CreateCustomerAsync(factory, storeA.Id, password, t0);
             userId = createdUserId;
 
-            using var client = factory.CreateClient(new WebApplicationFactoryClientOptions
-            {
-                BaseAddress = new Uri("https://retail.example.com"),
-                HandleCookies = true,
-                AllowAutoRedirect = false
-            });
+            using var client = TestPortalOriginsHelper.CreatePortalClient(
+                factory,
+                RetailFlow.Api.Auth.PortalKind.Storefront,
+                new WebApplicationFactoryClientOptions
+                {
+                    HandleCookies = true,
+                    AllowAutoRedirect = false
+                });
             client.DefaultRequestHeaders.Add("X-CSRF", "1");
-            client.DefaultRequestHeaders.Add("Origin", "https://retail.example.com");
+            client.DefaultRequestHeaders.Add("Origin", TestPortalOriginsHelper.GetBaseUri(RetailFlow.Api.Auth.PortalKind.Storefront).GetLeftPart(UriPartial.Authority));
 
             // 1. Sign in to Store A at t0.
             var loginRes = await client.PostAsJsonAsync(
@@ -155,13 +157,13 @@ public sealed class CrossTenantSlidingRenewalHttpTests : IClassFixture<CatalogSq
                 {
                     var values = new Dictionary<string, string?>
                     {
-                        ["AllowedHosts"] = "retail.example.com",
                         ["RETAILFLOW_CONNECTION"] = _fixture.ConnectionString,
                         ["ConnectionStrings:RetailFlow"] = _fixture.ConnectionString,
                         ["Email:RequireConfiguredInProduction"] = "false",
                         ["RateLimiting:PermitLimit"] = "500",
                         ["RateLimiting:AuthPermitLimit"] = "500"
                     };
+                    TestPortalOriginsHelper.ApplyDefaultPortalOrigins(values);
                     TestDataProtectionCertHelper.ApplyTestCertificate(values);
                     TestRedisConfigurationHelper.ApplyTestRedisConfig(values);
                     config.AddInMemoryCollection(values);

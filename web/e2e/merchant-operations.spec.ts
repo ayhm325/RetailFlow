@@ -4,7 +4,9 @@ import path from 'node:path';
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type BrowserContext, type Page } from '@playwright/test';
 import { reserveFreshTotpCode } from './auth-fixtures.ts';
-import { getMerchantE2EConfig } from './e2e-env.ts';
+import { getMerchantE2EConfig, resolvePortalE2EUrls } from './e2e-env.ts';
+
+const PORTAL_URLS = resolvePortalE2EUrls();
 
 const MERCHANT_CONFIG = getMerchantE2EConfig();
 const STORE_SLUG = MERCHANT_CONFIG.storeSlug;
@@ -68,7 +70,7 @@ function nextFreshTotp(secret: string): Promise<string> {
 }
 
 async function loginAsMerchant(page: Page) {
-  await page.goto(`/s/${STORE_SLUG}/auth`);
+  await page.goto(`${PORTAL_URLS.merchant}/s/${STORE_SLUG}/auth`);
   await page.getByTestId('login-account-type-team').click();
   await page.locator('#loginEmail').fill(MERCHANT_EMAIL);
   await page.locator('#loginPassword').fill(MERCHANT_PASSWORD);
@@ -197,9 +199,9 @@ test.describe('Product Host Production Runtime, CSP, Accessibility, and Recovery
   });
 
   for (const route of [
-    { name: 'Storefront', path: `/s/${STORE_SLUG}`, requiresCatalog: true },
-    { name: 'Store Auth', path: `/s/${STORE_SLUG}/auth`, requiresCatalog: false },
-    { name: 'Platform Console', path: '/platform', requiresCatalog: false },
+    { name: 'Storefront', path: `${PORTAL_URLS.storefront}/s/${STORE_SLUG}`, requiresCatalog: true },
+    { name: 'Store Auth', path: `${PORTAL_URLS.storefront}/s/${STORE_SLUG}/auth`, requiresCatalog: false },
+    { name: 'Platform Console', path: `${PORTAL_URLS.platform}/platform`, requiresCatalog: false },
   ] as const) {
     test(`audits public ${route.name} with axe-core in RTL & LTR`, async ({ page }) => {
       // Keep each route's two full axe scans isolated and independently rerunnable.

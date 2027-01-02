@@ -8,6 +8,7 @@ import {
   E2E_AUTH_STORAGE_PATHS,
   getMerchantE2EConfig,
   getPlatformAdminE2EConfig,
+  resolvePortalE2EUrls,
 } from './e2e-env.ts';
 
 const lastTotpSteps = new Map<string, number>();
@@ -91,7 +92,8 @@ function ensureAuthDir(filePath: string) {
  */
 export async function authenticateMerchant(page: Page, saveStorageState = false): Promise<string> {
   const cfg = getMerchantE2EConfig();
-  await page.goto(`/s/${encodeURIComponent(cfg.storeSlug)}/auth`);
+  const { merchant } = resolvePortalE2EUrls();
+  await page.goto(`${merchant}/s/${encodeURIComponent(cfg.storeSlug)}/auth`);
   await page.getByTestId('login-account-type-team').click();
   await page.locator('input[type="email"]').first().fill(cfg.email);
   await page.locator('input[type="password"]').first().fill(cfg.password);
@@ -129,7 +131,8 @@ export async function authenticateMerchant(page: Page, saveStorageState = false)
  */
 export async function authenticatePlatformAdmin(page: Page, saveStorageState = false): Promise<void> {
   const cfg = getPlatformAdminE2EConfig();
-  await page.goto('/platform/auth');
+  const { platform } = resolvePortalE2EUrls();
+  await page.goto(`${platform}/platform/auth`);
   const platformAdminOption = page.getByRole('radio', {
     name: /Platform Admin|أدمن المنصة/i,
   });

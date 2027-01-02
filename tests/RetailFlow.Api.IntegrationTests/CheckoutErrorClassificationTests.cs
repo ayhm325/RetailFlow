@@ -40,11 +40,11 @@ public sealed class CheckoutErrorClassificationTests : IClassFixture<CatalogSqlT
                 {
                     var values = new Dictionary<string, string?>
                     {
-                        ["AllowedHosts"] = "retail.example.com",
                         ["RETAILFLOW_CONNECTION"] = _fixture.ConnectionString,
                         ["ConnectionStrings:RetailFlow"] = _fixture.ConnectionString,
                         ["Email:RequireConfiguredInProduction"] = "false"
                     };
+                    TestPortalOriginsHelper.ApplyDefaultPortalOrigins(values);
                     TestDataProtectionCertHelper.ApplyTestCertificate(values);
                     TestRedisConfigurationHelper.ApplyTestRedisConfig(values);
                     config.AddInMemoryCollection(values);
@@ -116,7 +116,7 @@ public sealed class CheckoutErrorClassificationTests : IClassFixture<CatalogSqlT
         {
             using var client = factory.CreateClient(new WebApplicationFactoryClientOptions
             {
-                BaseAddress = new Uri("https://retail.example.com"),
+                BaseAddress = TestPortalOriginsHelper.GetBaseUri(RetailFlow.Api.Auth.PortalKind.Storefront),
                 HandleCookies = true
             });
             client.DefaultRequestHeaders.Add("X-CSRF", "1");
@@ -211,7 +211,7 @@ public sealed class CheckoutErrorClassificationTests : IClassFixture<CatalogSqlT
             {
                 using var client = dbErrFactory.CreateClient(new WebApplicationFactoryClientOptions
                 {
-                    BaseAddress = new Uri("https://retail.example.com"),
+                    BaseAddress = TestPortalOriginsHelper.GetBaseUri(RetailFlow.Api.Auth.PortalKind.Storefront),
                     HandleCookies = true
                 });
                 client.DefaultRequestHeaders.Add("X-CSRF", "1");
@@ -254,7 +254,7 @@ public sealed class CheckoutErrorClassificationTests : IClassFixture<CatalogSqlT
             {
                 using var client = timeoutFactory.CreateClient(new WebApplicationFactoryClientOptions
                 {
-                    BaseAddress = new Uri("https://retail.example.com"),
+                    BaseAddress = TestPortalOriginsHelper.GetBaseUri(RetailFlow.Api.Auth.PortalKind.Storefront),
                     HandleCookies = true
                 });
                 client.DefaultRequestHeaders.Add("X-CSRF", "1");
@@ -300,7 +300,7 @@ public sealed class CheckoutErrorClassificationTests : IClassFixture<CatalogSqlT
 
         try
         {
-            using var client = factory.CreateClient(new WebApplicationFactoryClientOptions { BaseAddress = new Uri("https://retail.example.com"), HandleCookies = true });
+            using var client = factory.CreateClient(new WebApplicationFactoryClientOptions { BaseAddress = TestPortalOriginsHelper.GetBaseUri(RetailFlow.Api.Auth.PortalKind.Storefront), HandleCookies = true });
             client.DefaultRequestHeaders.Add("X-CSRF", "1");
             customerId = await RegisterAndLoginCustomerAsync(client, slug);
             await client.PutAsJsonAsync($"/api/stores/{slug}/cart/items", new UpsertCartItemCommand(productId, 1));

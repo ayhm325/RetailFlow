@@ -740,8 +740,16 @@ public sealed class SqlSessionTicketStore : ITicketStore
         }
     }
 
-    public Task<AuthenticationTicket?> RetrieveAsync(string key) =>
-        RetrieveCoreAsync(key, httpContext: null, CancellationToken.None);
+    /// <summary>
+    /// Contextless ticket retrieval is not permitted for HTTP authentication because portal host validation requires <see cref="HttpContext"/>.
+    /// </summary>
+    [Obsolete("Use RetrieveAsync(string key, HttpContext httpContext, CancellationToken cancellationToken) for HTTP authentication so portal host validation is enforced.", error: false)]
+    public Task<AuthenticationTicket?> RetrieveAsync(string key)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(key);
+        throw new InvalidOperationException(
+            "Session ticket retrieval requires an active HttpContext so portal host validation is enforced.");
+    }
 
     public Task<AuthenticationTicket?> RetrieveAsync(
         string key,

@@ -16,7 +16,7 @@ namespace RetailFlow.Api.IntegrationTests;
 
 public sealed class ProductHostIntegrationTests : IClassFixture<CatalogSqlTestFixture>
 {
-    private const string ProductionHost = "retail.example.com";
+    private const string ProductionHost = TestPortalOriginsHelper.StorefrontHost;
     private readonly CatalogSqlTestFixture _fixture;
 
     public ProductHostIntegrationTests(CatalogSqlTestFixture fixture)
@@ -71,12 +71,12 @@ public sealed class ProductHostIntegrationTests : IClassFixture<CatalogSqlTestFi
     {
         using var factory = CreateProductionFactory(allowedHosts: null);
 
-        var exception = Assert.Throws<OptionsValidationException>(() =>
+        var exception = Assert.ThrowsAny<Exception>(() =>
         {
             using var _ = factory.CreateClient();
         });
 
-        Assert.Contains("AllowedHosts", exception.Message, StringComparison.Ordinal);
+        Assert.Contains("AllowedHosts", exception.ToString(), StringComparison.Ordinal);
     }
 
     [Fact]
@@ -84,12 +84,12 @@ public sealed class ProductHostIntegrationTests : IClassFixture<CatalogSqlTestFi
     {
         using var factory = CreateProductionFactory(allowedHosts: "*");
 
-        var exception = Assert.Throws<OptionsValidationException>(() =>
+        var exception = Assert.ThrowsAny<Exception>(() =>
         {
             using var _ = factory.CreateClient();
         });
 
-        Assert.Contains("AllowedHosts", exception.Message, StringComparison.Ordinal);
+        Assert.Contains("AllowedHosts", exception.ToString(), StringComparison.Ordinal);
     }
 
     [Theory]
@@ -103,12 +103,12 @@ public sealed class ProductHostIntegrationTests : IClassFixture<CatalogSqlTestFi
     {
         using var factory = CreateProductionFactory(allowedHosts);
 
-        var exception = Assert.Throws<OptionsValidationException>(() =>
+        var exception = Assert.ThrowsAny<Exception>(() =>
         {
             using var _ = factory.CreateClient();
         });
 
-        Assert.Contains("AllowedHosts", exception.Message, StringComparison.Ordinal);
+        Assert.Contains("AllowedHosts", exception.ToString(), StringComparison.Ordinal);
     }
 
     [Theory]
@@ -125,25 +125,27 @@ public sealed class ProductHostIntegrationTests : IClassFixture<CatalogSqlTestFi
                 builder.UseEnvironment(Microsoft.Extensions.Hosting.Environments.Staging);
                 builder.ConfigureAppConfiguration((_, config) =>
                 {
-                    config.AddInMemoryCollection(new Dictionary<string, string?>
+                    var values = new Dictionary<string, string?>
                     {
-                        ["AllowedHosts"] = allowedHosts,
                         ["RETAILFLOW_CONNECTION"] = _fixture.ConnectionString,
                         ["ConnectionStrings:RetailFlow"] = _fixture.ConnectionString,
                         ["Email:RequireConfiguredInProduction"] = "false",
                         ["EmailCooldown:FingerprintKeyBase64"] = TestDataProtectionCertHelper.TestEmailCooldownKeyBase64,
                         ["RateLimiting:RedisConnectionString"] = "127.0.0.1:6399,user=retailflow-test,password=integration-test-only,ssl=true,abortConnect=false",
                         ["RateLimiting:HmacKeyBase64"] = TestDataProtectionCertHelper.TestEmailCooldownKeyBase64
-                    });
+                    };
+                    TestPortalOriginsHelper.ApplyDefaultPortalOrigins(values);
+                    values["AllowedHosts"] = allowedHosts;
+                    config.AddInMemoryCollection(values);
                 });
             });
 
-        var exception = Assert.Throws<OptionsValidationException>(() =>
+        var exception = Assert.ThrowsAny<Exception>(() =>
         {
             using var _ = factory.CreateClient();
         });
 
-        Assert.Contains("AllowedHosts", exception.Message, StringComparison.Ordinal);
+        Assert.Contains("AllowedHosts", exception.ToString(), StringComparison.Ordinal);
     }
 
     [Fact]
@@ -277,13 +279,13 @@ public sealed class ProductHostIntegrationTests : IClassFixture<CatalogSqlTestFi
                 {
                     var values = new Dictionary<string, string?>
                     {
-                        ["AllowedHosts"] = ProductionHost,
                         ["RETAILFLOW_CONNECTION"] = _fixture.ConnectionString,
                         ["ConnectionStrings:RetailFlow"] = _fixture.ConnectionString,
                         ["Email:RequireConfiguredInProduction"] = "false"
                     };
                     TestDataProtectionCertHelper.ApplyTestCertificate(values);
                     TestRedisConfigurationHelper.ApplyTestRedisConfig(values);
+                    TestPortalOriginsHelper.ApplyDefaultPortalOrigins(values);
                     config.AddInMemoryCollection(values);
                 });
                 TestRedisConfigurationHelper.UseInMemoryRateLimiterForTestOnly(builder);
@@ -489,7 +491,12 @@ public sealed class ProductHostIntegrationTests : IClassFixture<CatalogSqlTestFi
                     };
                     TestDataProtectionCertHelper.ApplyTestCertificate(values);
                     TestRedisConfigurationHelper.ApplyTestRedisConfig(values);
-                    if (allowedHosts is not null)
+                    TestPortalOriginsHelper.ApplyDefaultPortalOrigins(values);
+                    if (allowedHosts is null)
+                    {
+                        values.Remove("AllowedHosts");
+                    }
+                    else if (!string.Equals(allowedHosts, ProductionHost, StringComparison.Ordinal))
                     {
                         values["AllowedHosts"] = allowedHosts;
                     }

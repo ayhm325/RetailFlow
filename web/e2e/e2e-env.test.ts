@@ -9,6 +9,7 @@ import {
   hasMerchantE2EConfig,
   hasPlatformAdminE2EConfig,
   resolveE2EBaseUrl,
+  resolvePortalE2EUrls,
 } from './e2e-env.ts';
 
 test('resolveE2EBaseUrl defaults to local Product Host HTTPS port outside CI', () => {
@@ -64,6 +65,45 @@ test('resolveE2EBaseUrl accepts loopback IPv4, localhost, and IPv6', () => {
   assert.equal(
     resolveE2EBaseUrl({ PLAYWRIGHT_BASE_URL: 'https://[::1]:56062' }),
     'https://[::1]:56062',
+  );
+});
+
+test('resolvePortalE2EUrls validates all 4 *.e2e.test origins in CI and rejects arbitrary external hosts', () => {
+  assert.throws(
+    () =>
+      resolveE2EBaseUrl({
+        PLAYWRIGHT_BASE_URL: 'https://evil.example.com:56062',
+        E2E_ALLOW_NON_LOCAL_TARGET: 'true',
+      }),
+    /unapproved non-loopback host/i,
+  );
+
+  assert.throws(
+    () =>
+      resolvePortalE2EUrls({
+        CI: 'true',
+        PLAYWRIGHT_BASE_URL: 'https://storefront.e2e.test:56062',
+        E2E_ALLOW_NON_LOCAL_TARGET: 'true',
+      }),
+    /PLAYWRIGHT_PLATFORM_URL is required in CI/,
+  );
+
+  assert.deepEqual(
+    resolvePortalE2EUrls({
+      CI: 'true',
+      PLAYWRIGHT_BASE_URL: 'https://storefront.e2e.test:56062',
+      PLAYWRIGHT_PLATFORM_URL: 'https://platform.e2e.test:56062',
+      PLAYWRIGHT_COMPANY_URL: 'https://company.e2e.test:56062',
+      PLAYWRIGHT_MERCHANT_URL: 'https://merchant.e2e.test:56062',
+      PLAYWRIGHT_STOREFRONT_URL: 'https://storefront.e2e.test:56062',
+      E2E_ALLOW_NON_LOCAL_TARGET: 'true',
+    }),
+    {
+      platform: 'https://platform.e2e.test:56062',
+      company: 'https://company.e2e.test:56062',
+      merchant: 'https://merchant.e2e.test:56062',
+      storefront: 'https://storefront.e2e.test:56062',
+    },
   );
 });
 

@@ -1025,8 +1025,8 @@ jobs:
             -keyout /tmp/retailflow-e2e.key \
             -out /tmp/retailflow-e2e.crt \
             -days 1 \
-            -subj "/CN=localhost" \
-            -addext "subjectAltName=DNS:localhost,IP:127.0.0.1"
+            -subj "/CN=storefront.e2e.test" \
+            -addext "subjectAltName=DNS:localhost,IP:127.0.0.1,DNS:platform.e2e.test,DNS:company.e2e.test,DNS:merchant.e2e.test,DNS:storefront.e2e.test"
           openssl pkcs12 -export \
             -out /tmp/retailflow-e2e-cert.pfx \
             -inkey /tmp/retailflow-e2e.key \
@@ -1050,7 +1050,15 @@ jobs:
             echo "E2E_PLATFORM_ADMIN_EMAIL=platform-admin-e2e@retailflow.test"
             echo "E2E_PLATFORM_ADMIN_PASSWORD=$ADMIN_PW"
             echo "E2E_PLATFORM_ADMIN_TOTP_SECRET=$ADMIN_TOTP_SECRET"
-            echo "PLAYWRIGHT_BASE_URL=https://127.0.0.1:56062"
+            echo "E2E_COMPANY_SLUG=cedar-craft"
+            echo "E2E_FOUNDING_OWNER_EMAIL=founding-owner+cedar@cedar.test"
+            echo "E2E_FOUNDING_OWNER_PASSWORD=$MERCH_PW"
+            echo "PLAYWRIGHT_BASE_URL=https://storefront.e2e.test:56062"
+            echo "PLAYWRIGHT_PLATFORM_URL=https://platform.e2e.test:56062"
+            echo "PLAYWRIGHT_COMPANY_URL=https://company.e2e.test:56062"
+            echo "PLAYWRIGHT_MERCHANT_URL=https://merchant.e2e.test:56062"
+            echo "PLAYWRIGHT_STOREFRONT_URL=https://storefront.e2e.test:56062"
+            echo "E2E_ALLOW_NON_LOCAL_TARGET=true"
           } >> "$GITHUB_ENV"
 
       - name: Validate and seed isolated E2E database
@@ -1099,9 +1107,17 @@ jobs:
       - name: Start isolated Product Host and verify readiness
         working-directory: artifacts/publish/RetailFlow.Api
         run: |
+          if ! grep -q "storefront.e2e.test" /etc/hosts; then
+            echo "127.0.0.1 platform.e2e.test company.e2e.test merchant.e2e.test storefront.e2e.test" | sudo tee -a /etc/hosts >/dev/null
+          fi
+
           ASPNETCORE_ENVIRONMENT=Production \
           ASPNETCORE_URLS=https://127.0.0.1:56062 \
-          AllowedHosts="127.0.0.1;localhost" \
+          AllowedHosts="platform.e2e.test;company.e2e.test;merchant.e2e.test;storefront.e2e.test" \
+          PortalOrigins__Platform=platform.e2e.test \
+          PortalOrigins__Company=company.e2e.test \
+          PortalOrigins__Merchant=merchant.e2e.test \
+          PortalOrigins__Storefront=storefront.e2e.test \
           RETAILFLOW_CONNECTION="$RETAILFLOW_E2E_APP_SQL_CONNECTION" \
           ConnectionStrings__RetailFlow="$RETAILFLOW_E2E_APP_SQL_CONNECTION" \
           PlatformAuditLogPermissions__ExpectedDatabaseName=RetailFlowE2E \
@@ -1132,7 +1148,7 @@ jobs:
               cat /tmp/retailflow-e2e-host.log
               exit 1
             fi
-            if curl -skf https://127.0.0.1:56062/health/ready >/dev/null 2>&1; then
+            if curl -skf --resolve storefront.e2e.test:56062:127.0.0.1 https://storefront.e2e.test:56062/health/ready >/dev/null 2>&1; then
               echo "Product Host is ready (HTTPS /health/ready 200)."
               exit 0
             fi

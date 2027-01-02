@@ -1,25 +1,28 @@
-import { expect, test } from './auth-fixtures.ts';
-import { getCustomerE2EConfig, getMerchantE2EConfig, resolveE2EBaseUrl } from './e2e-env.ts';
-import { reserveFreshTotpCode } from './auth-fixtures.ts';
+import { request as playwrightRequest } from '@playwright/test';
+import { expect, test, reserveFreshTotpCode } from './auth-fixtures.ts';
+import {
+  getCompanyE2EConfig,
+  getCustomerE2EConfig,
+  getMerchantE2EConfig,
+  resolvePortalE2EUrls,
+} from './e2e-env.ts';
 
-function getAlternateLoopbackOrigin(baseOrigin: string): string {
-  const url = new URL(baseOrigin);
-  if (url.hostname === '127.0.0.1') {
-    url.hostname = 'localhost';
-  } else if (url.hostname === 'localhost') {
-    url.hostname = '127.0.0.1';
-  } else {
-    throw new Error(`Expected loopback baseURL for multi-origin E2E test, got '${baseOrigin}'.`);
-  }
-  return url.origin;
+function hasDistinctPortalOrigins(urls: ReturnType<typeof resolvePortalE2EUrls>): boolean {
+  return new Set([urls.platform, urls.company, urls.merchant, urls.storefront]).size === 4;
 }
 
 test.describe('OD-PORTAL-02 Multi-Origin Session Isolation', () => {
   test('Customer and Merchant remain simultaneously signed in across distinct portal origins in one BrowserContext and log out independently', async ({
     anonContext,
   }) => {
-    const storefrontOrigin = new URL(resolveE2EBaseUrl()).origin;
-    const merchantOrigin = getAlternateLoopbackOrigin(storefrontOrigin);
+    const portalUrls = resolvePortalE2EUrls();
+    test.skip(
+      !hasDistinctPortalOrigins(portalUrls),
+      'Requires 4 distinct portal origins (configured in CI via PLAYWRIGHT_{PLATFORM,COMPANY,MERCHANT,STOREFRONT}_URL).',
+    );
+
+    const storefrontOrigin = portalUrls.storefront;
+    const merchantOrigin = portalUrls.merchant;
     const customerCfg = getCustomerE2EConfig();
     const merchantCfg = getMerchantE2EConfig();
 
@@ -115,6 +118,106 @@ test.describe('OD-PORTAL-02 Multi-Origin Session Isolation', () => {
     } finally {
       await storefrontPage.close().catch(() => {});
       await merchantPage.close().catch(() => {});
+    }
+  });
+
+  test('Company origin authenticates FoundingOwner and serves GET /api/companies/{companySlug}/auth/me', async () => {
+    const portalUrls = resolvePortalE2EUrls();
+    const companyCfg = getCompanyE2EConfig();
+
+    const api = await playwrightRequest.newContext({
+      baseURL: portalUrls.company,
+      ignoreHTTPSErrors: true,
+    });
+
+    try {
+      const loginResp = await api.post(`/api/companies/${encodeURIComponent(companyCfg.companySlug)}/auth/login`, {
+        headers: {
+          'X-CSRF': '1',
+          Origin: portalUrls.company,
+        },
+        data: {
+          email: companyCfg.email,
+          password: companyCfg.password,
+        },
+      });
+      expect(loginResp.status(), `Company login failed with HTTP ${loginResp.status()}`).toBe(200);
+
+      const meResp = await api.get(`/api/companies/${encodeURIComponent(companyCfg.companySlug)}/auth/me`);
+      expect(meResp.status()).toBe(200);
+      const meBody = (await meResp.json()) as { email?: string; role?: string };
+      expect(meBody.email?.toLowerCase()).toBe(companyCfg.email.toLowerCase());
+
+      const logoutResp = await api.post(`/api/companies/${encodeURIComponent(companyCfg.companySlug)}/auth/logout`, {
+        headers: {
+          'X-CSRF': '1',
+          Origin: portalUrls.company,
+        },
+      });
+      expect(logoutResp.status()).toBe(204);
+    } finally {
+      await api.dispose();
+    }
+  });
+
+  test('Cross-Portal Cookie Replay: Storefront Customer cookie is absent on Merchant origin and rejected with 401 by SqlSessionTicketStore', async ({
+    anonContext,
+  }) => {
+    const portalUrls = resolvePortalE2EUrls();
+    test.skip(
+      !hasDistinctPortalOrigins(portalUrls),
+      'Requires 4 distinct portal origins (configured in CI via PLAYWRIGHT_{PLATFORM,COMPANY,MERCHANT,STOREFRONT}_URL).',
+    );
+
+    const storefrontOrigin = portalUrls.storefront;
+    const merchantOrigin = portalUrls.merchant;
+    const customerCfg = getCustomerE2EConfig();
+
+    const storefrontPage = await anonContext.newPage();
+    try {
+      // 1. Sign in Customer on storefrontOrigin.
+      await storefrontPage.goto(`${storefrontOrigin}/s/${encodeURIComponent(customerCfg.storeSlug)}/auth`);
+      await storefrontPage.locator('input[type="email"]').first().fill(customerCfg.email);
+      await storefrontPage.locator('input[type="password"]').first().fill(customerCfg.password);
+
+      const custLoginPromise = storefrontPage.waitForResponse(
+        r => r.url().includes(`/api/stores/${customerCfg.storeSlug}/auth/login`) && r.request().method() === 'POST',
+      );
+      await storefrontPage.locator('button[type="submit"]').first().click();
+      const custLoginResp = await custLoginPromise;
+      expect(custLoginResp.ok(), `Customer login failed with HTTP ${custLoginResp.status()}`).toBe(true);
+
+      // 2. Read __Host-RetailFlow.Session from BrowserContext.cookies(storefrontOrigin) (never document.cookie).
+      const storefrontCookies = await anonContext.cookies(storefrontOrigin);
+      const sessionCookie = storefrontCookies.find(c => c.name === '__Host-RetailFlow.Session');
+      expect(sessionCookie, 'Expected __Host-RetailFlow.Session cookie on storefront origin').toBeDefined();
+      expect(sessionCookie!.httpOnly).toBe(true);
+
+      // 3. Verify browser cookie jar does NOT expose the storefront cookie to merchantOrigin.
+      const merchantCookies = await anonContext.cookies(merchantOrigin);
+      expect(merchantCookies.find(c => c.name === '__Host-RetailFlow.Session')).toBeUndefined();
+
+      // 4. Replay the raw Cookie header manually via APIRequestContext to Merchant endpoint on merchantOrigin.
+      // Host=merchant + Endpoint=Merchant passes PortalHostBoundaryMiddleware; SqlSessionTicketStore MUST reject (401, not 421).
+      const replayRequest = await playwrightRequest.newContext({
+        baseURL: merchantOrigin,
+        ignoreHTTPSErrors: true,
+      });
+      try {
+        const replayResp = await replayRequest.get(
+          `/api/stores/${encodeURIComponent(customerCfg.storeSlug)}/merchant/auth/me`,
+          {
+            headers: {
+              Cookie: `${sessionCookie!.name}=${sessionCookie!.value}`,
+            },
+          },
+        );
+        expect(replayResp.status()).toBe(401);
+      } finally {
+        await replayRequest.dispose();
+      }
+    } finally {
+      await storefrontPage.close().catch(() => {});
     }
   });
 });
