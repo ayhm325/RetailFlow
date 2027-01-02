@@ -72,7 +72,7 @@ On `2026-12-30`, the Project Owner confirmed a binding business decision establi
 | Decision | Topic | Status | Summary |
 |---|---|---|---|
 | `OD-PORTAL-01` | Multi-store assignment within same company | `Accepted (Direction)` | Allowed within the same `MerchantAccount` only (`One Human -> One MerchantAccount` across `FoundingOwner`/`StoreManager`/`StoreStaff`). |
-| `OD-PORTAL-02` | Cookie / origin topology | `Pending Owner Decision` | Currently single cookie scheme (`__Host-RetailFlow.Session`) with `MerchantAccountId` binding; multi-scheme/origin isolation not yet authorized. |
+| `OD-PORTAL-02` | Cookie / origin topology | `Accepted Design — Implementation Pending (2027-01-02)` | Four distinct portal origins (`platform.*`, `company.*`, `merchant.*`, `storefront.*`) + one shared `IdentityConstants.ApplicationScheme` + `SqlSessionTicketStore` + host-only `__Host-RetailFlow.Session` + mandatory `rf:portal` claim. Implementation (code, DNS/TLS, Reverse Proxy) pending dedicated work package. |
 | `OD-PORTAL-03` | Email uniqueness scope | `Accepted / Resolved` | Multiple Scoped Identities selected (`UX_AspNetUsers_StoreId_Category_NormalizedEmail`, `UX_AspNetUsers_Platform_NormalizedEmail`, `PlatformAdmin` globally exclusive, `Customer` anywhere). |
 | `OD-PORTAL-04` | Legacy conflict reconciliation policy | `Resolved (N/A on Dev DB)` | Current dev DB contains only `PlatformAdmin`; read-only reconciliation audit remains required before any production/non-empty DB rollout. |
 | `OD-PORTAL-05` | Identity category SSoT representation | `Accepted / Implemented` | Persisted `AspNetUsers.IdentityCategory` discriminator (`CK_AspNetUsers_IdentityCategory`) + `IdentityExclusivityGuard` + `L0` lock via `TransactionLockCoordinator`. |
@@ -84,13 +84,67 @@ On `2026-12-30`, the Project Owner confirmed a binding business decision establi
   - `Company Password Recovery` lifecycle (`CO-04` — separate work package after authentication/recovery requirements are locked).
   - Independent UI review confirmation for `MerchantOwnersSection.tsx` / `owners.ts` removal (deleted in PR #164).
   - Pending `RetailFlow CI #53018394047` completion on `main` @ `46d4c21` (SQL Integration Shards 1–3 were still running at check time; PR head `c0791fe` passed `15/15` in `#53014548471`).
-  - Owner formal sign-off on `ADR-024` (especially `OD-PORTAL-02`) and `ADR-023` `OD-5`.
+  - Owner formal sign-off on `ADR-024` (`OD-PORTAL-02` **Accepted Design — Implementation Pending** as of `2027-01-02`; `OD-PORTAL-01` Accepted Direction) and `ADR-023` `OD-5` (`Pending Owner Decision`).
 
-## Decision (Draft — Pending Owner Sign-Off)
+## `OD-PORTAL-02` — Authentication Cookie and Portal Origin Topology (`Accepted Design — Implementation Pending`, `2027-01-02`)
 
-- **Confirmed:** 4-portal / 5-category model, `FoundingOwner` designation rule, `I-01`–`I-08` invariants, and 10-phase roadmap ordering (conflict reconciliation **strictly before** enforcing DB constraints).
-- **Recommended Architecture (not yet approved):** Split `MerchantPortal` into 5 explicit deny-by-default authorization policies; enforce `I-01`–`I-07` at endpoint, resource-handler, and trusted service layers; resolve `F01`–`F06` before formal Stage 2 closure.
-- **Unresolved / Pending Final Sign-Off (require explicit owner decision):** `OD-PORTAL-01` (`Accepted (Direction)` — final multi-store details pending), `OD-PORTAL-02` (cookie/origin topology — `Pending Owner Decision`), and `ADR-023` `OD-5` (`Proposed — Pending Owner Decision`). *(Note: `OD-PORTAL-03`, `OD-PORTAL-04`, and `OD-PORTAL-05` are resolved/implemented as recorded in the status table above.)*
+**Owner Decision:** `Accepted Design — Implementation Pending` *(Project Owner approved architectural design on `2027-01-02`; code, DNS, TLS, Reverse Proxy, and production configuration remain unimplemented).*
+
+### 1. Selected Architecture
+- **Four Portal Origins / Hostnames:** `platform.*` (`PlatformAdmin`), `company.*` (`FoundingOwner`), `merchant.*` (`StoreManager` / `StoreStaff`), and `storefront.*` (`Customer`) — routed same-origin (`/api/...` on each portal hostname) behind a trusted Reverse Proxy to the shared `.NET 10` Product Host (`RetailFlow.Api`).
+- **No Central Shared API Hostname:** Never route all four portals through a shared `api.*` hostname, which would collapse cookie origin isolation.
+- **No Multi-Scheme Authorization Unions:** Retain a single `IdentityConstants.ApplicationScheme` and `SqlSessionTicketStore` (avoiding ASP.NET Core multi-scheme `ClaimsPrincipal` merging).
+
+### 2. Approved Cookie & `rf:portal` Claim Contract
+| Property | Approved Value |
+|---|---|
+| Authentication Scheme | `IdentityConstants.ApplicationScheme` |
+| Ticket Store | `SqlSessionTicketStore` |
+| Cookie Name | `__Host-RetailFlow.Session` |
+| `Secure` | `Always` |
+| `HttpOnly` | `true` |
+| `Path` | `/` |
+| `Domain` | Unspecified (Host-only) |
+| `SameSite` | `Lax` (defense-in-depth only) |
+
+| Persisted `IdentityCategory` | Mandatory `rf:portal` Claim |
+|---|---|
+| `PlatformAdmin` | `platform` |
+| `FoundingOwner` | `company` |
+| `StoreManager` / `StoreStaff` | `merchant` |
+| `Customer` | `storefront` |
+
+### 3. Mandatory Security & Implementation Guardrails
+1. **Host Boundary Protection:**
+   - Pin the four exact portal hostnames in `AllowedHosts` (no wildcard `*`).
+   - Accept `X-Forwarded-Host` **only** from the trusted Reverse Proxy (`KnownProxies` / `KnownNetworks`), which strips client-supplied `Forwarded` headers and forwards canonical `Host`.
+   - Reject unknown `Host` values and block direct external access to Product Host bypassing the approved Reverse Proxy.
+2. **`rf:portal` Validation Responsibilities (`ITicketStore.RetrieveAsync` has no `HttpContext`):**
+   - `SqlSessionTicketStore.StoreAsync`: validate on session issuance.
+   - `SqlSessionTicketStore.RenewAsync`: revalidate on session renewal.
+   - `RetailFlowCookieEvents.ValidatePrincipal`: per-request validation of request `Host`, `rf:portal` claim, and current persisted `IdentityCategory` in SQL Server (not cookie claims alone).
+   - `RetailFlowIdentityScopeMiddleware`: establish required scope/context.
+   - Authorization Policies + explicit `PortalKind` (or equivalent) endpoint metadata distinguishing `merchant` vs `storefront` (`IdentityScopeMetadata.Store` alone does not distinguish them).
+3. **`SameSite` Boundaries & CSRF Defense-in-Depth:**
+   - Subdomains under the same root domain are different origins but may be browser `same-site`. Retain `SameSite=Lax` as defense-in-depth only, and keep `X-CSRF: 1`, rejection of `Sec-Fetch-Site: same-site` and `cross-site` on unsafe protected requests, strict `Origin`/`Referer` comparison, zero Credentialed CORS, and `credentials: 'same-origin'` in the frontend API client.
+4. **Future Subdomain / Untrusted Content Guard:**
+   - Never host untrusted or user-uploaded content on subdomains within the same security domain without re-evaluating `SameSite` and Subdomain Takeover risks (including any future Merchant Custom Domains or user-hosted subdomains).
+
+### 4. Required Acceptance Tests (Before Marking `OD-PORTAL-02` Implemented)
+- `Customer` and `StoreManager` logged in simultaneously on their respective portal origins both remain active.
+- Request to Platform using Company cookie is rejected.
+- Copying `__Host-RetailFlow.Session` from one portal host to another is rejected (`rf:portal` mismatch).
+- Changing `IdentityCategory` in SQL Server invalidates/rejects the existing session.
+- `POST` from Company origin to Merchant host returns `403`.
+- Request with unknown `Host` / `Origin` is rejected.
+- `Customer` logout does not revoke `Company` or `Merchant` sessions.
+- Expired `SessionTicket` is rejected even if the browser still holds the cookie.
+
+## Decision (Partially Accepted — `OD-PORTAL-02` Design Accepted; `OD-5` Pending)
+
+- **Confirmed:** 4-portal / 5-category model, `FoundingOwner` designation rule, `I-01`–`I-08` invariants, `OD-PORTAL-02` (`Accepted Design — Implementation Pending` as of `2027-01-02`), and 10-phase roadmap ordering (conflict reconciliation **strictly before** enforcing DB constraints).
+- **Recommended Architecture (implementation pending):** Split `MerchantPortal` into explicit deny-by-default portal authorization policies with `PortalKind` metadata; enforce `I-01`–`I-07` at endpoint, resource-handler, and trusted service layers.
+- **Unresolved (require explicit owner decision):** `ADR-023` `OD-5` (`Proposed — Pending Owner Decision`). (`OD-PORTAL-01` is `Accepted (Direction)`; `OD-PORTAL-02` is `Accepted Design — Implementation Pending`; `OD-PORTAL-03`–`05` are `Accepted`/`Resolved`.)
 
 ---
 
@@ -139,4 +193,4 @@ On `2026-12-30`, the Project Owner confirmed a binding business decision establi
   - `PORTAL-F03`: Generalized `MerchantInvitationPolicy.IsAllowedContract` in `MerchantAccountInvitationService.CreateAsync` before opening a transaction (`InvalidInvitationContract`) and added it to `ResendAsync` under lock (`ForbiddenInvitationContract`).
   - `PORTAL-F05`: Required non-nullable `ICurrentActorAccessor` in `PlatformMerchantAccountService`, enforced `RequireActivePlatformAdminAsync` in `ListAsync`/`GetByIdAsync` before any data read, and added `u.IdentityCategory == IdentityCategory.PlatformAdmin` in `MerchantGovernanceAuthorization.IsActivePlatformAdminAsync` (with defensive category/role mismatch and post-deactivation HTTP tests).
   - **Local Verification:** `dotnet build RetailFlow.slnx -c Release` (`0` Errors; `0` warnings in `src/` and `IntegrationTests`; `4` pre-existing `CS0618` warnings in `RetailFlow.Domain.UnitTests/MerchantInvitationTests.cs`), `RetailFlow.Domain.UnitTests` (`138/138`), and targeted LocalDB SQL integration tests (`F01b09InvitationAndTeamModelTests`, `PortalF05PlatformMerchantAccountAuthzTests`, `PlatformMerchantAccountGovernanceTests`, `Adr024ExclusivityRemediationTests`, `PlatformFreshMfaAndAuditRollbackTests`, plus `IsActivePlatformAdminAsync` callers). Full CI, Playwright E2E, and Security gates on the new changes remain pending.
-- **Open Gates (Unchanged):** `OD-PORTAL-02` and `ADR-023` `OD-5` remain **`Pending Owner Decision`**; `ADR-024` remains **`Pending Owner Formal Sign-Off`**; **Model C Stage 3 remains `PROHIBITED`**; `M0 = HOLD`; `M1 = BLOCKED`; `PRODUCTION_READINESS = BLOCKED`.
+- **Open Gates (Unchanged):** `ADR-023` `OD-5` remains **`Pending Owner Decision`**; `OD-PORTAL-02` is **`Accepted Design — Implementation Pending`** (`2027-01-02`); `PORTAL-F03`/`PORTAL-F05` merged into `main` @ `3edddb4` (PR `#170`); **Model C Stage 3 remains `PROHIBITED`**; `M0 = HOLD`; `M1 = BLOCKED`; `PRODUCTION_READINESS = BLOCKED`.

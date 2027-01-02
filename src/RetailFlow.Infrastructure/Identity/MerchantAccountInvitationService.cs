@@ -1628,7 +1628,7 @@ public sealed class MerchantAccountInvitationService : IMerchantAccountInvitatio
             MerchantInvitationContractKind.InitialFoundingOwner =>
                 inviterRole == MerchantAccountMembershipRole.Owner,
             MerchantInvitationContractKind.StoreManagerAppointment =>
-                inviterRole == MerchantAccountMembershipRole.Owner,
+                inviterRole is MerchantAccountMembershipRole.Owner or MerchantAccountMembershipRole.Admin,
             MerchantInvitationContractKind.StoreStaffInvitation =>
                 inviterRole is MerchantAccountMembershipRole.Member or MerchantAccountMembershipRole.Owner,
             _ => false
