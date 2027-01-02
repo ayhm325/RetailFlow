@@ -109,6 +109,7 @@ public sealed class SqlSessionTicketStore : ITicketStore
             httpContext.RequestServices,
             currentScope,
             isRenewal: false);
+        ValidatePortalRequestHost(httpContext, user.IdentityCategory);
 
         var (idleLifetime, absoluteLifetime) = GetLifetimesForValidatedRoles(validatedRoles);
         var now = NormalizeUtcToWholeSeconds(_timeProvider.GetUtcNow());
@@ -214,6 +215,20 @@ public sealed class SqlSessionTicketStore : ITicketStore
         return key;
     }
 
+    private static void ValidatePortalRequestHost(HttpContext httpContext, IdentityCategory identityCategory)
+    {
+        var options = httpContext.RequestServices.GetRequiredService<IOptions<PortalOriginsOptions>>().Value;
+        var environment = httpContext.RequestServices.GetRequiredService<IHostEnvironment>();
+        if (!PortalOriginContract.IsHostForCategory(
+                httpContext.Request.Host.Host,
+                identityCategory,
+                options,
+                environment.IsDevelopment()))
+        {
+            throw new InvalidOperationException("Session issuance or renewal is not allowed on this portal hostname.");
+        }
+    }
+
     private static async Task<(RetailFlowIdentityUser User, HashSet<string> Roles)> ValidatePrincipalAgainstRequestScopeAsync(
         ClaimsPrincipal principal,
         IServiceProvider requestServices,
@@ -236,6 +251,14 @@ public sealed class SqlSessionTicketStore : ITicketStore
         if (user is null || !user.IsActive)
         {
             throw new InvalidOperationException("Session ticket user does not exist in the current IdentityLookupScope or is inactive.");
+        }
+
+        var portalClaims = principal.FindAll(IdentityPortalClaim.ClaimType).ToArray();
+        if (portalClaims.Length != 1 ||
+            !string.Equals(portalClaims[0].Value, IdentityPortalClaim.For(user.IdentityCategory), StringComparison.Ordinal))
+        {
+            var message = "Session ticket rf:portal claim does not match the persisted IdentityCategory.";
+            throw isRenewal ? new SessionRenewalRejectedException(message) : new InvalidOperationException(message);
         }
 
         await ValidateSecurityStampAsync(principal, userManager, user, isRenewal);
@@ -475,34 +498,34 @@ public sealed class SqlSessionTicketStore : ITicketStore
 
         var allowValidatedSecurityUpgrade = false;
         var scopeAccessor = httpContext.RequestServices.GetRequiredService<IIdentityLookupScopeAccessor>();
-        var currentScope = scopeAccessor.Current;
-        if (currentScope is not null)
+        var currentScope = scopeAccessor.Current
+            ?? throw new SessionRenewalRejectedException("Session renewal requires a verified IdentityLookupScope.");
+
+        if (currentScope.ScopeType is not (IdentityScopeType.Store or IdentityScopeType.Platform or IdentityScopeType.Company))
         {
-            if (currentScope.ScopeType is not (IdentityScopeType.Store or IdentityScopeType.Platform or IdentityScopeType.Company))
-            {
-                throw new InvalidOperationException(
-                    $"IdentityLookupScope '{currentScope.ScopeType}' is not permitted for session ticket renewal.");
-            }
-
-            if (currentScope.ScopeType == IdentityScopeType.Company &&
-                (!currentScope.MerchantAccountId.HasValue || currentScope.MerchantAccountId.Value == Guid.Empty))
-            {
-                throw new InvalidOperationException("Company IdentityLookupScope must specify a valid non-empty MerchantAccountId.");
-            }
-
-            if (currentScope.ScopeType == IdentityScopeType.Store &&
-                (!currentScope.StoreId.HasValue || currentScope.StoreId.Value == Guid.Empty))
-            {
-                throw new InvalidOperationException("Store IdentityLookupScope must specify a valid non-empty StoreId.");
-            }
-
-            await ValidatePrincipalAgainstRequestScopeAsync(
-                ticket.Principal,
-                httpContext.RequestServices,
-                currentScope,
-                isRenewal: true);
-            allowValidatedSecurityUpgrade = true;
+            throw new SessionRenewalRejectedException(
+                $"IdentityLookupScope '{currentScope.ScopeType}' is not permitted for session ticket renewal.");
         }
+
+        if (currentScope.ScopeType == IdentityScopeType.Company &&
+            (!currentScope.MerchantAccountId.HasValue || currentScope.MerchantAccountId.Value == Guid.Empty))
+        {
+            throw new SessionRenewalRejectedException("Company IdentityLookupScope must specify a valid non-empty MerchantAccountId.");
+        }
+
+        if (currentScope.ScopeType == IdentityScopeType.Store &&
+            (!currentScope.StoreId.HasValue || currentScope.StoreId.Value == Guid.Empty))
+        {
+            throw new SessionRenewalRejectedException("Store IdentityLookupScope must specify a valid non-empty StoreId.");
+        }
+
+        var (renewedUser, _) = await ValidatePrincipalAgainstRequestScopeAsync(
+            ticket.Principal,
+            httpContext.RequestServices,
+            currentScope,
+            isRenewal: true);
+        ValidatePortalRequestHost(httpContext, renewedUser.IdentityCategory);
+        allowValidatedSecurityUpgrade = true;
 
         await RenewTicketCoreAsync(key, ticket, allowValidatedSecurityUpgrade, cancellationToken);
     }
@@ -734,7 +757,7 @@ public sealed class SqlSessionTicketStore : ITicketStore
         }
 
         var ticket = TryUnprotectAndDeserialize(entity);
-        if (ticket is null)
+        if (ticket is null || !IdentityPortalClaim.HasExactlyOneRecognizedClaim(ticket.Principal))
         {
             return null;
         }
