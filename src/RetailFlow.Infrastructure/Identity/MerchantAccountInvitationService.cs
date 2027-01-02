@@ -202,7 +202,7 @@ public sealed class MerchantAccountInvitationService : IMerchantAccountInvitatio
             .Select(m => new { m.Id, m.Role })
             .SingleOrDefaultAsync(cancellationToken);
 
-        if (inviterMembership is null || !HasPreLockIssuerEligibility(inviterMembership.Role, request))
+        if (inviterMembership is null || !HasIssuerRoleEligibility(inviterMembership.Role, request))
         {
             await tx.RollbackAsync(CancellationToken.None);
             return MembershipOperationResult<CreatedMerchantAccountInvitation>.Failure(
@@ -284,7 +284,8 @@ public sealed class MerchantAccountInvitationService : IMerchantAccountInvitatio
             lockedAccount.Status != MerchantAccountStatus.Active ||
             !inviterUserIsActive ||
             lockedInviter is null ||
-            lockedInviter.Status != MembershipStatus.Active)
+            lockedInviter.Status != MembershipStatus.Active ||
+            !HasIssuerRoleEligibility(lockedInviter.Role, request))
         {
             await tx.RollbackAsync(CancellationToken.None);
             return MembershipOperationResult<CreatedMerchantAccountInvitation>.Failure(
@@ -1618,7 +1619,7 @@ public sealed class MerchantAccountInvitationService : IMerchantAccountInvitatio
             "A concurrent membership update changed the required lock scope. Please retry.");
     }
 
-    private static bool HasPreLockIssuerEligibility(
+    private static bool HasIssuerRoleEligibility(
         MerchantAccountMembershipRole inviterRole,
         CreateMerchantAccountInvitationRequest request)
     {

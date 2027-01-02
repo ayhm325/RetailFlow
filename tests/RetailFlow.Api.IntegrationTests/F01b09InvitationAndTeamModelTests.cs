@@ -956,6 +956,116 @@ public sealed class F01b09InvitationAndTeamModelTests
         Assert.True(allowedResend.Succeeded, allowedResend.ErrorMessage);
     }
 
+    [Fact]
+    public async Task PortalF03_CreateAsync_RevalidatesIssuerRoleUnderL3Lock_RejectsWhenMemberDemotedToAdminBeforeLock()
+    {
+        await using var testDb = await MigratedSqlTestDatabaseTemplate.CreateRestoredOrEmptyAsync();
+        await using var setupDb = CreateDbContext(testDb.TargetConnectionString);
+        await setupDb.Database.MigrateAsync();
+
+        var (accountId, storeId, _, _) = await SeedCompanyWithFoundingOwnerAsync(setupDb, "f03-toctou");
+        var now = new DateTimeOffset(2027, 1, 2, 12, 0, 0, TimeSpan.Zero);
+
+        var smUserId = await SeedVerifiedUserAsync(setupDb, storeId, "sm-toctou@f03.test", IdentityCategory.StoreManager);
+        var smMam = MerchantAccountMembership.Create(Guid.NewGuid(), accountId, smUserId, MerchantAccountMembershipRole.Member, now);
+        setupDb.MerchantAccountMemberships.Add(smMam);
+        await setupDb.SaveChangesAsync();
+        setupDb.StoreMemberships.Add(StoreMembership.Create(Guid.NewGuid(), accountId, storeId, smMam.Id, StoreMembershipRole.StoreManager, now));
+        await setupDb.SaveChangesAsync();
+
+        var dp = DataProtectionProvider.Create("RetailFlow.PortalF03Toctou");
+        var l3Resource = AppLockResourceFactory.MerchantAccountMembership(smMam.Id);
+        var l3WaitReached = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        // Hold Exclusive L3 lock on an external connection so CreateAsync reads Member pre-lock,
+        // then blocks at L3 Shared acquisition.
+        await using var lockConn = new Microsoft.Data.SqlClient.SqlConnection(testDb.TargetConnectionString);
+        await lockConn.OpenAsync();
+        await using var lockTx = (Microsoft.Data.SqlClient.SqlTransaction)await lockConn.BeginTransactionAsync(System.Data.IsolationLevel.ReadCommitted);
+        await using (var lockCmd = lockConn.CreateCommand())
+        {
+            lockCmd.Transaction = lockTx;
+            lockCmd.CommandType = System.Data.CommandType.StoredProcedure;
+            lockCmd.CommandText = "sys.sp_getapplock";
+            lockCmd.Parameters.AddWithValue("@Resource", l3Resource);
+            lockCmd.Parameters.AddWithValue("@LockMode", "Exclusive");
+            lockCmd.Parameters.AddWithValue("@LockOwner", "Transaction");
+            lockCmd.Parameters.AddWithValue("@LockTimeout", 5000);
+            await lockCmd.ExecuteNonQueryAsync();
+        }
+
+        var preLockReadDone = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var roleUpdated = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var l3Interceptor = new PreLockReadPauseInterceptor(preLockReadDone, roleUpdated);
+        await using var createDb = new RetailFlowDbContext(
+            new DbContextOptionsBuilder<RetailFlowDbContext>()
+                .UseSqlServer(testDb.TargetConnectionString)
+                .AddInterceptors(l3Interceptor)
+                .Options);
+        var svc = new MerchantAccountInvitationService(createDb, dp, TimeProvider.System);
+
+        var createTask = svc.CreateAsync(
+            accountId,
+            smUserId,
+            new CreateMerchantAccountInvitationRequest(
+                "staff-toctou@f03.test",
+                MerchantInvitationScope.Store,
+                MerchantAccountMembershipRole.Member,
+                storeId,
+                StoreMembershipRole.StoreStaff),
+            CancellationToken.None);
+
+        // Wait until CreateAsync has completed the pre-lock MerchantAccountMemberships read (saw Member),
+        // then pause it before acquiring L3 Shared.
+        await preLockReadDone.Task.WaitAsync(TimeSpan.FromSeconds(15));
+
+        // Mutate MerchantAccountMembership.Role from Member -> Admin under the external Exclusive L3 lock,
+        // keeping StoreMembership(StoreManager) Active, then commit to release L3 Exclusive and resume CreateAsync.
+        await using (var updateCmd = lockConn.CreateCommand())
+        {
+            updateCmd.Transaction = lockTx;
+            updateCmd.CommandText = "UPDATE MerchantAccountMemberships SET Role = @adminRole WHERE Id = @id";
+            updateCmd.Parameters.AddWithValue("@adminRole", (int)MerchantAccountMembershipRole.Admin);
+            updateCmd.Parameters.AddWithValue("@id", smMam.Id);
+            var rows = await updateCmd.ExecuteNonQueryAsync();
+            Assert.Equal(1, rows);
+        }
+        await lockTx.CommitAsync();
+        roleUpdated.TrySetResult();
+
+        var result = await createTask;
+        Assert.False(result.Succeeded);
+        Assert.Equal("Forbidden", result.ErrorCode);
+
+        await using var verifyDb = CreateDbContext(testDb.TargetConnectionString);
+        Assert.False(await verifyDb.MerchantInvitations.AsNoTracking().AnyAsync(i => i.NormalizedEmail == "STAFF-TOCTOU@F03.TEST"));
+        Assert.Equal(0, await verifyDb.EmailOutboxMessages.AsNoTracking().CountAsync());
+    }
+
+    private sealed class PreLockReadPauseInterceptor(
+        TaskCompletionSource preLockReadDone,
+        TaskCompletionSource roleUpdated)
+        : Microsoft.EntityFrameworkCore.Diagnostics.DbCommandInterceptor
+    {
+        private int _pausedOnce;
+
+        public override async ValueTask<System.Data.Common.DbDataReader> ReaderExecutedAsync(
+            System.Data.Common.DbCommand command,
+            Microsoft.EntityFrameworkCore.Diagnostics.CommandExecutedEventData eventData,
+            System.Data.Common.DbDataReader result,
+            CancellationToken cancellationToken = default)
+        {
+            if (command.CommandText.Contains("[MerchantAccountMemberships]", StringComparison.OrdinalIgnoreCase) &&
+                Interlocked.CompareExchange(ref _pausedOnce, 1, 0) == 0)
+            {
+                preLockReadDone.TrySetResult();
+                await roleUpdated.Task.WaitAsync(TimeSpan.FromSeconds(15), cancellationToken);
+            }
+
+            return await base.ReaderExecutedAsync(command, eventData, result, cancellationToken);
+        }
+    }
+
     private sealed class CountingCommandInterceptor : Microsoft.EntityFrameworkCore.Diagnostics.DbCommandInterceptor
     {
         public int Count { get; private set; }
