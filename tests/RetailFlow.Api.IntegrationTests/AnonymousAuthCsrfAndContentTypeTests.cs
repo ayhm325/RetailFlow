@@ -45,6 +45,8 @@ public sealed class AnonymousAuthCsrfAndContentTypeTests : IClassFixture<Catalog
                 $"/api/stores/{store.Slug}/auth/confirm-email",
                 $"/api/stores/{store.Slug}/auth/resend-confirmation",
                 $"/api/stores/{store.Slug}/merchant/auth/accept-invitation",
+                $"/api/stores/{store.Slug}/merchant/auth/mfa/enroll/verify",
+                $"/api/stores/{store.Slug}/merchant/auth/mfa/verify",
                 $"/api/stores/{store.Slug}/auth/mfa/enroll/verify",
                 $"/api/stores/{store.Slug}/auth/mfa/verify"
             };
@@ -97,6 +99,11 @@ public sealed class AnonymousAuthCsrfAndContentTypeTests : IClassFixture<Catalog
                 ($"/api/stores/{store.Slug}/auth/forgot-password", new ForgotPasswordCommand("nobody@example.com")),
                 ($"/api/stores/{store.Slug}/auth/mfa/enroll/setup", null),
                 ($"/api/stores/{store.Slug}/auth/mfa/cancel", null),
+                ($"/api/stores/{store.Slug}/merchant/auth/accept-invitation", new { }),
+                ($"/api/stores/{store.Slug}/merchant/auth/mfa/enroll/setup", null),
+                ($"/api/stores/{store.Slug}/merchant/auth/mfa/cancel", null),
+                ($"/api/stores/{store.Slug}/merchant/auth/mfa/verify", new { }),
+                ("/api/companies/demo/auth/login", new LoginCommand("nobody@example.com", "Str0ngPassphrase!1")),
                 ("/api/platform/auth/login", new LoginCommand("nobody@example.com", "Str0ngPassphrase!1"))
             };
 
@@ -127,11 +134,26 @@ public sealed class AnonymousAuthCsrfAndContentTypeTests : IClassFixture<Catalog
                 Assert.Equal("application/problem+json", crossSiteResp.Content.Headers.ContentType?.MediaType);
             }
 
+            // A sibling portal is same-site at the registrable-domain level, but not same-origin.
+            using (var siblingPortalRequest = new HttpRequestMessage(
+                       HttpMethod.Post,
+                       $"/api/stores/{store.Slug}/merchant/auth/accept-invitation"))
+            {
+                siblingPortalRequest.Headers.Add("X-CSRF", "1");
+                siblingPortalRequest.Headers.Add("Origin", "https://company.retailflow.test");
+                siblingPortalRequest.Headers.Add("Sec-Fetch-Site", "same-site");
+                siblingPortalRequest.Content = JsonContent.Create(new { });
+                using var siblingPortalResponse = await client.SendAsync(siblingPortalRequest);
+                Assert.Equal(HttpStatusCode.Forbidden, siblingPortalResponse.StatusCode);
+            }
+
             // 5. Bodyless cookie-bearing MFA challenge endpoints require X-CSRF: 1
             foreach (var route in new[]
             {
                 $"/api/stores/{store.Slug}/auth/mfa/enroll/setup",
-                $"/api/stores/{store.Slug}/auth/mfa/cancel"
+                $"/api/stores/{store.Slug}/auth/mfa/cancel",
+                $"/api/stores/{store.Slug}/merchant/auth/mfa/enroll/setup",
+                $"/api/stores/{store.Slug}/merchant/auth/mfa/cancel"
             })
             {
                 using var missingCsrfReq = new HttpRequestMessage(HttpMethod.Post, route);

@@ -4,7 +4,9 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.FileProviders;
+using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Options;
 
 using RetailFlow.Api.Auth;
@@ -56,6 +58,18 @@ public sealed class PortalOriginContractTests
         var invalid = CreateOrigins();
         invalid.Storefront = "*.retailflow.test";
         Assert.True(validator.Validate(null, invalid).Failed);
+
+        var extraAllowedHost = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["AllowedHosts"] = "platform.retailflow.test;company.retailflow.test;merchant.retailflow.test;storefront.retailflow.test;extra.retailflow.test"
+            })
+            .Build();
+        Assert.True(new PortalOriginsOptionsValidator(environment, extraAllowedHost).Validate(null, CreateOrigins()).Failed);
+
+        var wrongLabel = CreateOrigins();
+        wrongLabel.Merchant = "team.retailflow.test";
+        Assert.True(validator.Validate(null, wrongLabel).Failed);
     }
 
     [Theory]
@@ -96,6 +110,33 @@ public sealed class PortalOriginContractTests
             _ => Task.CompletedTask,
             new EndpointMetadataCollection(new PortalKindMetadata(PortalKind.Merchant)),
             "MerchantEndpoint"));
+
+        var principal = new ClaimsPrincipal(new ClaimsIdentity(
+        [
+            new Claim(IdentityPortalClaim.ClaimType, "company")
+        ], "test"));
+
+        var requirement = new PortalKindRequirement();
+        var authorizationContext = new AuthorizationHandlerContext([requirement], principal, httpContext);
+        var handler = new PortalKindAuthorizationHandler(
+            new HttpContextAccessor { HttpContext = httpContext },
+            Options.Create(CreateOrigins()),
+            new TestHostEnvironment("Production"));
+
+        await ((IAuthorizationHandler)handler).HandleAsync(authorizationContext);
+
+        Assert.False(authorizationContext.HasSucceeded);
+    }
+
+    [Fact]
+    public async Task PortalKindAuthorizationHandler_RejectsCompanyClaimOnPlatformHost()
+    {
+        var httpContext = new DefaultHttpContext();
+        httpContext.Request.Host = new HostString("platform.retailflow.test");
+        httpContext.SetEndpoint(new Endpoint(
+            _ => Task.CompletedTask,
+            new EndpointMetadataCollection(new PortalKindMetadata(PortalKind.Platform)),
+            "PlatformEndpoint"));
 
         var principal = new ClaimsPrincipal(new ClaimsIdentity(
         [
