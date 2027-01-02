@@ -1,21 +1,21 @@
 # خط أساس المستودع
 
-**المرجع الحالي:** `main` @ `46d4c21438a0a517e03aea93649f94714013dc90` (PR #164 — دمج `feature/f01b09-invitation-security-remediation`: `ADR-024` Identity Exclusivity, Four-Portal Separation & Invitation Security Remediation). **حالة CI المرصودة (`2026-12-31`):** على `46d4c21` نجح `RetailFlow Security and Supply Chain #53018394107` (`3/3` runnable، `2` PR-only skipped) و`Push on main #53018393390`، بينما كان `RetailFlow CI #53018394047` بحالة `in_progress` وقت التحقق (`9` وظائف ناجحة بما فيها Build/Unit/Spike وFrontend Quality Gates وPlaywright Shards `1/3..3/3` وRedis/Backup/Container/Edge TLS؛ `SQL Integration Shards 1..3` قيد التشغيل)؛ وعلى رأس PR #164 (`c0791fe`) نجح `RetailFlow CI #53014548471` (`15/15`) و`Security #53018218878` (`completed/success`). **البوابات الحوكمية (دون تغيير):** `Model C Stage 3 = PROHIBITED`، `M0 = HOLD`، `M1 = BLOCKED`، `PRODUCTION_READINESS = BLOCKED`؛ ولا يزال `ADR-023` (`OD-5`) بانتظار قرار المالك، بينما اعتُمد تصميم `OD-PORTAL-02` في `ADR-024` (`Accepted Design — Implementation Pending`, `2027-01-02`). *(تاريخياً: PR #160 `0f64eb9` — Stage 1، و`bfb101a` — Stage 2 `WP-02-01..09`، و`6272b68` — PR #141/#142.)*
+**المرجع الحالي:** `main` @ `3edddb4e63225f901a35f9f3f606f96dd1209569` (PR `#170` — دمج `fix/portal-f03-f05-authz-remediation` بتاريخ `2027-01-02`: `PORTAL-F03` و`PORTAL-F05` ومصالحة الوثائق؛ وPR `#169` على `2955cbd`). **حالة CI المرصودة:** على رأس PR `#170` (`e2652de`) نجحت كامل بوابات `RetailFlow CI` (`8/8` SQL shards، `3/3` Playwright shards، Redis/Backup/Container/Publish)، و`CodeQL` (`Analyze (csharp)`), و`RetailFlow Security and Supply Chain`؛ وعلى `2955cbd` نجح `RetailFlow CI #1447` (`53276792610`) و`Security #892` (`53276792611`). **البوابات الحوكمية (دون تغيير):** `Model C Stage 3 = PROHIBITED`، `M0 = HOLD`، `M1 = BLOCKED`، `PRODUCTION_READINESS = BLOCKED`؛ ولا يزال `ADR-023` (`OD-5`) بانتظار قرار المالك، بينما اعتُمد تصميم `OD-PORTAL-02` في `ADR-024` (`Accepted Design — Implementation Pending`, `2027-01-02`).
 
-## الإحصاء الحالي المتحقق (`2026-12-31` — `main` @ `46d4c21`)
+## الإحصاء الحالي المتحقق (`main` @ `2955cbd` Git tree + `1` ملف اختبار محلي غير متعقب في `2027-01-02`)
 
 | البند | القيمة المتحققة | الملاحظة |
 |---|---|---|
-| إجمالي الملفات المتعقبة (`git ls-files`) | **1587** | شاملاً `doc/` و`src/` و`tests/` و`web/` |
+| إجمالي الملفات المتعقبة (`git ls-files` على `2955cbd`) | **1597** | شاملاً `doc/` و`src/` و`tests/` و`web/` (Git tree فقط، قبل إضافة `PortalF05PlatformMerchantAccountAuthzTests.cs` غير المتعقب) |
 | وثائق Markdown تحت `doc/` | **271** | `git ls-files "doc/*.md" "doc/**/*.md"` |
 | *دلتا فرع Stage 1 (`feature/model-c-stage-1-merchant-foundation` @ `9305daa` — مدمج ضمن فرع Stage 2 عند `59a0526`)* | **`43` `DbSet<T>` / `50` `ToTable` / `54` EF migrations / `31` `Configurations/*.cs`** | يضيف `MerchantAccounts` و`MerchantAccountConfiguration.cs` و`Stores.MerchantAccountId` و`AK_Stores_MerchantAccountId_Id` و`FK_Stores_MerchantAccounts_MerchantAccountId` والترحيل `20261228123539_AddMerchantAccountsAndStoreOwnership` (ملء 1:1 متميز). تحقق محلي: `118/118` unit و`17/17` LocalDB. تحقق CI على `9305daa`: `RetailFlow CI #52297109349` (`15/15` ناجح) و`Security #52297109414` (`3/3` runnable ناجح؛ `Dependency Review (PR)` و`RetailFlow Security Gate` بحالة `skipped` لحدث push). |
 | *دلتا فرع Stage 2 (`feature/model-c-stage-2-identity-tenant-isolation` — `WP-02-01..09`)* | **`48` `DbSet<T>` / `55` `ToTable` / `55` EF migrations / `36` `Configurations/*.cs`** | يشمل `WP-02-01..04` (`d4cb7e8`) + `WP-02-05..08` + `WP-02-09` (منفذة ومخضعة حالياً للتدقيق الهندسي الشامل بعد دمج المصالحة `59a0526`): `MerchantAccountInvitationService` (H12/H19 + إعادة إبطال الدعوات المعلقة عند فقدان صلاحية المُرسِل + أقفال `L2`/`L2b`/`L3`/`L6`)، سياسة `MerchantPortal`، `StoreOperationAuthHandler` و`MerchantAccountAuthHandler` (memoization)، مسارات `A-001`–`A-008` (`/api/merchant-accounts/{merchantAccountId}` مع `MerchantAccountEndpointMetadata`)، انتقال `/api/stores/{slug}/merchant` إلى `MerchantPortal` وتشديد `M-011..015`/`M-050`/`M-067`/`M-078` إلى `StoreManager`، توافق الكوكيز متعدد المتاجر وإزالة حذف `SessionTickets` الجزئي، وتصفية الإشعارات/التعليق بـ `StoreMemberships` النشطة مع شروط `StoreId` في `MfaChallenges`/`CheckoutRequests`. *(أُعيدت معالجة إخفاقات SQL Integration الـ 8 في CI #1363 على `59a0526` بانتظار تشغيل CI كامل على SHA جديد قبل أي قرار إغلاق.)* |
 | `src/RetailFlow.Domain` (`.cs`) | **44** | بدون `bin/`/`obj/` |
 | `src/RetailFlow.Application` (`.cs`) | **40** | بدون `bin/`/`obj/` |
-| `src/RetailFlow.Infrastructure` (`.cs`) | **269** | بدون `bin/`/`obj/` |
+| `src/RetailFlow.Infrastructure` (`.cs`) | **271** | بدون `bin/`/`obj/` |
 | `src/RetailFlow.Api` (`.cs`) | **64** | بدون `bin/`/`obj/` |
-| `tests/RetailFlow.Api.IntegrationTests` (`.cs`) | **132** | بدون `bin/`/`obj/` |
-| `web/src/` (جميع الملفات المتعقبة) | **409** | منها **89** ملف اختبار (`*.test.*`) |
+| `tests/RetailFlow.Api.IntegrationTests` (`.cs`) | **139** | `138` متعقبة في Git tree (`2955cbd`) + `1` ملف محلي غير متعقب (`PortalF05PlatformMerchantAccountAuthzTests.cs`) |
+| `web/src/` (جميع الملفات المتعقبة) | **410** | — |
 | `web/e2e/` (`.ts`) | **14** | شاملة `merchant-owners.spec.ts` و`merchant-owners-live.spec.ts` |
 | خصائص `DbSet<T>` في `RetailFlowDbContext.cs` | **48** | `46` `public` و`2` `internal` (`55` `ToTable(` في `ModelSnapshot`) |
 | ملفات إعداد Fluent (`Persistence/Configurations/*.cs`) | **36** | — |

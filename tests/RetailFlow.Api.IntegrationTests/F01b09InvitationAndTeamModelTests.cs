@@ -840,6 +840,326 @@ public sealed class F01b09InvitationAndTeamModelTests
         Assert.Equal("Forbidden", revokedMgrAttempt.ErrorCode);
     }
 
+    [Fact]
+    public async Task PortalF03_CreateAsync_And_ResendAsync_EnforceInvitationContract_WithZeroSideEffectsOnReject()
+    {
+        await using var testDb = await MigratedSqlTestDatabaseTemplate.CreateRestoredOrEmptyAsync();
+        await using var db = CreateDbContext(testDb.TargetConnectionString);
+        await db.Database.MigrateAsync();
+
+        var (accountId, storeId, foUserId, _) = await SeedCompanyWithFoundingOwnerAsync(db, "f03-contract");
+        var now = new DateTimeOffset(2027, 1, 2, 12, 0, 0, TimeSpan.Zero);
+
+        var smUserId = await SeedVerifiedUserAsync(db, storeId, "sm@f03.test", IdentityCategory.StoreManager);
+        var smMam = MerchantAccountMembership.Create(Guid.NewGuid(), accountId, smUserId, MerchantAccountMembershipRole.Member, now);
+        db.MerchantAccountMemberships.Add(smMam);
+        await db.SaveChangesAsync();
+        db.StoreMemberships.Add(StoreMembership.Create(Guid.NewGuid(), accountId, storeId, smMam.Id, StoreMembershipRole.StoreManager, now));
+        await db.SaveChangesAsync();
+
+        var dp = DataProtectionProvider.Create("RetailFlow.PortalF03Contract");
+        var svc = new MerchantAccountInvitationService(db, dp, TimeProvider.System);
+
+        var initialInvitationCount = await db.MerchantInvitations.AsNoTracking().CountAsync();
+        var initialOutboxCount = await db.EmailOutboxMessages.AsNoTracking().CountAsync();
+
+        // 1. CreateAsync rejects disallowed Account + Admin + null contract BEFORE opening a transaction,
+        //    acquiring SQL locks, or executing any database command.
+        var commandCounter = new CountingCommandInterceptor();
+        var txCounter = new CountingTransactionInterceptor();
+        await using (var isolatedDb = new RetailFlowDbContext(
+                         new DbContextOptionsBuilder<RetailFlowDbContext>()
+                             .UseSqlServer(testDb.TargetConnectionString)
+                             .AddInterceptors(commandCounter, txCounter)
+                             .Options))
+        {
+            var isolatedSvc = new MerchantAccountInvitationService(isolatedDb, dp, TimeProvider.System);
+            var disallowedCreate = await isolatedSvc.CreateAsync(
+                accountId,
+                foUserId,
+                new CreateMerchantAccountInvitationRequest(
+                    "admin-disallowed@f03.test",
+                    MerchantInvitationScope.Account,
+                    MerchantAccountMembershipRole.Admin,
+                    StoreId: null,
+                    StoreMembershipRole: null),
+                CancellationToken.None);
+            Assert.False(disallowedCreate.Succeeded);
+            Assert.Equal("InvalidInvitationContract", disallowedCreate.ErrorCode);
+        }
+
+        Assert.Equal(0, commandCounter.Count);
+        Assert.Equal(0, txCounter.Count);
+
+        await using (var createVerifyDb = CreateDbContext(testDb.TargetConnectionString))
+        {
+            Assert.Equal(initialInvitationCount, await createVerifyDb.MerchantInvitations.AsNoTracking().CountAsync());
+            Assert.Equal(initialOutboxCount, await createVerifyDb.EmailOutboxMessages.AsNoTracking().CountAsync());
+            Assert.False(await createVerifyDb.MerchantInvitations.AsNoTracking().AnyAsync(i => i.NormalizedEmail == "ADMIN-DISALLOWED@F03.TEST"));
+        }
+
+        // 2. Seed a legacy/disallowed Account + Admin pending invitation and verify ResendAsync rejects it.
+        var initialHash = SHA256.HashData("initial-secret-token"u8);
+        var initialProtected = dp.CreateProtector("RetailFlow.MerchantInvitation.Outbox.v1").Protect("initial-secret-token");
+        var initialExpires = now.AddDays(5);
+        var legacyAdminInvite = MerchantInvitation.CreateAccountScoped(
+            Guid.NewGuid(),
+            accountId,
+            MerchantAccountMembershipRole.Admin,
+            "legacy-admin@f03.test",
+            foUserId,
+            initialHash,
+            initialProtected,
+            now,
+            initialExpires);
+        db.MerchantInvitations.Add(legacyAdminInvite);
+        await db.SaveChangesAsync();
+
+        var initialRowVersion = legacyAdminInvite.RowVersion.ToArray();
+
+        var resendRejected = await svc.ResendAsync(accountId, legacyAdminInvite.Id, foUserId, CancellationToken.None);
+        Assert.False(resendRejected.Succeeded);
+        Assert.Equal("ForbiddenInvitationContract", resendRejected.ErrorCode);
+
+        // 3. Prove zero side effects using a fresh DbContext.
+        await using (var verifyDb = CreateDbContext(testDb.TargetConnectionString))
+        {
+            var persisted = await verifyDb.MerchantInvitations
+                .AsNoTracking()
+                .SingleAsync(i => i.Id == legacyAdminInvite.Id);
+            Assert.Equal(MerchantInvitationStatus.Pending, persisted.Status);
+            Assert.Equal(initialHash, persisted.TokenHash);
+            Assert.Equal(initialProtected, persisted.ProtectedDeliveryToken);
+            Assert.Equal(initialExpires, persisted.ExpiresAtUtc);
+            Assert.Equal(initialRowVersion, persisted.RowVersion);
+
+            var outboxCount = await verifyDb.EmailOutboxMessages
+                .AsNoTracking()
+                .CountAsync(m => m.UserId == legacyAdminInvite.Id);
+            Assert.Equal(0, outboxCount);
+        }
+
+        // 4. Permitted Store + Member + StoreStaff contract continues to succeed for CreateAsync and ResendAsync.
+        var allowedStaff = await svc.CreateAsync(
+            accountId,
+            smUserId,
+            new CreateMerchantAccountInvitationRequest(
+                "staff-allowed@f03.test",
+                MerchantInvitationScope.Store,
+                MerchantAccountMembershipRole.Member,
+                storeId,
+                StoreMembershipRole.StoreStaff),
+            CancellationToken.None);
+        Assert.True(allowedStaff.Succeeded, allowedStaff.ErrorMessage);
+
+        var allowedResend = await svc.ResendAsync(accountId, allowedStaff.Value!.Invitation.Id, foUserId, CancellationToken.None);
+        Assert.True(allowedResend.Succeeded, allowedResend.ErrorMessage);
+    }
+
+    [Fact]
+    public async Task PortalF03_CreateAsync_RevalidatesIssuerRoleUnderL3Lock_RejectsWhenMemberDemotedToAdminBeforeLock()
+    {
+        await using var testDb = await MigratedSqlTestDatabaseTemplate.CreateRestoredOrEmptyAsync();
+        await using var setupDb = CreateDbContext(testDb.TargetConnectionString);
+        await setupDb.Database.MigrateAsync();
+
+        var (accountId, storeId, _, _) = await SeedCompanyWithFoundingOwnerAsync(setupDb, "f03-toctou");
+        var now = new DateTimeOffset(2027, 1, 2, 12, 0, 0, TimeSpan.Zero);
+
+        var smUserId = await SeedVerifiedUserAsync(setupDb, storeId, "sm-toctou@f03.test", IdentityCategory.StoreManager);
+        var smMam = MerchantAccountMembership.Create(Guid.NewGuid(), accountId, smUserId, MerchantAccountMembershipRole.Member, now);
+        setupDb.MerchantAccountMemberships.Add(smMam);
+        await setupDb.SaveChangesAsync();
+        setupDb.StoreMemberships.Add(StoreMembership.Create(Guid.NewGuid(), accountId, storeId, smMam.Id, StoreMembershipRole.StoreManager, now));
+        await setupDb.SaveChangesAsync();
+
+        var dp = DataProtectionProvider.Create("RetailFlow.PortalF03Toctou");
+        var l3Resource = AppLockResourceFactory.MerchantAccountMembership(smMam.Id);
+        var l3LockAttempted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        // Hold Exclusive L3 lock on an external connection and explicitly assert sp_getapplock @ReturnCode >= 0.
+        await using var lockConn = new Microsoft.Data.SqlClient.SqlConnection(testDb.TargetConnectionString);
+        await lockConn.OpenAsync();
+        await using var lockTx = (Microsoft.Data.SqlClient.SqlTransaction)await lockConn.BeginTransactionAsync(System.Data.IsolationLevel.ReadCommitted);
+        await using (var lockCmd = lockConn.CreateCommand())
+        {
+            lockCmd.Transaction = lockTx;
+            lockCmd.CommandType = System.Data.CommandType.StoredProcedure;
+            lockCmd.CommandText = "sys.sp_getapplock";
+            lockCmd.Parameters.AddWithValue("@Resource", l3Resource);
+            lockCmd.Parameters.AddWithValue("@LockMode", "Exclusive");
+            lockCmd.Parameters.AddWithValue("@LockOwner", "Transaction");
+            lockCmd.Parameters.AddWithValue("@LockTimeout", 5000);
+            var returnCodeParam = new Microsoft.Data.SqlClient.SqlParameter("@ReturnCode", System.Data.SqlDbType.Int)
+            {
+                Direction = System.Data.ParameterDirection.ReturnValue
+            };
+            lockCmd.Parameters.Add(returnCodeParam);
+            await lockCmd.ExecuteNonQueryAsync();
+            var returnCode = Convert.ToInt32(returnCodeParam.Value);
+            Assert.True(returnCode >= 0, $"External sp_getapplock failed with return code {returnCode}.");
+        }
+
+        using var appLockObserver = new L3AppLockAttemptObserver(l3Resource, l3LockAttempted);
+        await using var createDb = CreateDbContext(testDb.TargetConnectionString);
+        var svc = new MerchantAccountInvitationService(createDb, dp, TimeProvider.System);
+
+        var createTask = svc.CreateAsync(
+            accountId,
+            smUserId,
+            new CreateMerchantAccountInvitationRequest(
+                "staff-toctou@f03.test",
+                MerchantInvitationScope.Store,
+                MerchantAccountMembershipRole.Member,
+                storeId,
+                StoreMembershipRole.StoreStaff),
+            CancellationToken.None);
+
+        // Wait until CreateAsync has passed pre-lock eligibility (saw Member) and is executing sys.sp_getapplock for L3.
+        await l3LockAttempted.Task.WaitAsync(TimeSpan.FromSeconds(15));
+
+        // Mutate MerchantAccountMembership.Role from Member -> Admin under the external Exclusive L3 lock,
+        // keeping StoreMembership(StoreManager) Active, then commit to release L3 Exclusive so CreateAsync acquires L3 Shared.
+        await using (var updateCmd = lockConn.CreateCommand())
+        {
+            updateCmd.Transaction = lockTx;
+            updateCmd.CommandText = "UPDATE MerchantAccountMemberships SET Role = @adminRole WHERE Id = @id";
+            updateCmd.Parameters.AddWithValue("@adminRole", (int)MerchantAccountMembershipRole.Admin);
+            updateCmd.Parameters.AddWithValue("@id", smMam.Id);
+            var rows = await updateCmd.ExecuteNonQueryAsync();
+            Assert.Equal(1, rows);
+        }
+        await lockTx.CommitAsync();
+
+        var result = await createTask;
+        Assert.False(result.Succeeded);
+        Assert.Equal("Forbidden", result.ErrorCode);
+
+        await using var verifyDb = CreateDbContext(testDb.TargetConnectionString);
+        Assert.False(await verifyDb.MerchantInvitations.AsNoTracking().AnyAsync(i => i.NormalizedEmail == "STAFF-TOCTOU@F03.TEST"));
+        Assert.Equal(0, await verifyDb.EmailOutboxMessages.AsNoTracking().CountAsync());
+    }
+
+    private sealed class L3AppLockAttemptObserver :
+        IObserver<System.Diagnostics.DiagnosticListener>,
+        IObserver<KeyValuePair<string, object?>>,
+        IDisposable
+    {
+        private readonly string _l3Resource;
+        private readonly TaskCompletionSource _signaled;
+        private readonly IDisposable _allListenersSub;
+        private readonly List<IDisposable> _sqlSubs = [];
+
+        public L3AppLockAttemptObserver(string l3Resource, TaskCompletionSource signaled)
+        {
+            _l3Resource = l3Resource;
+            _signaled = signaled;
+            _allListenersSub = System.Diagnostics.DiagnosticListener.AllListeners.Subscribe(this);
+        }
+
+        public void OnNext(System.Diagnostics.DiagnosticListener listener)
+        {
+            if (listener.Name == "SqlClientDiagnosticListener")
+            {
+                _sqlSubs.Add(listener.Subscribe(this));
+            }
+        }
+
+        public void OnNext(KeyValuePair<string, object?> evt)
+        {
+            if (evt.Key != "Microsoft.Data.SqlClient.WriteCommandBefore" || evt.Value is null)
+            {
+                return;
+            }
+
+            var cmdProp = evt.Value.GetType().GetProperty("Command");
+            if (cmdProp?.GetValue(evt.Value) is not System.Data.Common.DbCommand cmd ||
+                !cmd.CommandText.Contains("sp_getapplock", StringComparison.OrdinalIgnoreCase))
+            {
+                return;
+            }
+
+            foreach (System.Data.Common.DbParameter p in cmd.Parameters)
+            {
+                if (string.Equals(p.Value as string, _l3Resource, StringComparison.Ordinal))
+                {
+                    _signaled.TrySetResult();
+                    break;
+                }
+            }
+        }
+
+        public void OnError(Exception error) { }
+        public void OnCompleted() { }
+
+        public void Dispose()
+        {
+            _allListenersSub.Dispose();
+            foreach (var sub in _sqlSubs)
+            {
+                sub.Dispose();
+            }
+        }
+    }
+
+    private sealed class CountingCommandInterceptor : Microsoft.EntityFrameworkCore.Diagnostics.DbCommandInterceptor
+    {
+        public int Count { get; private set; }
+
+        public override Microsoft.EntityFrameworkCore.Diagnostics.InterceptionResult<System.Data.Common.DbDataReader> ReaderExecuting(
+            System.Data.Common.DbCommand command,
+            Microsoft.EntityFrameworkCore.Diagnostics.CommandEventData eventData,
+            Microsoft.EntityFrameworkCore.Diagnostics.InterceptionResult<System.Data.Common.DbDataReader> result)
+        {
+            Count++;
+            return base.ReaderExecuting(command, eventData, result);
+        }
+
+        public override ValueTask<Microsoft.EntityFrameworkCore.Diagnostics.InterceptionResult<System.Data.Common.DbDataReader>> ReaderExecutingAsync(
+            System.Data.Common.DbCommand command,
+            Microsoft.EntityFrameworkCore.Diagnostics.CommandEventData eventData,
+            Microsoft.EntityFrameworkCore.Diagnostics.InterceptionResult<System.Data.Common.DbDataReader> result,
+            CancellationToken cancellationToken = default)
+        {
+            Count++;
+            return base.ReaderExecutingAsync(command, eventData, result, cancellationToken);
+        }
+
+        public override ValueTask<Microsoft.EntityFrameworkCore.Diagnostics.InterceptionResult<int>> NonQueryExecutingAsync(
+            System.Data.Common.DbCommand command,
+            Microsoft.EntityFrameworkCore.Diagnostics.CommandEventData eventData,
+            Microsoft.EntityFrameworkCore.Diagnostics.InterceptionResult<int> result,
+            CancellationToken cancellationToken = default)
+        {
+            Count++;
+            return base.NonQueryExecutingAsync(command, eventData, result, cancellationToken);
+        }
+    }
+
+    private sealed class CountingTransactionInterceptor : Microsoft.EntityFrameworkCore.Diagnostics.DbTransactionInterceptor
+    {
+        public int Count { get; private set; }
+
+        public override Microsoft.EntityFrameworkCore.Diagnostics.InterceptionResult<System.Data.Common.DbTransaction> TransactionStarting(
+            System.Data.Common.DbConnection connection,
+            Microsoft.EntityFrameworkCore.Diagnostics.TransactionStartingEventData eventData,
+            Microsoft.EntityFrameworkCore.Diagnostics.InterceptionResult<System.Data.Common.DbTransaction> result)
+        {
+            Count++;
+            return base.TransactionStarting(connection, eventData, result);
+        }
+
+        public override ValueTask<Microsoft.EntityFrameworkCore.Diagnostics.InterceptionResult<System.Data.Common.DbTransaction>> TransactionStartingAsync(
+            System.Data.Common.DbConnection connection,
+            Microsoft.EntityFrameworkCore.Diagnostics.TransactionStartingEventData eventData,
+            Microsoft.EntityFrameworkCore.Diagnostics.InterceptionResult<System.Data.Common.DbTransaction> result,
+            CancellationToken cancellationToken = default)
+        {
+            Count++;
+            return base.TransactionStartingAsync(connection, eventData, result, cancellationToken);
+        }
+    }
+
     private sealed class CapturingEmailSender(List<(string To, string Link)> sent) : IRetailFlowEmailSender
     {
         public Task SendPasswordResetAsync(string toEmail, string resetLink, CancellationToken cancellationToken) =>

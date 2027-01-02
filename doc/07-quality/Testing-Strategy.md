@@ -1,8 +1,8 @@
 # استراتيجية الاختبار
 
-**آخر تحديث للمراجعة:** `2026-12-22` | **مرجع الشجرة:** `main` @ `ce338fb0049fae4b23415cc2e7b98248319735b8`
+**آخر تحديث للمراجعة:** `2027-01-02` | **مرجع الشجرة:** `main` @ `2955cbdf550712100c9da11ce44564d204c786b0` (+ إضافة `PortalF05PlatformMerchantAccountAuthzTests.cs` المحلية)
 
-> تم تحديث أعداد الملفات والاختبارات في هذه الوثيقة لتعكس الشجرة الفعلية في `2026-12-22`. لا تعني نجاحات الاختبارات المحلية أو في CI جاهزية الإنتاج التشغيلية.
+> تم تحديث أعداد الملفات والاختبارات في هذه الوثيقة لتعكس الشجرة الفعلية في `2027-01-02` (`main` @ `2955cbd` + `PortalF05PlatformMerchantAccountAuthzTests.cs` المحلية). لا تعني نجاحات الاختبارات المحلية أو في CI جاهزية الإنتاج التشغيلية.
 
 > أعداد الملفات أعلاه محسوبة من Git tree على baseline المحدد. أرقام نجاح الاختبارات المذكورة في الأقسام أدناه تبقى مرتبطة بتاريخ/commit/Run الأصلي، ولم تُعَد الاختبارات لمجرد تحديث الوثائق؛ لا تنسبها إلى `ce338fb` دون CI evidence على ذلك الـ SHA.
 
@@ -14,15 +14,15 @@
 
 المشروع `tests/RetailFlow.Domain.UnitTests` يستخدم xUnit ويضم **`9` ملفات اختبار `.cs`** (`11` ملفات إجمالاً مع `.csproj` و`packages.lock.json`) تغطي Domain invariants، تحولات الطلبات، ودورة حياة التسليم الفاشل، والكتالوج والنظرة العامة والمخزون.
 
-- **آخر تحقق محلي (`2026-12-19`, `Release`):** **`75/75`** ناجح (`0` فشل، `0` تخطي).
+- **آخر تحقق محلي (`2027-01-02`, `Release`):** **`138/138`** ناجح (`0` فشل، `0` تخطي؛ مع `4` تحذيرات `CS0618` مقصودة في `MerchantInvitationTests.cs` لاستدعاء `MerchantInvitation.Create` المصنّف `[Obsolete]`). *(سابقاً في `2026-12-19`: `75/75`.)*
 
 ### API Integration Tests
 
-المشروع `tests/RetailFlow.Api.IntegrationTests` يستخدم `Microsoft.AspNetCore.Mvc.Testing` وSQL Server provider وxUnit، ويضم **`101` ملف `.cs`** (`104` ملفات إجمالاً مع `.csproj` و`packages.lock.json` و`xunit.runner.json`).
+المشروع `tests/RetailFlow.Api.IntegrationTests` يستخدم `Microsoft.AspNetCore.Mvc.Testing` وSQL Server provider وxUnit، ويضم **`139` ملف `.cs`** (`138` متعقباً على `main` @ `2955cbd` + `PortalF05PlatformMerchantAccountAuthzTests.cs` المحلية؛ مقارنة بـ `101` في لقطة `2026-12-22`).
 
 تشمل التغطية الحالية: startup/health، OpenAPI contract inventory، security headers، host filtering، forwarded headers، exception handling، SPA fallback، catalog/variants/brands، saved products، delivery zones، store lifecycle، auth/MFA/CSRF، BOLA/BFLA/BOPLA، rate limiting (بما فيها اختبارات `Category=LiveRedis` و`SEC01_AuthRateLimiting`)، breached password checks، checkout idempotency، Email Outbox & Brevo webhook، returns، stock counts، financial ledger، وtelemetry redaction.
 
-- **آخر تحقق مستهدف محلي (`2026-12-19`, `Release` ضد LocalDB `MSSQLLocalDB`):** نجح **`2/2`** في `SEC01_AuthRateLimiting` (`SEC01_AuthRateLimiting_CoversRegisterResendAndConfirmEndpoints` و`SEC01_AuthRateLimiting_CoversMfaChallengeAndAcceptInvitationEndpoints`). بقية الشرائح لم تُشغّل في هذه الجلسة وتُنفذ عبر 3 شرائح متوازية + `redis-integration` في CI.
+- **آخر تحقق مستهدف محلي (`2026-12-19`, `Release` ضد LocalDB `MSSQLLocalDB`):** نجح **`2/2`** في `SEC01_AuthRateLimiting` (`SEC01_AuthRateLimiting_CoversRegisterResendAndConfirmEndpoints` و`SEC01_AuthRateLimiting_CoversMfaChallengeAndAcceptInvitationEndpoints`). بقية الشرائح تُنفذ في CI عبر **8 شرائح متوازية** (`matrix.shard: [1..8]`) + `redis-integration` (وفي `2027-01-02` يضم المشروع **`139` ملف `.cs`**، منها `PortalF05PlatformMerchantAccountAuthzTests.cs`).
 
 ### Frontend Unit, Component & Browser E2E Tests
 
@@ -41,7 +41,7 @@
 - SQL Server 2022 container مؤقت (`mcr.microsoft.com/mssql/server:2022-latest`) على port 1433.
 - ضبط `RETAILFLOW_CONNECTION`، `ConnectionStrings__RetailFlow`، `RETAILFLOW_TEST_SQLSERVER_CONNECTION`، `RETAILFLOW_TEST_SQLSERVER_EXPECTED_DATA_SOURCE=localhost,1433`، و`RETAILFLOW_IDENTITY_SPIKE_CONNECTION`.
 - اختيار SDK من `global.json`.
-- تشغيل `RetailFlow.Domain.UnitTests` ثم تقسيم `RetailFlow.Api.IntegrationTests` على **3 shards متوازية** مع Coverage Guard يتحقق عبر `--list-tests` من عدم وجود تكرار أو نقص مقارنة بالاكتشاف الكامل.
+- تشغيل `RetailFlow.Domain.UnitTests` ثم تقسيم `RetailFlow.Api.IntegrationTests` على **8 shards متوازية** (`matrix.shard: [1..8]`) مع Coverage Guard يتحقق عبر `--list-tests` من عدم وجود تكرار أو نقص مقارنة بالاكتشاف الكامل.
 - تطبيق EF migrations، تثبيت Chromium وتشغيل Playwright tests الخاصة بـ `SessionTransportSpike`، ورفع TRX وdiagnostics كـ artifacts.
 
 التفاصيل في [CI-Pipeline.md](file:///c:/Users/ayhm3/source/RetailFlow/doc/07-quality/CI-Pipeline.md).

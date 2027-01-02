@@ -1,11 +1,11 @@
 # RetailFlow — Engineering Documentation
 
 **Document set:** Project documentation index  
-**Current repository HEAD:** `main` @ `46d4c21438a0a517e03aea93649f94714013dc90` *(PR #164 merged — `ADR-024` Identity Exclusivity, Four-Portal Separation & Invitation Security Remediation; `RetailFlow Security #53018394107` `completed/success` (`3/3` runnable, `2` PR-only skipped), `Push on main` `#53018393390` `completed/success`, `RetailFlow CI #53018394047` `in_progress` at check time; PR head `c0791fe` `RetailFlow CI #53014548471` `completed/success` (`15/15`))*
-**Architecture source review baseline:** `main` @ `46d4c21438a0a517e03aea93649f94714013dc90` *(documentation sync on top of `46d4c21`; prior baselines `dcedfe40` and `fbbd6245` retained as historical references)*
-**Date:** 2026-12-31
+**Current repository HEAD:** `main` @ `3edddb4e63225f901a35f9f3f606f96dd1209569` *(PR #170 merged `2027-01-02` — `PORTAL-F03` & `PORTAL-F05` + docs reconciliation; PR #169 merged `2955cbd` `CI #1447` `53276792610` & `Security #892` `53276792611`)*
+**Architecture source review baseline:** `main` @ `3edddb4e63225f901a35f9f3f606f96dd1209569` *(prior baselines `2955cbd`, `46d4c214`, `dcedfe40`, and `fbbd6245` retained as historical references)*
+**Date:** 2027-01-02
 **Status:** Current index; `ADR-018` (amended in D6–D12 by accepted `ADR-019`) **Accepted** by Project Owner on `2026-12-27`; `M0-OP4=CLOSED`; `ADR-024` **Merged (`OD-PORTAL-02` Accepted Design — Implementation Pending `2027-01-02`; `ADR-023` `OD-5` still pending)**. `Model C Stage 3=PROHIBITED`; `M0=HOLD`; `M1=BLOCKED`; `PRODUCTION_READINESS=BLOCKED`.
-**Documents under `doc/`:** **271** tracked Markdown files verified via `git ls-files "doc/*.md" "doc/**/*.md"` on `main` @ `46d4c21438a0a517e03aea93649f94714013dc90`.
+**Documents under `doc/`:** **271** tracked Markdown files verified via `git ls-files "doc/*.md" "doc/**/*.md"` on `main` @ `3edddb4e63225f901a35f9f3f606f96dd1209569`.
 
 > **Phase 1.4 documentation alignment (`2026-12-28`, `main` @ `dcedfe40c5f0656a5e61fe27f29702c6c612fb42`):** The canonical target specification [ADR-018-Target-Domain-Model.md](./00-governance/ADR-018-Target-Domain-Model.md) (Section 5) now consolidates the validated Commerce Domain Specification v1 extensions with explicit `ACCEPTED ADR` / `RECOMMENDED — OWNER APPROVAL REQUIRED` / `ADR AMENDMENT REQUIRED` / `OPEN` / `DEFERRED` / `REJECTED` statuses. Merchant Dashboard and Platform Admin Dashboard remain frozen; Typography and Color Palette (`web/src/styles/base/tokens.css`) remain locked; any experimental storefront is not a domain constraint. `ADR-018`/`ADR-019` remain **Accepted**, `M0-OP4` remains **`CLOSED`**, and `M0 = HOLD`, `M1 = BLOCKED`, `PRODUCTION_READINESS = BLOCKED`.
 >
@@ -50,7 +50,7 @@
 
 ## How to interpret this documentation
 
-1. **Living references** describe the current source at the stated SHA. **Current repository HEAD** is `main` @ `e33f3a7ac3bc2100b136216d0733454b8426e1d3`; **architecture source review baseline** is `main` @ `dcedfe40c5f0656a5e61fe27f29702c6c612fb42` (only `/web` `motion` dep changed between them; uncommitted documentation edits remain working-tree changes only; live database state remains **Unverified**).
+1. **Living references** describe the current source at the stated SHA. **Current repository HEAD** is `main` @ `2955cbdf550712100c9da11ce44564d204c786b0`; **local working-tree additions** (`2027-01-02`) cover `PORTAL-F03` (`MerchantAccountInvitationService`), `PORTAL-F05` (`PlatformMerchantAccountService`), and documentation reconciliation (`CI` on the new commit remains pending until push/PR). Live production database state remains **Unverified**.
 2. **ADRs** preserve the decision as recorded, including whether it is Accepted, Proposed, or historical. A proposed ADR is not an implementation claim.
 3. **Work packages and audits** preserve their original branch, SHA, dates, and test/CI run IDs. A new documentation date does not rerun their tests.
 4. **Historical evidence** is retained for auditability. It must not be silently rewritten to appear current.
